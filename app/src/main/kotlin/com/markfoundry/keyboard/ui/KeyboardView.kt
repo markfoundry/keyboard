@@ -512,7 +512,7 @@ class KeyboardView(context: Context) : View(context) {
                 }
             }
             KeyKind.SHIFT -> drawShift(c, cx, cy)
-            KeyKind.DELETE -> drawDelete(c, cx, cy)
+            KeyKind.DELETE -> drawDelete(c, cx, cy, pressed)
             KeyKind.GLOBE -> drawGlobe(c, cx, cy)
             KeyKind.EMOJI -> drawSmiley(c, cx, cy)
             KeyKind.SPACE, KeyKind.MODE_NUM, KeyKind.MODE_ABC, KeyKind.MODE_SYM, KeyKind.RETURN -> {
@@ -560,7 +560,8 @@ class KeyboardView(context: Context) : View(context) {
         }
     }
 
-    private fun drawDelete(c: Canvas, cx: Float, cy: Float) {
+    /** An outline while resting; held down it fills in and the cross takes the key's colour. */
+    private fun drawDelete(c: Canvas, cx: Float, cy: Float, pressed: Boolean) {
         icon.color = theme.text
         path.reset()
         path.moveTo(cx - dp(11f), cy)
@@ -569,7 +570,10 @@ class KeyboardView(context: Context) : View(context) {
         path.lineTo(cx + dp(10f), cy + dp(8f))
         path.lineTo(cx - dp(4f), cy + dp(8f))
         path.close()
+        if (pressed) icon.style = Paint.Style.FILL_AND_STROKE
         c.drawPath(path, icon)
+        icon.style = Paint.Style.STROKE
+        if (pressed) icon.color = theme.letterKey
         c.drawLine(cx, cy - dp(3.5f), cx + dp(7f), cy + dp(3.5f), icon)
         c.drawLine(cx + dp(7f), cy - dp(3.5f), cx, cy + dp(3.5f), icon)
     }
