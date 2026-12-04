@@ -1,0 +1,70 @@
+package com.markfoundry.keyboard
+
+import android.app.Activity
+import android.content.Intent
+import android.os.Bundle
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+
+/**
+ * Debug builds only. One text field per input type the keyboard treats differently. Open with
+ * `am start -n com.markfoundry.keyboard/.FieldsDebugActivity --es focus url` to land in a field with the keyboard up.
+ */
+class FieldsDebugActivity : Activity() {
+    private class Spec(val name: String, val type: Int, val options: Int = 0)
+
+    private val specs = listOf(
+        Spec("text", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE),
+        Spec("email", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, EditorInfo.IME_ACTION_NEXT),
+        Spec("url", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI, EditorInfo.IME_ACTION_GO),
+        Spec("number", InputType.TYPE_CLASS_NUMBER, EditorInfo.IME_ACTION_DONE),
+        Spec("decimal", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL, EditorInfo.IME_ACTION_NEXT),
+        Spec("signed", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED, EditorInfo.IME_ACTION_DONE),
+        Spec("phone", InputType.TYPE_CLASS_PHONE, EditorInfo.IME_ACTION_DONE),
+        Spec("password", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, EditorInfo.IME_ACTION_DONE),
+        Spec("nosuggest", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS),
+        Spec("search", InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_SEARCH),
+        Spec("send", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, EditorInfo.IME_ACTION_SEND),
+        Spec("next", InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_NEXT),
+    )
+    private val fields = HashMap<String, EditText>()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val d = resources.displayMetrics.density
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((16 * d).toInt(), (16 * d).toInt(), (16 * d).toInt(), (16 * d).toInt())
+        }
+        for (s in specs) {
+            root.addView(TextView(this).apply { text = s.name })
+            val field = EditText(this).apply {
+                inputType = s.type
+                imeOptions = s.options
+                hint = s.name
+                contentDescription = s.name
+            }
+            fields[s.name] = field
+            root.addView(field)
+        }
+        setContentView(ScrollView(this).apply { addView(root) })
+        focus(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        focus(intent)
+    }
+
+    private fun focus(intent: Intent?) {
+        val field = fields[intent?.getStringExtra("focus") ?: return] ?: return
+        field.requestFocus()
+        // The window must have focus before the keyboard can be asked for.
+        field.postDelayed({ (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(field, 0) }, 300)
+    }
+}
