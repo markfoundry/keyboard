@@ -3,7 +3,7 @@ package com.markfoundry.keyboard.ui
 import android.content.res.Configuration
 import android.graphics.Color
 
-/** Flat colour sets for the light and dark keyboard. Values are tuned by eye against a real iOS keyboard. */
+/** Flat colour sets for the light and dark keyboard. Values are tuned by eye. */
 class Theme(
     val background: Int,
     val letterKey: Int,
@@ -13,6 +13,7 @@ class Theme(
     val subtleText: Int,
     val divider: Int,
     val pressedBar: Int,
+    val barHighlight: Int,
     val accent: Int,
     val accentPressed: Int,
     val altHighlight: Int,
@@ -27,6 +28,7 @@ class Theme(
             subtleText = Color.parseColor("#60636B"),
             divider = Color.parseColor("#B9BCC2"),
             pressedBar = Color.parseColor("#C1C4CA"),
+            barHighlight = Color.parseColor("#B3FFFFFF"),
             accent = Color.parseColor("#007AFF"),
             accentPressed = Color.parseColor("#0062CC"),
             altHighlight = Color.parseColor("#007AFF"),
@@ -40,6 +42,7 @@ class Theme(
             subtleText = Color.parseColor("#B0B0B5"),
             divider = Color.parseColor("#454548"),
             pressedBar = Color.parseColor("#3A3A3C"),
+            barHighlight = Color.parseColor("#33FFFFFF"),
             accent = Color.parseColor("#0A84FF"),
             accentPressed = Color.parseColor("#0766CC"),
             altHighlight = Color.parseColor("#0A84FF"),

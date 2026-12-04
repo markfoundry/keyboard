@@ -111,7 +111,6 @@ class KeyboardView(context: Context) : View(context) {
     }
     private val labelText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(16f) }
     private val barText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(17f) }
-    private val barBold = TextPaint(barText).apply { isFakeBoldText = true }
     private val queryText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.LEFT; textSize = dp(16f) }
     private val bubbleText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(34f) }
     private val altText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(25f) }
@@ -452,12 +451,20 @@ class KeyboardView(context: Context) : View(context) {
             fill.color = theme.pressedBar
             c.drawRoundRect(rect, dp(8f), dp(8f), fill)
         }
-        fill.color = theme.divider
-        for (i in 1..2) c.drawRect(slotW * i - 0.5f * density, m.barH * 0.2f, slotW * i + 0.5f * density, m.barH * 0.8f, fill)
+        if (suggestionBold && suggestions[1] != null && barPressed != 1) {
+            // The word that space will put in sits on a soft pill, with no rules beside it.
+            rect.set(slotW + dp(3f), dp(5f), slotW * 2 - dp(3f), m.barH - dp(5f))
+            fill.color = theme.barHighlight
+            c.drawRoundRect(rect, dp(8f), dp(8f), fill)
+        } else if (barPressed < 0) {
+            fill.color = theme.divider
+            val hw = 0.35f * density
+            for (i in 1..2) c.drawRect(slotW * i - hw, m.barH * 0.24f, slotW * i + hw, m.barH * 0.76f, fill)
+        }
+        barText.color = theme.text
         for (i in 0..2) {
             val s = suggestions[i] ?: continue
-            val paint = if (i == 1 && suggestionBold) barBold else barText
-            paint.color = theme.text
+            val paint = barText
             val max = slotW - dp(16f)
             val shown = if (paint.measureText(s) <= max) s else TextUtils.ellipsize(s, paint, max, TextUtils.TruncateAt.END).toString()
             drawCentered(c, shown, slotW * i + slotW / 2f, m.barH / 2f, paint)
