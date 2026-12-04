@@ -1,0 +1,260 @@
+package com.markfoundry.keyboard
+
+import android.app.Activity
+import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.provider.Settings
+import android.text.InputType
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.inputmethod.InputMethodManager
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.Toast
+
+/** Set-up and options. Plain framework views only, so it adds almost nothing to the download. */
+class SettingsActivity : Activity() {
+    private class Palette(
+        val bg: Int, val card: Int, val text: Int, val subtle: Int, val divider: Int, val accent: Int, val ok: Int, val field: Int,
+    )
+
+    private lateinit var prefs: Prefs
+    private lateinit var p: Palette
+    private lateinit var statusDot: View
+    private lateinit var statusTitle: TextView
+    private lateinit var statusBody: TextView
+    private lateinit var statusButton: Button
+    private var density = 1f
+
+    private fun dp(v: Int) = (v * density).toInt()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        prefs = Prefs(this)
+        density = resources.displayMetrics.density
+        val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        p = if (dark) Palette(0xFF000000.toInt(), 0xFF1C1C1E.toInt(), Color.WHITE, 0xFF98989D.toInt(), 0xFF38383A.toInt(), 0xFF0A84FF.toInt(), 0xFF30D158.toInt(), 0xFF2C2C2E.toInt())
+        else Palette(0xFFF2F2F7.toInt(), Color.WHITE, Color.BLACK, 0xFF6C6C70.toInt(), 0xFFE5E5EA.toInt(), 0xFF007AFF.toInt(), 0xFF34C759.toInt(), 0xFFF2F2F7.toInt())
+        window.setBackgroundDrawable(ColorDrawable(p.bg))
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(28), dp(20), dp(32))
+        }
+        root.addView(label("Keyboard", 32f, p.text, bold = true))
+        root.addView(label("Fast and clean. Nothing you type ever leaves this phone.", 16f, p.subtle, top = 6))
+
+        root.addView(statusCard())
+        root.addView(section("Try it"))
+        root.addView(card(tryField()))
+        root.addView(section("Feel"))
+        root.addView(card(
+            toggle("Haptic feedback", "A tick on every key. Follows your phone's touch feedback setting.", prefs.haptics) { prefs.haptics = it },
+            toggle("Key click sound", "Follows your phone's touch sounds setting.", prefs.sound) { prefs.sound = it },
+        ))
+        root.addView(section("Typing"))
+        root.addView(card(
+            toggle("Suggestions", "Show words above the keys.", prefs.suggestions) { prefs.suggestions = it },
+            toggle("Autocorrect", "Fix typos when you press space.", prefs.autocorrect) { prefs.autocorrect = it },
+            toggle("Auto-capitalise", "Capital letter at the start of a sentence.", prefs.autoCap) { prefs.autoCap = it },
+            toggle("Space twice for a full stop", null, prefs.doubleSpace) { prefs.doubleSpace = it },
+        ))
+        root.addView(section("Privacy"))
+        root.addView(card(
+            textRow("This keyboard has no internet permission, so nothing can be sent anywhere. Words it learns stay on this phone."),
+            actionRow("Forget learned words") {
+                prefs.clearWordsRequested = true
+                Toast.makeText(this, "Learned words will be cleared", Toast.LENGTH_SHORT).show()
+            },
+        ))
+        root.addView(label(
+            "Word list: Android Open Source Project (Apache 2.0).\n" +
+                "Next-word data: sentences from Tatoeba contributors, tatoeba.org (CC BY 2.0 FR).\n" +
+                "Emoji names: Unicode, Inc.",
+            12f, p.subtle, top = 22,
+        ))
+
+        setContentView(ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            addView(root)
+            setOnApplyWindowInsetsListener { v, insets ->
+                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime())
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+                insets
+            }
+        })
+        // Needs the window's decor view, so only after setContentView.
+        window.insetsController?.setSystemBarsAppearance(
+            if (dark) 0 else WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+        )
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshStatus()
+    }
+
+    /** The keyboard picker is a dialog over this screen, so coming back is a focus change, not a resume. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) refreshStatus()
+    }
+
+    private fun refreshStatus() {
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+        val enabled = imm.enabledInputMethodList.any { it.packageName == packageName }
+        val selected = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+            ?.startsWith("$packageName/") == true
+        val dot = statusDot.background as GradientDrawable
+        when {
+            selected -> {
+                dot.setColor(p.ok)
+                statusTitle.text = "Ready"
+                statusBody.text = "This is your keyboard. Open any app and start typing."
+                statusButton.visibility = View.GONE
+            }
+            enabled -> {
+                dot.setColor(0xFFFF9F0A.toInt())
+                statusTitle.text = "One more step"
+                statusBody.text = "Pick this keyboard from the list that appears."
+                statusButton.text = "Switch to this keyboard"
+                statusButton.setOnClickListener { imm.showInputMethodPicker() }
+                statusButton.visibility = View.VISIBLE
+            }
+            else -> {
+                dot.setColor(0xFFFF453A.toInt())
+                statusTitle.text = "Not turned on yet"
+                statusBody.text = "Turn on Keyboard in your phone's keyboard list, then come back."
+                statusButton.text = "Turn on keyboard"
+                statusButton.setOnClickListener { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+                statusButton.visibility = View.VISIBLE
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ view helpers
+
+    private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radius).toFloat()
+    }
+
+    private fun label(s: String, size: Float, color: Int, bold: Boolean = false, top: Int = 0) = TextView(this).apply {
+        text = s
+        textSize = size
+        setTextColor(color)
+        if (bold) setTypeface(typeface, Typeface.BOLD)
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { topMargin = dp(top) }
+    }
+
+    private fun section(s: String) = label(s.uppercase(), 13f, p.subtle, bold = true, top = 26).apply {
+        letterSpacing = 0.06f
+        setPadding(dp(4), 0, 0, dp(8))
+    }
+
+    private fun card(vararg rows: View) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = rounded(p.card, 14)
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        rows.forEachIndexed { i, r ->
+            if (i > 0) addView(View(context).apply {
+                setBackgroundColor(p.divider)
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).apply { leftMargin = dp(16) }
+            })
+            addView(r)
+        }
+    }
+
+    private fun statusCard(): View {
+        statusDot = View(this).apply {
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(p.ok) }
+            layoutParams = LinearLayout.LayoutParams(dp(12), dp(12)).apply { rightMargin = dp(10); topMargin = dp(2) }
+        }
+        statusTitle = label("", 18f, p.text, bold = true)
+        statusBody = label("", 15f, p.subtle, top = 4)
+        statusButton = Button(this).apply {
+            isAllCaps = false
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            setTypeface(typeface, Typeface.BOLD)
+            stateListAnimator = null
+            background = rounded(p.accent, 12)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(16) }
+        }
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(statusDot)
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(statusTitle)
+                addView(statusBody)
+            })
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(p.card, 14)
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(22) }
+            addView(head)
+            addView(statusButton)
+        }
+    }
+
+    private fun tryField() = EditText(this).apply {
+        hint = "Tap here and type"
+        setHintTextColor(p.subtle)
+        setTextColor(p.text)
+        textSize = 17f
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        minLines = 3
+        gravity = Gravity.TOP
+        background = null
+        setPadding(dp(16), dp(14), dp(16), dp(14))
+    }
+
+    private fun textRow(s: String) = label(s, 15f, p.subtle).apply { setPadding(dp(16), dp(14), dp(16), dp(14)) }
+
+    private fun actionRow(title: String, onClick: () -> Unit) = TextView(this).apply {
+        text = title
+        textSize = 17f
+        setTextColor(p.accent)
+        setPadding(dp(16), dp(14), dp(16), dp(14))
+        setOnClickListener { onClick() }
+    }
+
+    private fun toggle(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit): View {
+        val texts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(12) }
+            addView(label(title, 17f, p.text))
+            if (subtitle != null) addView(label(subtitle, 13f, p.subtle, top = 2))
+        }
+        val sw = Switch(this).apply {
+            isChecked = checked
+            setOnCheckedChangeListener { _, value -> onChange(value) }
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            addView(texts)
+            addView(sw)
+            setOnClickListener { sw.toggle() }
+        }
+    }
+}
