@@ -5,7 +5,6 @@ import android.graphics.Paint
 import android.inputmethodservice.InputMethodService
 import android.os.Handler
 import android.os.Looper
-import android.text.InputType
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
@@ -29,6 +28,8 @@ import java.util.concurrent.RejectedExecutionException
 class KeyboardService : InputMethodService() {
     private lateinit var prefs: Prefs
     private lateinit var user: UserWords
+    private lateinit var replacements: TextReplacements
+    private var replacementsVersion = -1
     private lateinit var controller: InputController
     private val editor = IcEditor()
     private var view: KeyboardView? = null
@@ -62,7 +63,8 @@ class KeyboardService : InputMethodService() {
         super.onCreate()
         prefs = Prefs(this)
         user = UserWords(File(filesDir, USER_WORDS_FILE))
-        controller = InputController(editor, ui, { suggester }, { glide }, { emojiIndex }, user, scheduler)
+        replacements = TextReplacements(File(filesDir, TextReplacements.FILE_NAME))
+        controller = InputController(editor, ui, { suggester }, { glide }, { emojiIndex }, user, scheduler, replacements = replacements)
         scheduler.background { loadEngine() }
     }
 
@@ -136,19 +138,23 @@ class KeyboardService : InputMethodService() {
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         if (prefs.clearWordsRequested) { user.clear(); prefs.clearWordsRequested = false }
-        val config = fieldConfig(info)
+        if (prefs.replacementsVersion != replacementsVersion) { replacementsVersion = prefs.replacementsVersion; replacements.load() }
+        val config = FieldRules.config(info.inputType, info.imeOptions, typingPrefs())
         editor.inputType = info.inputType
         // The controller goes first: it drops a stale emoji search on a new field, and the view then resets its own page.
         controller.startInput(config, info.initialSelStart, info.initialSelEnd, restarting)
         view?.let { v ->
             v.hapticsOn = prefs.haptics
             v.soundOn = prefs.sound
+            v.glideOn = config.glide
+            v.previewOn = prefs.preview
             v.refreshTheme()
             v.setKeyConfig(emoji = true, globe = shouldOfferSwitchingToNextInputMethod())
+            v.setKeySet(FieldRules.keySet(info.inputType))
             // Apps restart input all the time. Only a genuinely new field resets the page, so someone typing numbers
             // is not thrown back to letters.
-            if (!restarting) v.setPage(if (startsOnNumbers(info)) Page.NUMBERS else Page.LETTERS)
-            v.setReturn(returnLabel(config.action), config.action != 0)
+            if (!restarting) v.setPage(if (FieldRules.startsOnNumbers(info.inputType)) Page.NUMBERS else Page.LETTERS)
+            v.setReturn(FieldRules.returnLabel(config.action), FieldRules.returnAccent(config.action))
         }
         if (debuggable) {
             Log.d(TAG, "onStartInputView: inputType=0x${Integer.toHexString(info.inputType)} restarting=$restarting " +
@@ -177,55 +183,10 @@ class KeyboardService : InputMethodService() {
         super.onDestroy()
     }
 
-    // ------------------------------------------------------------------ field rules
-
-    private fun startsOnNumbers(info: EditorInfo): Boolean {
-        val cls = info.inputType and InputType.TYPE_MASK_CLASS
-        return cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME
-    }
-
-    private fun fieldConfig(info: EditorInfo): FieldConfig {
-        val type = info.inputType
-        val cls = type and InputType.TYPE_MASK_CLASS
-        val variation = type and InputType.TYPE_MASK_VARIATION
-        val isText = cls == InputType.TYPE_CLASS_TEXT
-        val password = (isText && variation in PASSWORD_VARIATIONS) ||
-            (cls == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
-        val plainEntry = isText && variation in PLAIN_ENTRY_VARIATIONS
-        val noSuggestions = (type and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
-        val smart = isText && !password && !plainEntry && !noSuggestions
-        val noLearning = (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
-
-        val multiLine = isText && (type and InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0
-        val imeAction = info.imeOptions and EditorInfo.IME_MASK_ACTION
-        val noEnterAction = (info.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
-        val action = when {
-            noEnterAction -> 0
-            multiLine && (imeAction == EditorInfo.IME_ACTION_UNSPECIFIED || imeAction == EditorInfo.IME_ACTION_NONE) -> 0
-            imeAction in ACTIONS -> imeAction
-            else -> 0
-        }
-        val autoCap = prefs.autoCap && isText && !password && !plainEntry
-        return FieldConfig(
-            suggest = prefs.suggestions && smart,
-            learn = smart && !noLearning,
-            autoCap = autoCap,
-            autocorrect = prefs.autocorrect && smart,
-            doubleSpace = prefs.doubleSpace && isText && !password,
-            action = action,
-            capSentences = autoCap && (type and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) != 0,
-        )
-    }
-
-    private fun returnLabel(action: Int) = when (action) {
-        EditorInfo.IME_ACTION_GO -> "go"
-        EditorInfo.IME_ACTION_SEARCH -> "search"
-        EditorInfo.IME_ACTION_SEND -> "send"
-        EditorInfo.IME_ACTION_NEXT -> "next"
-        EditorInfo.IME_ACTION_PREVIOUS -> "prev"
-        EditorInfo.IME_ACTION_DONE -> "done"
-        else -> "return"
-    }
+    private fun typingPrefs() = TypingPrefs(
+        suggestions = prefs.suggestions, autocorrect = prefs.autocorrect, autoCap = prefs.autoCap, doubleSpace = prefs.doubleSpace,
+        smartPunct = prefs.smartPunct, capsLock = prefs.capsLock, glide = prefs.glide, glideDeleteByWord = prefs.glideDeleteByWord,
+    )
 
     // ------------------------------------------------------------------ the text field
 
@@ -258,16 +219,5 @@ class KeyboardService : InputMethodService() {
         const val TAG = "KB"
         const val USER_WORDS_FILE = "user_words.txt"
         const val MAX_RECENTS = 30
-        val PASSWORD_VARIATIONS = setOf(
-            InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
-        )
-        val PLAIN_ENTRY_VARIATIONS = setOf(
-            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_URI,
-            InputType.TYPE_TEXT_VARIATION_FILTER,
-        )
-        val ACTIONS = setOf(
-            EditorInfo.IME_ACTION_GO, EditorInfo.IME_ACTION_SEARCH, EditorInfo.IME_ACTION_SEND, EditorInfo.IME_ACTION_NEXT,
-            EditorInfo.IME_ACTION_PREVIOUS, EditorInfo.IME_ACTION_DONE,
-        )
     }
 }

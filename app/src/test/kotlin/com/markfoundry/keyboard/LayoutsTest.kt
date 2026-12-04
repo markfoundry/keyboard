@@ -1,0 +1,79 @@
+package com.markfoundry.keyboard
+
+import com.markfoundry.keyboard.ui.FieldKind
+import com.markfoundry.keyboard.ui.Key
+import com.markfoundry.keyboard.ui.KeyKind
+import com.markfoundry.keyboard.ui.KeySet
+import com.markfoundry.keyboard.ui.Layouts
+import com.markfoundry.keyboard.ui.Metrics
+import com.markfoundry.keyboard.ui.Page
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LayoutsTest {
+    private val email = KeySet(FieldKind.EMAIL)
+    private val url = KeySet(FieldKind.URL)
+
+    private fun names(row: List<Key>) = row.map { if (it.kind == KeyKind.CHAR) it.label else it.kind.name }
+
+    private fun assertRowsFill(rows: List<List<Key>>) {
+        for (row in rows) if (row.isNotEmpty()) assertEquals(10f, row.sumOf { it.weight.toDouble() }.toFloat(), 0.001f)
+    }
+
+    @Test fun plainTextKeepsItsBottomRow() {
+        val rows = Layouts.build(Page.LETTERS, showEmoji = true, showGlobe = false)
+        assertEquals(listOf("MODE_NUM", "EMOJI", "SPACE", "RETURN"), names(rows[3]))
+        assertEquals(rows.map(::names), Layouts.build(Page.LETTERS, true, false, KeySet.TEXT).map(::names))
+    }
+
+    @Test fun emailGetsAtAndFullStopBesideANarrowerSpaceBar() {
+        for (page in listOf(Page.LETTERS, Page.NUMBERS, Page.SYMBOLS)) {
+            val rows = Layouts.build(page, showEmoji = true, showGlobe = false, keys = email)
+            assertEquals(listOf("EMOJI", "SPACE", "@", ".", "RETURN"), names(rows[3]).drop(1))
+            assertRowsFill(rows)
+        }
+        val plainSpace = Layouts.build(Page.LETTERS, true, false)[3].first { it.kind == KeyKind.SPACE }.weight
+        val emailSpace = Layouts.build(Page.LETTERS, true, false, email)[3].first { it.kind == KeyKind.SPACE }.weight
+        assertTrue(emailSpace < plainSpace)
+    }
+
+    @Test fun urlTradesTheSpaceBarForSlashAndDotCom() {
+        val rows = Layouts.build(Page.LETTERS, showEmoji = true, showGlobe = false, keys = url)
+        assertEquals(listOf("MODE_NUM", "EMOJI", ".", "/", ".com", "RETURN"), names(rows[3]))
+        assertRowsFill(rows)
+        assertRowsFill(Layouts.build(Page.LETTERS, showEmoji = true, showGlobe = true, keys = url))
+    }
+
+    private fun pad(keys: KeySet) = Layouts.build(Page.LETTERS, showEmoji = true, showGlobe = true, keys = keys)
+
+    @Test fun numberPadIsThreeByFourWithTheCornerTheFieldAllows() {
+        val plain = pad(KeySet(FieldKind.NUMBER))
+        assertEquals(listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("SPACER", "0", "DELETE")), plain.map(::names))
+        assertEquals(listOf(".", "0", "DELETE"), names(pad(KeySet(FieldKind.NUMBER, decimal = true))[3]))
+        assertEquals(listOf("-", "0", "DELETE"), names(pad(KeySet(FieldKind.NUMBER, signed = true))[3]))
+        assertEquals(listOf("-", ".", "0", "DELETE"), names(pad(KeySet(FieldKind.NUMBER, decimal = true, signed = true))[3]))
+        for (keys in listOf(KeySet(FieldKind.NUMBER), KeySet(FieldKind.NUMBER, decimal = true, signed = true))) assertRowsFill(pad(keys))
+    }
+
+    @Test fun phonePadHasLettersUnderDigitsAndHoldZeroForPlus() {
+        val rows = pad(KeySet(FieldKind.PHONE))
+        assertRowsFill(rows)
+        assertEquals(listOf("", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ"), rows.take(3).flatten().map { it.hint })
+        assertEquals(listOf("*", "#", "0", "DELETE"), names(rows[3]))
+        val zero = rows[3].first { it.label == "0" }
+        assertEquals(listOf("+"), zero.alts)
+        assertTrue(zero.altsOnly)
+    }
+
+    @Test fun padsKeepTheKeyboardHeight() {
+        val m = Metrics.portrait(2.625f)
+        assertEquals(m.totalHeight, m.pad().totalHeight, 0.01f)
+        assertTrue(m.pad().keyH > m.keyH)
+    }
+
+    @Test fun holdingDotComOffersOtherEndings() {
+        val dotCom = Layouts.build(Page.LETTERS, true, false, url)[3].first { it.label == ".com" }
+        assertEquals(listOf(".net", ".org", ".edu", ".co.uk"), dotCom.alts)
+    }
+}

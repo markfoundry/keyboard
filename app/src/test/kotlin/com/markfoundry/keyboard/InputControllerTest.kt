@@ -10,6 +10,7 @@ import com.markfoundry.keyboard.ime.FieldConfig
 import com.markfoundry.keyboard.ime.InputController
 import com.markfoundry.keyboard.ime.KeyboardUi
 import com.markfoundry.keyboard.ime.Scheduler
+import com.markfoundry.keyboard.ime.TextReplacements
 import com.markfoundry.keyboard.ui.Shift
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -69,6 +70,7 @@ class InputControllerTest {
     private val delayed = ArrayList<() -> Unit>()
     private val user = UserWords(null)
     private val suggester = Suggester(dict, Assets.whitelist, user, Assets.next)
+    private val replacements = TextReplacements(null).apply { add("omw", "On my way!"); add("brb", "be right back") }
     private lateinit var controller: InputController
     private val smart = FieldConfig(suggest = true, learn = true, autoCap = true, autocorrect = true, doubleSpace = true, action = 0)
 
@@ -78,7 +80,7 @@ class InputControllerTest {
             override fun main(block: () -> Unit) = block()
             override fun mainDelayed(delayMs: Long, block: () -> Unit) { delayed += block }
         }
-        controller = InputController(editor, ui, { suggester }, { GlideMatcher(dict, Assets.next) }, { emojiIndex }, user, sync, { now })
+        controller = InputController(editor, ui, { suggester }, { GlideMatcher(dict, Assets.next) }, { emojiIndex }, user, sync, { now }, replacements)
         open(smart)
     }
 
@@ -162,6 +164,12 @@ class InputControllerTest {
         now += 1_000; controller.onShift(); now += 1_000; controller.onShift(); assertEquals(Shift.OFF, ui.current)
     }
 
+    @Test fun withCapsLockOffADoubleTapJustTurnsShiftOff() {
+        open(FieldConfig(true, true, autoCap = false, autocorrect = true, doubleSpace = true, action = 0, capsLock = false))
+        now += 1_000; controller.onShift(); assertEquals(Shift.ONCE, ui.current)
+        now += 100; controller.onShift(); assertEquals(Shift.OFF, ui.current)
+    }
+
     @Test fun capsLockKeepsTyping() {
         open(FieldConfig(true, true, autoCap = false, autocorrect = false, doubleSpace = false, action = 0))
         now += 1_000; controller.onShift(); now += 100; controller.onShift()
@@ -202,6 +210,13 @@ class InputControllerTest {
         open(FieldConfig.PLAIN)
         type("teh ")
         assertEquals("teh ", editor.text.toString())
+    }
+
+    @Test fun dotComIsTypedAsItIsEvenWithShiftOn() {
+        open(FieldConfig.PLAIN)
+        now += 1_000; controller.onShift()
+        controller.onText(".com")
+        assertEquals(".com", editor.text.toString())
     }
 
     @Test fun deleteByWordRemovesTheWholeWord() {
@@ -339,6 +354,152 @@ class InputControllerTest {
         assertEquals("So hi😀", editor.text.toString())
     }
 
+    // ------------------------------------------------------------------ smart punctuation
+
+    private val curly = FieldConfig(true, true, autoCap = true, autocorrect = true, doubleSpace = true, action = 0, smartPunct = true)
+    private val curlyNoCaps = FieldConfig(true, true, autoCap = false, autocorrect = true, doubleSpace = true, action = 0, smartPunct = true)
+
+    @Test fun autocorrectedContractionsGetACurlyApostrophe() {
+        open(curly)
+        type("so dont ")
+        assertEquals("So don’t ", editor.text.toString())
+        type("i'm ")
+        assertEquals("So don’t I’m ", editor.text.toString())
+    }
+
+    @Test fun aCurlyApostropheFromTheAccentStripStaysInTheWord() {
+        open(curly)
+        type("so i")
+        controller.onText("’")
+        type("m ")
+        assertEquals("So I’m ", editor.text.toString())
+    }
+
+    @Test fun deleteAfterACurlyCorrectionRestoresTheTypedWord() {
+        open(curly)
+        type("so dont ")
+        del()
+        assertEquals("So dont", editor.text.toString())
+        type(" ")
+        assertEquals("So dont ", editor.text.toString())
+    }
+
+    @Test fun aWordWithACurlyApostropheIsReadBackStraight() {
+        open(curly)
+        editor.text.append("I don’t"); editor.cursor = 7
+        controller.onUpdateSelection(7, 7)
+        val shown = ui.bar[1]
+        assertNotNull(shown)
+        controller.onSuggestion(1)
+        assertEquals("I $shown ", editor.text.toString()) // the whole word was replaced, not just the "t" after ’
+        // Landing just after the apostrophe reads "don'" as the word being typed, and finishing it keeps it whole.
+        editor.text.setLength(0); editor.text.append("so don’"); editor.cursor = 7
+        controller.onUpdateSelection(7, 7)
+        type("t ")
+        assertEquals("so don’t ", editor.text.toString())
+    }
+
+    @Test fun quotesCurlOpenAndClosed() {
+        open(curlyNoCaps)
+        type("\"hi\" 'yo' it's (\"x\")")
+        assertEquals("“hi” ‘yo’ it’s (“x”)", editor.text.toString())
+    }
+
+    @Test fun aQuotedWordIsStillCorrectedAndKeepsItsClosingQuote() {
+        open(curlyNoCaps)
+        type("'teh' ")
+        assertEquals("‘the’ ", editor.text.toString())
+    }
+
+    @Test fun deleteRightAfterACurlyQuoteGivesTheStraightOne() {
+        open(curlyNoCaps)
+        type("\"")
+        del()
+        assertEquals("\"", editor.text.toString())
+        del()
+        assertEquals("", editor.text.toString())
+    }
+
+    @Test fun twoHyphensMakeAnEmDashAndDeleteSplitsThemAgain() {
+        open(curlyNoCaps)
+        type("wait--")
+        assertEquals("wait—", editor.text.toString())
+        del()
+        assertEquals("wait--", editor.text.toString())
+        type("x")
+        assertEquals("wait--x", editor.text.toString())
+    }
+
+    @Test fun threeDotsMakeAnEllipsisAndDeleteBringsThemBack() {
+        open(curlyNoCaps)
+        type("so...")
+        assertEquals("so…", editor.text.toString())
+        del()
+        assertEquals("so...", editor.text.toString())
+    }
+
+    @Test fun doubleSpaceFullStopWorksAfterAClosingQuote() {
+        open(curlyNoCaps)
+        type("\"hi\"")
+        type("  ")
+        assertEquals("“hi”. ", editor.text.toString())
+    }
+
+    @Test fun smartPunctuationWorksWithoutPredictiveOrAutocorrect() {
+        open(FieldConfig(suggest = false, learn = false, autoCap = false, autocorrect = false, doubleSpace = false, action = 0, smartPunct = true))
+        type("it's \"x\" a--b")
+        assertEquals("it’s “x” a—b", editor.text.toString())
+    }
+
+    @Test fun withoutSmartPunctuationCharactersStayStraight() {
+        type("so dont \"x\" a--b...")
+        assertEquals("So don't \"x\" a--b...", editor.text.toString())
+    }
+
+    // ------------------------------------------------------------------ text replacement
+
+    private val replacing = FieldConfig(true, true, autoCap = true, autocorrect = true, doubleSpace = true, action = 0, textReplace = true)
+
+    @Test fun aShortcutIsTypedOutOnSpace() {
+        open(replacing)
+        type("omw ")
+        assertEquals("On my way! ", editor.text.toString())
+    }
+
+    @Test fun aLowercasePhraseTakesTheSentenceCapital() {
+        open(replacing)
+        type("brb ok brb ")
+        assertEquals("Be right back ok be right back ", editor.text.toString())
+    }
+
+    @Test fun aShortcutIsTypedOutOnPunctuation() {
+        open(replacing)
+        type("so omw,")
+        assertEquals("So On my way!,", editor.text.toString())
+    }
+
+    @Test fun deleteRightAfterAReplacementBringsTheShortcutBackWithoutLearningIt() {
+        open(replacing)
+        type("so omw ")
+        del()
+        assertEquals("So omw", editor.text.toString())
+        type(" ")
+        assertEquals("So omw ", editor.text.toString())
+        assertFalse(suggester.suggest("omw").typedValid)
+    }
+
+    @Test fun replacementWorksWithoutPredictiveOrAutocorrect() {
+        open(FieldConfig(suggest = false, learn = false, autoCap = false, autocorrect = false, doubleSpace = false, action = 0, textReplace = true))
+        type("omw ")
+        assertEquals("On my way! ", editor.text.toString())
+    }
+
+    @Test fun noReplacementWhereTheFieldDoesNotAllowIt() {
+        open(FieldConfig.PLAIN)
+        type("omw ")
+        assertEquals("omw ", editor.text.toString())
+    }
+
     // ------------------------------------------------------------------ glide
 
     private fun glide(word: String) {
@@ -359,6 +520,14 @@ class InputControllerTest {
         assertEquals("So world ", editor.text.toString())
         del()
         assertEquals("So ", editor.text.toString())
+    }
+
+    @Test fun deleteAfterAGlideRemovesOneCharacterWhenDeleteByWordIsOff() {
+        open(FieldConfig(true, true, autoCap = true, autocorrect = true, doubleSpace = true, action = 0, glideDeleteByWord = false))
+        type("so ")
+        glide("world")
+        del()
+        assertEquals("So world", editor.text.toString())
     }
 
     @Test fun punctuationAfterAGlideTakesTheSpaceBack() {
@@ -402,6 +571,24 @@ class InputControllerTest {
         assertEquals("hello", ui.bar[1]?.lowercase())
         controller.onGlideCancel()
         assertEquals("", editor.text.toString())
+    }
+
+    @Test fun noGlideWhereWordsAreNotLookedUp() {
+        open(FieldConfig.PLAIN)
+        val p = Qwerty.clean("hello")
+        controller.onGlideProgress(p.xs, p.ys, p.n, Qwerty.geometry)
+        assertEquals(null, ui.bar[1])
+        glide("hello")
+        assertEquals("", editor.text.toString())
+    }
+
+    @Test fun glideWithoutPredictiveTypesButShowsNoCandidates() {
+        open(FieldConfig(suggest = false, learn = true, autoCap = true, autocorrect = true, doubleSpace = true, action = 0))
+        val p = Qwerty.clean("hello")
+        controller.onGlideProgress(p.xs, p.ys, p.n, Qwerty.geometry)
+        assertEquals(null, ui.bar[1])
+        glide("hello")
+        assertEquals("Hello ", editor.text.toString())
     }
 
     @Test fun aTooShortGlideTypesNothing() {

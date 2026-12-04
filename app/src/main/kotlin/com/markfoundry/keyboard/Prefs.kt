@@ -24,11 +24,34 @@ class Prefs(context: Context) {
     var doubleSpace: Boolean
         get() = sp.getBoolean(DOUBLE_SPACE, true)
         set(v) = sp.edit().putBoolean(DOUBLE_SPACE, v).apply()
+    var smartPunct: Boolean
+        get() = sp.getBoolean(SMART_PUNCT, true)
+        set(v) = sp.edit().putBoolean(SMART_PUNCT, v).apply()
+    /** Double-tapping shift locks capitals. */
+    var capsLock: Boolean
+        get() = sp.getBoolean(CAPS_LOCK, true)
+        set(v) = sp.edit().putBoolean(CAPS_LOCK, v).apply()
+    var glide: Boolean
+        get() = sp.getBoolean(GLIDE, true)
+        set(v) = sp.edit().putBoolean(GLIDE, v).apply()
+    /** Delete right after a glided word removes all of it, not one letter. */
+    var glideDeleteByWord: Boolean
+        get() = sp.getBoolean(GLIDE_DELETE_WORD, true)
+        set(v) = sp.edit().putBoolean(GLIDE_DELETE_WORD, v).apply()
+    /** The bubble above a pressed key. */
+    var preview: Boolean
+        get() = sp.getBoolean(PREVIEW, true)
+        set(v) = sp.edit().putBoolean(PREVIEW, v).apply()
 
     /** Recently used emoji, newest first, one per line. */
     var recentEmoji: String
         get() = sp.getString(RECENT_EMOJI, "") ?: ""
         set(v) = sp.edit().putString(RECENT_EMOJI, v).apply()
+
+    /** Bumped by the settings screen whenever the text replacements change; the keyboard reloads them when it differs. */
+    var replacementsVersion: Int
+        get() = sp.getInt(REPLACEMENTS_VERSION, 0)
+        set(v) = sp.edit().putInt(REPLACEMENTS_VERSION, v).apply()
 
     /** Set by the settings screen; the keyboard service clears its learned words next time it opens a field. */
     var clearWordsRequested: Boolean
@@ -42,6 +65,12 @@ class Prefs(context: Context) {
         const val AUTOCORRECT = "autocorrect"
         const val AUTOCAP = "autocap"
         const val DOUBLE_SPACE = "double_space"
+        const val SMART_PUNCT = "smart_punct"
+        const val CAPS_LOCK = "caps_lock"
+        const val GLIDE = "glide"
+        const val GLIDE_DELETE_WORD = "glide_delete_word"
+        const val PREVIEW = "preview"
+        const val REPLACEMENTS_VERSION = "replacements_version"
         const val CLEAR_WORDS = "clear_words"
         const val RECENT_EMOJI = "recent_emoji"
     }

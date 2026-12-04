@@ -23,6 +23,8 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import com.markfoundry.keyboard.ime.TextReplacements
+import java.io.File
 
 /** Set-up and options. Plain framework views only, so it adds almost nothing to the download. */
 class SettingsActivity : Activity() {
@@ -36,6 +38,8 @@ class SettingsActivity : Activity() {
     private lateinit var statusTitle: TextView
     private lateinit var statusBody: TextView
     private lateinit var statusButton: Button
+    private lateinit var replacements: TextReplacements
+    private lateinit var replacementsHolder: LinearLayout
     private var density = 1f
 
     private fun dp(v: Int) = (v * density).toInt()
@@ -66,11 +70,23 @@ class SettingsActivity : Activity() {
         ))
         root.addView(section("Typing"))
         root.addView(card(
-            toggle("Suggestions", "Show words above the keys.", prefs.suggestions) { prefs.suggestions = it },
-            toggle("Autocorrect", "Fix typos when you press space.", prefs.autocorrect) { prefs.autocorrect = it },
-            toggle("Auto-capitalise", "Capital letter at the start of a sentence.", prefs.autoCap) { prefs.autoCap = it },
-            toggle("Space twice for a full stop", null, prefs.doubleSpace) { prefs.doubleSpace = it },
+            toggle("Auto-Capitalization", "Capital letter at the start of a sentence.", prefs.autoCap) { prefs.autoCap = it },
+            toggle("Auto-Correction", "Fix typos when you press space.", prefs.autocorrect) { prefs.autocorrect = it },
+            toggle("Predictive", "Show words above the keys.", prefs.suggestions) { prefs.suggestions = it },
+            toggle("Smart Punctuation", "Curly quotes, -- to a long dash and ... to an ellipsis.", prefs.smartPunct) { prefs.smartPunct = it },
+            toggle("Enable Caps Lock", "Double-tap shift to type in capitals.", prefs.capsLock) { prefs.capsLock = it },
+            toggle("Slide to Type", "Slide from letter to letter to type a word.", prefs.glide) { prefs.glide = it },
+            toggle("Delete Slide-to-Type by Word", "Delete right after a slid word removes all of it.", prefs.glideDeleteByWord) {
+                prefs.glideDeleteByWord = it
+            },
+            toggle("Character Preview", "Show a larger letter above your finger.", prefs.preview) { prefs.preview = it },
+            toggle("\u201c.\u201d Shortcut", "Double-tap the space bar for a full stop and a space.", prefs.doubleSpace) { prefs.doubleSpace = it },
         ))
+        replacements = TextReplacements(File(filesDir, TextReplacements.FILE_NAME)).also { it.load() }
+        replacementsHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(section("Text Replacement"))
+        root.addView(replacementsHolder)
+        showReplacements()
         root.addView(section("Privacy"))
         root.addView(card(
             textRow("This keyboard has no internet permission, so nothing can be sent anywhere. Words it learns stay on this phone."),
@@ -142,6 +158,75 @@ class SettingsActivity : Activity() {
                 statusButton.setOnClickListener { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
                 statusButton.visibility = View.VISIBLE
             }
+        }
+    }
+
+    // ------------------------------------------------------------------ text replacement
+
+    /** One row per shortcut, then a row to add another. Rebuilt after every change. */
+    private fun showReplacements() {
+        val rows = replacements.all.map(::replacementRow) + addReplacementRow()
+        replacementsHolder.removeAllViews()
+        replacementsHolder.addView(card(*rows.toTypedArray()))
+        replacementsHolder.addView(label(
+            "Type a shortcut and press space to get its phrase. Delete right after brings the shortcut back. " +
+                "${replacements.all.size} of ${TextReplacements.MAX_ENTRIES} used.",
+            13f, p.subtle, top = 8,
+        ).apply { setPadding(dp(4), 0, dp(4), 0) })
+    }
+
+    private fun saveReplacements() {
+        replacements.save()
+        prefs.replacementsVersion = prefs.replacementsVersion + 1
+        showReplacements()
+    }
+
+    private fun replacementRow(e: TextReplacements.Entry): View {
+        val texts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(12) }
+            addView(label(e.phrase, 17f, p.text))
+            addView(label(e.shortcut, 13f, p.subtle, top = 2))
+        }
+        val remove = TextView(this).apply {
+            text = "Remove"
+            textSize = 15f
+            setTextColor(p.accent)
+            setPadding(dp(8), dp(8), 0, dp(8))
+            setOnClickListener { replacements.remove(e.shortcut); saveReplacements() }
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            addView(texts)
+            addView(remove)
+        }
+    }
+
+    private fun addReplacementRow(): View {
+        fun input(hint: String, type: Int) = EditText(this).apply {
+            this.hint = hint
+            setHintTextColor(p.subtle)
+            setTextColor(p.text)
+            textSize = 17f
+            inputType = type
+            isSingleLine = true
+            background = null
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+        }
+        val phrase = input("Phrase", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+        // No suggestions, so the keyboard does not "correct" the shortcut while it is being typed.
+        val shortcut = input("Shortcut", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+        val add = actionRow("Add") {
+            val error = replacements.add(shortcut.text.toString(), phrase.text.toString())
+            if (error != null) Toast.makeText(this, error, Toast.LENGTH_SHORT).show() else saveReplacements()
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(phrase)
+            addView(shortcut)
+            addView(add)
         }
     }
 

@@ -11,18 +11,36 @@ object Page {
     const val EMOJI = 3
 }
 
+/** What a text field is for, which decides the keys it gets. */
+enum class FieldKind { TEXT, EMAIL, URL, NUMBER, PHONE }
+
+/** The keys for one field. [decimal] and [signed] only matter on the number pad. */
+data class KeySet(val kind: FieldKind, val decimal: Boolean = false, val signed: Boolean = false) {
+    /** A 3x4 pad of large keys with no suggestion bar, only a return key where the bar would be. */
+    val pad get() = kind == FieldKind.NUMBER || kind == FieldKind.PHONE
+
+    companion object {
+        val TEXT = KeySet(FieldKind.TEXT)
+    }
+}
+
 object Shift {
     const val OFF = 0
     const val ONCE = 1
     const val LOCK = 2
 }
 
-/** One key. [weight] is its width in key units; x/y/w/h are filled in by [Layouts.place]. */
+/**
+ * One key. [weight] is its width in key units; x/y/w/h are filled in by [Layouts.place]. [hint] is the small print
+ * under a phone digit. A long press offers [alts] after the label, or only [alts] when [altsOnly] (hold 0 for +).
+ */
 class Key(
     val kind: KeyKind,
     val label: String,
     val weight: Float,
     val alts: List<String> = emptyList(),
+    val hint: String = "",
+    val altsOnly: Boolean = false,
 ) {
     val labelUpper: String = label.uppercase()
     var x = 0f
@@ -44,6 +62,9 @@ class Metrics(
         fun portrait(d: Float) = Metrics(44 * d, 6 * d, 42 * d, 12 * d, 14 * d, 6 * d, 3 * d)
         fun landscape(d: Float) = Metrics(38 * d, 4 * d, 34 * d, 8 * d, 8 * d, 5 * d, 4 * d)
     }
+
+    /** The pads: tighter rows of taller keys in the same overall height. */
+    fun pad(): Metrics = Metrics(barH, topPad, (keysHeight - 3 * hGap) / 4f, hGap, bottomPad, hGap, margin)
 }
 
 object Layouts {
@@ -54,6 +75,8 @@ object Layouts {
         "/" to "\\", "." to "…", "&" to "§", "%" to "‰",
     )
 
+    private val DOT_COM_ALTS = listOf(".net", ".org", ".edu", ".co.uk")
+
     /** One icon per emoji tab: Frequently Used, then the eight groups in order. */
     val EMOJI_TAB_ICONS = listOf("🕘", "😀", "🐻", "🍔", "⚽", "🚗", "💡", "🔣", "🏁")
 
@@ -62,31 +85,76 @@ object Layouts {
 
     private fun spacer(weight: Float) = Key(KeyKind.SPACER, "", weight)
 
-    /** mode key, optional emoji and globe keys, a space bar that takes whatever width is left, and return. */
-    private fun bottomRow(mode: KeyKind, modeLabel: String, showEmoji: Boolean, showGlobe: Boolean): List<Key> {
-        val row = ArrayList<Key>(5)
+    /**
+     * Mode key, optional emoji and globe keys, a space bar that takes whatever width is left, and return. Email
+     * addresses trade some of the space bar for @ and a full stop; web addresses drop it for . / and .com.
+     */
+    private fun bottomRow(mode: KeyKind, modeLabel: String, showEmoji: Boolean, showGlobe: Boolean, kind: FieldKind): List<Key> {
+        val row = ArrayList<Key>(6)
         var used = 2.5f
         val modeWeight = if (showEmoji || showGlobe) 1.25f else 1.5f
         row += Key(mode, modeLabel, modeWeight); used += modeWeight
         if (showEmoji) { row += Key(KeyKind.EMOJI, "", 1.25f); used += 1.25f }
         if (showGlobe) { row += Key(KeyKind.GLOBE, "", 1.25f); used += 1.25f }
-        row += Key(KeyKind.SPACE, "space", 10f - used)
+        val left = 10f - used
+        when (kind) {
+            FieldKind.EMAIL -> {
+                row += Key(KeyKind.SPACE, "space", left - 2f)
+                row += chars("@.")
+            }
+            FieldKind.URL -> {
+                row += chars("./", left * 0.3f)
+                row += Key(KeyKind.CHAR, ".com", left * 0.4f, DOT_COM_ALTS)
+            }
+            else -> row += Key(KeyKind.SPACE, "space", left)
+        }
         row += Key(KeyKind.RETURN, "return", 2.5f)
         return row
     }
 
-    fun build(page: Int, showEmoji: Boolean, showGlobe: Boolean): List<List<Key>> = when (page) {
+    private const val PAD = 10f / 3f
+
+    private fun padKeys(s: String, weight: Float = PAD) = s.map { Key(KeyKind.CHAR, it.toString(), weight) }
+
+    /** 1-9, then the decimal point and/or minus sign the field allows (or a gap), 0 and delete. */
+    private fun numberPad(keys: KeySet): List<List<Key>> {
+        val corner = when {
+            keys.decimal && keys.signed -> padKeys("-.", PAD / 2f)
+            keys.decimal -> padKeys(".")
+            keys.signed -> padKeys("-")
+            else -> listOf(spacer(PAD))
+        }
+        return listOf(padKeys("123"), padKeys("456"), padKeys("789"), corner + padKeys("0") + Key(KeyKind.DELETE, "", PAD))
+    }
+
+    private val PHONE_LETTERS = listOf("", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ")
+
+    /** A dial pad: letters under the digits, * and # in the corner, hold 0 for +. */
+    private fun phonePad(): List<List<Key>> {
+        val digits = (1..9).map { Key(KeyKind.CHAR, it.toString(), PAD, hint = PHONE_LETTERS[it - 1]) }
+        return digits.chunked(3) + listOf(
+            padKeys("*#", PAD / 2f) + Key(KeyKind.CHAR, "0", PAD, listOf("+"), hint = "+", altsOnly = true) + Key(KeyKind.DELETE, "", PAD),
+        )
+    }
+
+    fun build(page: Int, showEmoji: Boolean, showGlobe: Boolean, keys: KeySet = KeySet.TEXT): List<List<Key>> = when {
+        keys.kind == FieldKind.NUMBER -> numberPad(keys)
+        keys.kind == FieldKind.PHONE -> phonePad()
+        else -> buildPage(page, showEmoji, showGlobe, keys)
+    }
+
+    private fun buildPage(page: Int, showEmoji: Boolean, showGlobe: Boolean, keys: KeySet): List<List<Key>> = when (page) {
         Page.NUMBERS -> listOf(
             chars("1234567890"),
             chars("-/:;()$&@\""),
             listOf(Key(KeyKind.MODE_SYM, "#+=", 1.5f)) + chars(".,?!'", 1.4f) + Key(KeyKind.DELETE, "", 1.5f),
-            bottomRow(KeyKind.MODE_ABC, "ABC", showEmoji, showGlobe),
+            bottomRow(KeyKind.MODE_ABC, "ABC", showEmoji, showGlobe, keys.kind),
         )
         Page.SYMBOLS -> listOf(
             chars("[]{}#%^*+="),
             chars("_\\|~<>€£¥•"),
             listOf(Key(KeyKind.MODE_NUM, "123", 1.5f)) + chars(".,?!'", 1.4f) + Key(KeyKind.DELETE, "", 1.5f),
-            bottomRow(KeyKind.MODE_ABC, "ABC", showEmoji, showGlobe),
+            bottomRow(KeyKind.MODE_ABC, "ABC", showEmoji, showGlobe, keys.kind),
         )
         // The emoji grid is drawn by the view; only the bottom row (ABC, the tabs, delete) is made of keys.
         Page.EMOJI -> listOf(
@@ -99,11 +167,11 @@ object Layouts {
             chars("qwertyuiop"),
             listOf(spacer(0.5f)) + chars("asdfghjkl") + spacer(0.5f),
             listOf(Key(KeyKind.SHIFT, "", 1.5f)) + chars("zxcvbnm") + Key(KeyKind.DELETE, "", 1.5f),
-            bottomRow(KeyKind.MODE_NUM, "123", showEmoji, showGlobe),
+            bottomRow(KeyKind.MODE_NUM, "123", showEmoji, showGlobe, keys.kind),
         )
     }
 
-    /** Puts every key at its place for a keyboard [width] pixels wide. */
+    /** Puts every key (and gap) at its place for a keyboard [width] pixels wide. */
     fun place(rows: List<List<Key>>, width: Float, m: Metrics) {
         val pitch = (width - 2 * m.margin + m.hGap) / 10f
         rows.forEachIndexed { r, row ->
@@ -111,7 +179,7 @@ object Layouts {
             val y = m.barH + m.topPad + r * (m.keyH + m.vGap)
             for (k in row) {
                 val wp = k.weight * pitch
-                if (k.kind != KeyKind.SPACER) { k.x = x; k.y = y; k.w = wp - m.hGap; k.h = m.keyH }
+                k.x = x; k.y = y; k.w = wp - m.hGap; k.h = m.keyH
                 x += wp
             }
         }
