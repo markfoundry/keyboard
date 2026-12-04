@@ -91,6 +91,7 @@ class KeyboardView(context: Context) : View(context) {
     private var searchMode = false
     private var searchQuery = ""
     private var searchResults: List<String> = emptyList()
+    private var pendingRecents: List<String>? = null
 
     // ---- metrics ----
     private val density = resources.displayMetrics.density
@@ -198,6 +199,7 @@ class KeyboardView(context: Context) : View(context) {
     // ------------------------------------------------------------------ public state setters
 
     fun setPage(p: Int) {
+        pendingRecents?.let { grid.setRecents(it); pendingRecents = null }
         page = p
         searchMode = false
         searchQuery = ""
@@ -240,12 +242,19 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     fun setEmojiData(index: EmojiIndex, recents: List<String>) {
+        pendingRecents = null
         grid.setData(index, recents)
         grid.layout(kbW, gridTop, gridBottom)
         invalidate()
     }
 
+    /**
+     * While the grid is showing, a new recent would move every column under the finger, and the next tap would pick the
+     * wrong emoji. It joins the list when the page is next opened or left.
+     */
     fun setRecents(recents: List<String>) {
+        if (page == Page.EMOJI) { pendingRecents = recents; return }
+        pendingRecents = null
         grid.setRecents(recents)
         invalidate()
     }
