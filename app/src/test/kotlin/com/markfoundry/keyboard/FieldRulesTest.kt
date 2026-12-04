@@ -1,0 +1,78 @@
+package com.markfoundry.keyboard
+
+import android.text.InputType.TYPE_CLASS_NUMBER
+import android.text.InputType.TYPE_CLASS_PHONE
+import android.text.InputType.TYPE_CLASS_TEXT
+import android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+import android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+import android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+import android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+import android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+import android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+import android.text.InputType.TYPE_TEXT_VARIATION_URI
+import android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+import android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+import android.view.inputmethod.EditorInfo.IME_FLAG_NO_ENTER_ACTION
+import android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+import com.markfoundry.keyboard.ime.FieldConfig
+import com.markfoundry.keyboard.ime.FieldRules
+import com.markfoundry.keyboard.ime.TypingPrefs
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class FieldRulesTest {
+    private val prefs = TypingPrefs()
+    private fun config(type: Int, options: Int = 0, p: TypingPrefs = prefs): FieldConfig = FieldRules.config(type, options, p)
+
+    @Test fun plainTextGetsEveryTypingAid() {
+        val c = config(TYPE_CLASS_TEXT or TYPE_TEXT_FLAG_CAP_SENTENCES)
+        assertTrue(c.suggest && c.learn && c.autoCap && c.autocorrect && c.doubleSpace && c.capSentences)
+    }
+
+    @Test fun passwordsAndNoSuggestionFieldsGetNoSuggestionsLearningOrCorrection() {
+        for (type in listOf(
+            TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_PASSWORD,
+            TYPE_CLASS_TEXT or TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+            TYPE_CLASS_NUMBER or TYPE_NUMBER_VARIATION_PASSWORD,
+        )) {
+            val c = config(type)
+            assertFalse(c.suggest || c.learn || c.autocorrect)
+        }
+        assertFalse(config(TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_PASSWORD).autoCap)
+    }
+
+    @Test fun emailAndUrlFieldsAreNeitherCorrectedNorCapitalised() {
+        for (variation in listOf(TYPE_TEXT_VARIATION_EMAIL_ADDRESS, TYPE_TEXT_VARIATION_URI)) {
+            val c = config(TYPE_CLASS_TEXT or variation or TYPE_TEXT_FLAG_CAP_SENTENCES)
+            assertFalse(c.suggest || c.autocorrect || c.autoCap || c.capSentences)
+        }
+    }
+
+    @Test fun numberAndPhoneFieldsGetNoTextRules() {
+        for (type in listOf(TYPE_CLASS_NUMBER, TYPE_CLASS_PHONE)) {
+            val c = config(type)
+            assertFalse(c.suggest || c.learn || c.autoCap || c.autocorrect || c.doubleSpace)
+        }
+    }
+
+    @Test fun userSwitchesTurnTheAidsOff() {
+        val c = config(TYPE_CLASS_TEXT, p = TypingPrefs(suggestions = false, autocorrect = false, autoCap = false, doubleSpace = false))
+        assertFalse(c.suggest || c.autocorrect || c.autoCap || c.doubleSpace)
+        assertTrue(c.learn)
+    }
+
+    @Test fun appsCanOptOutOfLearning() {
+        assertFalse(config(TYPE_CLASS_TEXT, IME_FLAG_NO_PERSONALIZED_LEARNING).learn)
+    }
+
+    @Test fun returnKeyAction() {
+        assertEquals(IME_ACTION_SEARCH, config(TYPE_CLASS_TEXT, IME_ACTION_SEARCH).action)
+        assertEquals(0, config(TYPE_CLASS_TEXT or TYPE_TEXT_FLAG_MULTI_LINE).action)
+        assertEquals(IME_ACTION_DONE, config(TYPE_CLASS_TEXT or TYPE_TEXT_FLAG_MULTI_LINE, IME_ACTION_DONE).action)
+        assertEquals(0, config(TYPE_CLASS_TEXT, IME_ACTION_DONE or IME_FLAG_NO_ENTER_ACTION).action)
+        assertEquals("search", FieldRules.returnLabel(IME_ACTION_SEARCH))
+        assertEquals("return", FieldRules.returnLabel(0))
+    }
+}

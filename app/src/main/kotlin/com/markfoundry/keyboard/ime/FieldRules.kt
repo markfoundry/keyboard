@@ -1,0 +1,78 @@
+package com.markfoundry.keyboard.ime
+
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
+
+/** The user's typing switches, copied from Prefs when a field opens. A plain class so [FieldRules] stays testable. */
+class TypingPrefs(
+    val suggestions: Boolean = true,
+    val autocorrect: Boolean = true,
+    val autoCap: Boolean = true,
+    val doubleSpace: Boolean = true,
+)
+
+/** Decides, from what a field says about itself, which typing rules apply. Pure: only Android constants, no calls. */
+object FieldRules {
+    fun config(inputType: Int, imeOptions: Int, prefs: TypingPrefs): FieldConfig {
+        val cls = inputType and InputType.TYPE_MASK_CLASS
+        val variation = inputType and InputType.TYPE_MASK_VARIATION
+        val isText = cls == InputType.TYPE_CLASS_TEXT
+        val password = (isText && variation in PASSWORD_VARIATIONS) ||
+            (cls == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
+        val plainEntry = isText && variation in PLAIN_ENTRY_VARIATIONS
+        val noSuggestions = (inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
+        val smart = isText && !password && !plainEntry && !noSuggestions
+        val noLearning = (imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+
+        val multiLine = isText && (inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0
+        val imeAction = imeOptions and EditorInfo.IME_MASK_ACTION
+        val noEnterAction = (imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
+        val action = when {
+            noEnterAction -> 0
+            multiLine && (imeAction == EditorInfo.IME_ACTION_UNSPECIFIED || imeAction == EditorInfo.IME_ACTION_NONE) -> 0
+            imeAction in ACTIONS -> imeAction
+            else -> 0
+        }
+        val autoCap = prefs.autoCap && isText && !password && !plainEntry
+        return FieldConfig(
+            suggest = prefs.suggestions && smart,
+            learn = smart && !noLearning,
+            autoCap = autoCap,
+            autocorrect = prefs.autocorrect && smart,
+            doubleSpace = prefs.doubleSpace && isText && !password,
+            action = action,
+            capSentences = autoCap && (inputType and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) != 0,
+        )
+    }
+
+    /** Fields that open on the numbers page of the full keyboard. */
+    fun startsOnNumbers(inputType: Int): Boolean {
+        val cls = inputType and InputType.TYPE_MASK_CLASS
+        return cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME
+    }
+
+    fun returnLabel(action: Int) = when (action) {
+        EditorInfo.IME_ACTION_GO -> "go"
+        EditorInfo.IME_ACTION_SEARCH -> "search"
+        EditorInfo.IME_ACTION_SEND -> "send"
+        EditorInfo.IME_ACTION_NEXT -> "next"
+        EditorInfo.IME_ACTION_PREVIOUS -> "prev"
+        EditorInfo.IME_ACTION_DONE -> "done"
+        else -> "return"
+    }
+
+    /** The return key turns blue when it does something other than a new line. */
+    fun returnAccent(action: Int) = action != 0
+
+    private val PASSWORD_VARIATIONS = setOf(
+        InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+    )
+    private val PLAIN_ENTRY_VARIATIONS = setOf(
+        InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_URI,
+        InputType.TYPE_TEXT_VARIATION_FILTER,
+    )
+    private val ACTIONS = setOf(
+        EditorInfo.IME_ACTION_GO, EditorInfo.IME_ACTION_SEARCH, EditorInfo.IME_ACTION_SEND, EditorInfo.IME_ACTION_NEXT,
+        EditorInfo.IME_ACTION_PREVIOUS, EditorInfo.IME_ACTION_DONE,
+    )
+}
