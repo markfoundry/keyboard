@@ -16,6 +16,10 @@ import android.text.InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
 import android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
 import android.text.InputType.TYPE_TEXT_VARIATION_URI
 import android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+import android.view.inputmethod.EditorInfo.IME_ACTION_GO
+import android.view.inputmethod.EditorInfo.IME_ACTION_NEXT
+import android.view.inputmethod.EditorInfo.IME_ACTION_PREVIOUS
+import android.view.inputmethod.EditorInfo.IME_ACTION_SEND
 import android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
 import android.view.inputmethod.EditorInfo.IME_FLAG_NO_ENTER_ACTION
 import android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
@@ -103,5 +107,10 @@ class FieldRulesTest {
         assertEquals(0, config(TYPE_CLASS_TEXT, IME_ACTION_DONE or IME_FLAG_NO_ENTER_ACTION).action)
         assertEquals("search", FieldRules.returnLabel(IME_ACTION_SEARCH))
         assertEquals("return", FieldRules.returnLabel(0))
+    }
+
+    @Test fun returnKeyIsBlueOnlyWhenItFinishesSomething() {
+        for (a in listOf(IME_ACTION_GO, IME_ACTION_SEARCH, IME_ACTION_SEND, IME_ACTION_DONE)) assertTrue(FieldRules.returnAccent(a))
+        for (a in listOf(0, IME_ACTION_NEXT, IME_ACTION_PREVIOUS)) assertFalse(FieldRules.returnAccent(a))
     }
 }

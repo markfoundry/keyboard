@@ -80,8 +80,8 @@ object FieldRules {
         else -> "return"
     }
 
-    /** The return key turns blue when it does something other than a new line. */
-    fun returnAccent(action: Int) = action != 0
+    /** The return key turns blue when it finishes something (go, search, send, done); new line and next stay grey. */
+    fun returnAccent(action: Int) = action in ACCENT_ACTIONS
 
     private val PASSWORD_VARIATIONS = setOf(
         InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
@@ -89,6 +89,9 @@ object FieldRules {
     private val PLAIN_ENTRY_VARIATIONS = setOf(
         InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_URI,
         InputType.TYPE_TEXT_VARIATION_FILTER,
+    )
+    private val ACCENT_ACTIONS = setOf(
+        EditorInfo.IME_ACTION_GO, EditorInfo.IME_ACTION_SEARCH, EditorInfo.IME_ACTION_SEND, EditorInfo.IME_ACTION_DONE,
     )
     private val ACTIONS = setOf(
         EditorInfo.IME_ACTION_GO, EditorInfo.IME_ACTION_SEARCH, EditorInfo.IME_ACTION_SEND, EditorInfo.IME_ACTION_NEXT,
