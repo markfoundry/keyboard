@@ -382,6 +382,7 @@ class InputController(
         var i = before.length
         while (i > 0 && before[i - 1].isWhitespace()) i--
         while (i > 0 && !before[i - 1].isWhitespace()) i--
+        if (i < before.length && before[i].isLowSurrogate()) i++ // the look back began in the middle of an emoji
         val n = (before.length - i).coerceAtLeast(1)
         deleteBefore(n)
         word.clear()
