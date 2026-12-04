@@ -2,6 +2,7 @@ package com.markfoundry.keyboard
 
 import com.markfoundry.keyboard.engine.GlideGeometry
 import com.markfoundry.keyboard.engine.GlideMatcher
+import com.markfoundry.keyboard.engine.GlideTuning
 import com.markfoundry.keyboard.ui.Layouts
 import com.markfoundry.keyboard.ui.Metrics
 import com.markfoundry.keyboard.ui.Page
@@ -105,5 +106,56 @@ class GlideRealSwipeBenchmark {
         val t0 = System.nanoTime()
         for (t in data.heldOut.take(2000)) matcher.match(t.xs, t.ys, t.xs.size, geo, t.prev)
         println("real swipes: %.2f ms per match".format((System.nanoTime() - t0) / 1e6 / minOf(2000, data.heldOut.size)))
+    }
+
+    private class Knob(val name: String, val step: Float, val get: (GlideTuning) -> Float, val set: (GlideTuning, Float) -> Unit)
+
+    /**
+     * Retunes the matcher's constants on the tuning split only (set GLIDE_TUNE=1 as well): each constant in turn is
+     * nudged up and down and the nudge is kept if top-1 plus top-3 goes up. Prints the constants to copy into
+     * GlideTuning; the held-out numbers are printed only for the final set.
+     */
+    @Test fun tuneOnTheTuningSplit() {
+        val file = datasetFile()
+        assumeTrue("set GLIDE_DATASET and GLIDE_TUNE to run this", file != null && System.getenv("GLIDE_TUNE") != null)
+        val data = load(file!!)
+        val sample = data.tuning.filterIndexed { i, _ -> i % 3 == 0 }
+        val knobs = listOf(
+            Knob("cornerWeight", 0.15f, { it.cornerWeight }, { t, v -> t.cornerWeight = v }),
+            Knob("cornerPow", 0.15f, { it.cornerPow }, { t, v -> t.cornerPow = v }),
+            Knob("dirWeight", 0.1f, { it.dirWeight }, { t, v -> t.dirWeight = v }),
+            Knob("startWeight", 0.1f, { it.startWeight }, { t, v -> t.startWeight = v }),
+            Knob("endWeight", 0.1f, { it.endWeight }, { t, v -> t.endWeight = v }),
+            Knob("freqWeight", 0.1f, { it.freqWeight }, { t, v -> t.freqWeight = v }),
+            Knob("contextWeight", 0.05f, { it.contextWeight }, { t, v -> t.contextWeight = v }),
+            Knob("firstRadius", 0.2f, { it.firstRadius }, { t, v -> t.firstRadius = v }),
+            Knob("lastRadius", 0.2f, { it.lastRadius }, { t, v -> t.lastRadius = v }),
+            Knob("minRatio", 0.05f, { it.minRatio }, { t, v -> t.minRatio = v }),
+            Knob("maxRatio", 0.2f, { it.maxRatio }, { t, v -> t.maxRatio = v }),
+        )
+        val tuning = GlideTuning()
+        val matcher = GlideMatcher(dict, Assets.next, tuning)
+        fun value(): Int = score(matcher, sample, true).let { it.top1 + it.top3 }
+        var best = value()
+        println("tune start: $best of ${2 * sample.size}")
+        for (round in 1..4) {
+            var improved = false
+            for (k in knobs) {
+                for (dir in floatArrayOf(1f, -1f)) {
+                    while (true) {
+                        val old = k.get(tuning)
+                        val v = old + dir * k.step
+                        if (v < 0f) break
+                        k.set(tuning, v)
+                        val got = value()
+                        if (got > best) { best = got; improved = true } else { k.set(tuning, old); break }
+                    }
+                }
+            }
+            println("tune round $round: $best  " + knobs.joinToString { "${it.name}=%.2f".format(it.get(tuning)) })
+            if (!improved) break
+        }
+        println("tuned, tuning split: ${score(matcher, data.tuning, true)}")
+        println("tuned, HELD OUT:     ${score(matcher, data.heldOut, true)}")
     }
 }
