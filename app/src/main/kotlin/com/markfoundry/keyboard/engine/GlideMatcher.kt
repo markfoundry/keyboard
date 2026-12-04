@@ -16,36 +16,117 @@ class GlideGeometry {
     }
 }
 
+/** The constants of [GlideMatcher]. Variable only so the real-swipe benchmark can retune them; the app uses the defaults. */
+internal class GlideTuning {
+    /** Points the finger path is resampled to. */
+    var samples = 48
+    /** Cost of passing a letter of the word at a distance, per key width, and how it shrinks with the word's length. */
+    var cornerWeight = 0.25f
+    var cornerPow = 0.65f
+    /** Cost of moving against the line between two letters: 0 along it, 2 * this straight back. */
+    var dirWeight = 1.7f
+    var startWeight = 0.45f
+    var endWeight = 0.25f
+    var freqWeight = 1.3f
+    var contextWeight = 0.35f
+    var firstRadius = 2f
+    var lastRadius = 3.3f
+    var minRatio = 0.3f
+    var maxRatio = 1.5f
+}
+
 /**
  * Turns the path of a finger across the letter keys into words.
  *
- * Each candidate word is drawn as the line through its letters' key centres. The finger path and that line are both
- * resampled to the same number of points and compared point by point, so only the way the finger moved over the keys
- * matters, not how fast. Candidates are pruned first (the word must start near where the finger went down and end near
- * where it lifted, and its line must be about as long as the path), then ranked by distance minus a bonus for common
- * words and for words that commonly follow the previous one.
+ * Each candidate word is the line through its letters' key centres (a doubled letter counts once). The finger path is
+ * resampled to evenly spaced points, and every point is given to one stretch of that line, in order: the points start
+ * on the first stretch, may only move on to the next one, and end on the last letter. A point costs its distance from
+ * its stretch, and moving on to the next stretch costs the distance to the letter between the two, so the finger has
+ * to pass near every letter of the word in order and may not wander where the word has no letters. Only the way the
+ * finger moved over the keys matters, not how fast. The best assignment is found by dynamic programming over tables
+ * filled once per path, so a candidate costs a few hundred additions.
+ *
+ * Candidates are pruned first (the word must start near where the finger went down and end near where it lifted, its
+ * line must be about as long as the path, and its letters must all be near the path), then ranked by that cost minus a
+ * bonus for common words and for words that commonly follow the previous one.
  */
-class GlideMatcher(private val dict: Dictionary, private val next: NextWords?) {
+class GlideMatcher internal constructor(
+    private val dict: Dictionary, private val next: NextWords?, private val t: GlideTuning,
+) {
+    constructor(dict: Dictionary, next: NextWords?) : this(dict, next, GlideTuning())
 
+    // Scratch space, reused by every call (match is synchronized).
+    private var px = FloatArray(0)          // the finger path, in key widths
+    private var py = FloatArray(0)
+    private var ux = FloatArray(0)          // the path resampled
+    private var uy = FloatArray(0)
+    private var dx = FloatArray(0)          // unit direction of travel at each sample (0,0 where it stands still)
+    private var dy = FloatArray(0)
+    private var letterDist = FloatArray(0)  // [letter * samples + j]: sample j to that key centre
+    private var segCost = FloatArray(0)     // [(a * 26 + b) * samples + j]: sample j to the stretch a -> b
+    private val segStamp = IntArray(26 * 26)
+    private var stamp = 0
+    private val kx = FloatArray(26)         // key centres in key widths
+    private val ky = FloatArray(26)
+    private val minDist = FloatArray(26)    // how close the path ever gets to each key
+    private val letters = IntArray(MAX_LETTERS)
+    private val cost = FloatArray(MAX_LETTERS)
+
+    @Synchronized
     fun match(
         xs: FloatArray, ys: FloatArray, n: Int, g: GlideGeometry, prev: String? = null, limit: Int = 3,
     ): List<String> {
         if (n < 2 || !g.valid) return emptyList()
-        val len = length(xs, ys, n)
-        if (len < MIN_LENGTH_KEYS * g.keyW) return emptyList()
+        val s = t.samples
+        val inv = 1f / g.keyW
 
-        val user = FloatArray(2 * SAMPLES)
-        resample(xs, ys, n, len, user)
-        val starts = nearLetters(xs[0], ys[0], g, FIRST_RADIUS)
-        val ends = nearLetters(xs[n - 1], ys[n - 1], g, LAST_RADIUS)
+        // The path in key widths, so every distance below is in keys.
+        if (px.size < n) { px = FloatArray(n); py = FloatArray(n) }
+        for (k in 0 until n) { px[k] = xs[k] * inv; py[k] = ys[k] * inv }
+        val len = length(px, py, n)
+        if (len < MIN_LENGTH_KEYS) return emptyList()
+
+        if (ux.size != s) {
+            ux = FloatArray(s); uy = FloatArray(s); dx = FloatArray(s); dy = FloatArray(s)
+            letterDist = FloatArray(26 * s); segCost = FloatArray(26 * 26 * s)
+        }
+        resample(px, py, n, len, ux, uy, s)
+        for (j in 0 until s) {
+            val a = if (j > 0) j - 1 else 0
+            val b = if (j < s - 1) j + 1 else s - 1
+            val ddx = ux[b] - ux[a]
+            val ddy = uy[b] - uy[a]
+            val d = dist(ddx, ddy)
+            if (d > 1e-4f) { dx[j] = ddx / d; dy[j] = ddy / d } else { dx[j] = 0f; dy[j] = 0f }
+        }
+        for (l in 0 until 26) {
+            kx[l] = g.cx[l] * inv; ky[l] = g.cy[l] * inv
+            var best = Float.MAX_VALUE
+            val base = l * s
+            for (j in 0 until s) {
+                val d = dist(ux[j] - kx[l], uy[j] - ky[l])
+                letterDist[base + j] = d
+                if (d < best) best = d
+            }
+            minDist[l] = best
+        }
+        if (++stamp == Int.MAX_VALUE) { stamp = 1; segStamp.fill(0) }
+
+        val starts = nearLetters(ux[0], uy[0], t.firstRadius)
+        val ends = nearLetters(ux[s - 1], uy[s - 1], t.lastRadius)
         val follow = followers(prev)
+        val cornerWeight = t.cornerWeight
+        val cornerPow = t.cornerPow
+        val startWeight = t.startWeight
+        val endWeight = t.endWeight
+        val freqWeight = t.freqWeight / 255f
+        val contextWeight = t.contextWeight
+        val minLen = len * t.minRatio
+        val maxLen = len * t.maxRatio
 
         val topIdx = IntArray(limit)
         val topCost = FloatArray(limit)
         var top = 0
-        val lx = FloatArray(MAX_LETTERS)
-        val ly = FloatArray(MAX_LETTERS)
-        val tmpl = FloatArray(2 * SAMPLES)
 
         for (c in 0 until 26) {
             if (!starts[c]) continue
@@ -55,36 +136,95 @@ class GlideMatcher(private val dict: Dictionary, private val next: NextWords?) {
                 val last = dict.keyByte(i, kl - 1) - 'a'.code
                 if (last < 0 || last > 25 || !ends[last] || dict.isOffensive(i)) continue
 
-                var m = 0
+                // The word's letters (doubles once), the length of its line, and how far the path stays from them.
+                var w = 0
                 var prevLetter = -1
+                var tl = 0f
+                var far = 0f
                 var ok = true
                 for (k in 0 until kl) {
                     val l = dict.keyByte(i, k) - 'a'.code
                     if (l < 0 || l > 25) { ok = false; break }
-                    if (l != prevLetter) { lx[m] = g.cx[l]; ly[m] = g.cy[l]; m++; prevLetter = l }
+                    if (l == prevLetter) continue
+                    if (w > 0) { tl += dist(kx[l] - kx[prevLetter], ky[l] - ky[prevLetter]); far += minDist[l] }
+                    letters[w++] = l
+                    prevLetter = l
                 }
-                if (!ok || m < 2) continue
-                val tl = length(lx, ly, m)
-                if (tl < len * MIN_RATIO || tl > len * MAX_RATIO) continue
+                if (!ok || w < 2 || tl < minLen || tl > maxLen) continue
+                far -= minDist[prevLetter] // the last letter is paid for by the end weight, not as a corner
 
-                resample(lx, ly, m, tl, tmpl)
-                val bound = if (top == limit) (topCost[top - 1] + FREQ_WEIGHT + CONTEXT_WEIGHT) * g.keyW * SAMPLES else Float.MAX_VALUE
-                val sum = distanceSum(user, tmpl, bound)
-                if (sum >= bound) continue
-                // Where the finger went down and lifted is the most certain part of the path, so it counts extra.
-                val ends = dist(user[0] - tmpl[0], user[1] - tmpl[1]) + dist(user[2 * SAMPLES - 2] - tmpl[2 * SAMPLES - 2], user[2 * SAMPLES - 1] - tmpl[2 * SAMPLES - 1])
-                var cost = sum / (SAMPLES * g.keyW) + END_WEIGHT * ends / g.keyW - FREQ_WEIGHT * dict.freq(i) / 255f
-                if (follow.contains(i)) cost -= CONTEXT_WEIGHT
+                var prior = -freqWeight * dict.freq(i)
+                if (follow.contains(i)) prior -= contextWeight
+                val cornerScale = if (w > 2) cornerWeight / Math.pow((w - 2).toDouble(), cornerPow.toDouble()).toFloat() else 0f
+                val fixed = prior + startWeight * letterDist[letters[0] * s] + endWeight * letterDist[prevLetter * s + s - 1]
+                val worst = if (top == limit) topCost[top - 1] else Float.MAX_VALUE
+                if (fixed + cornerScale * far >= worst) continue
 
-                if (top < limit || cost < topCost[top - 1]) {
-                    var pos = if (top < limit) top else top - 1
-                    while (pos > 0 && topCost[pos - 1] > cost) { topCost[pos] = topCost[pos - 1]; topIdx[pos] = topIdx[pos - 1]; pos-- }
-                    topCost[pos] = cost; topIdx[pos] = i
-                    if (top < limit) top++
-                }
+                val shape = align(w, s, cornerScale, worst - fixed)
+                val total = fixed + shape
+                if (total >= worst) continue
+                var pos = if (top < limit) top else top - 1
+                while (pos > 0 && topCost[pos - 1] > total) { topCost[pos] = topCost[pos - 1]; topIdx[pos] = topIdx[pos - 1]; pos-- }
+                topCost[pos] = total; topIdx[pos] = i
+                if (top < limit) top++
             }
         }
         return List(top) { dict.display(topIdx[it]) }
+    }
+
+    /**
+     * The cheapest way to hand the samples, in order, to the [w] stretches of the word in [letters]: the mean distance
+     * of a sample from its stretch plus [cornerScale] times the distance to each inner letter at the sample where the
+     * path moves past it. Gives up (Float.MAX_VALUE) once every way costs more than [budget].
+     */
+    private fun align(w: Int, s: Int, cornerScale: Float, budget: Float): Float {
+        val perSample = 1f / s
+        val lastBase = letters[w - 1] * s
+        val limit = if (budget >= Float.MAX_VALUE / 2) Float.MAX_VALUE else budget
+        for (k in 0 until w - 1) segment(letters[k], letters[k + 1], s)
+        cost[0] = segCost[(letters[0] * 26 + letters[1]) * s] * perSample
+        for (k in 1 until w) cost[k] = Float.MAX_VALUE
+        for (j in 1 until s) {
+            var low = Float.MAX_VALUE
+            for (k in w - 1 downTo 0) {
+                var best = cost[k]
+                if (k > 0 && cost[k - 1] < Float.MAX_VALUE) {
+                    // Moving on from the stretch before: pay for how far this sample is from the letter between them.
+                    val moved = cost[k - 1] + (if (k < w - 1) cornerScale * letterDist[letters[k] * s + j] else 0f)
+                    if (moved < best) best = moved
+                }
+                if (best < Float.MAX_VALUE) {
+                    best += perSample * (if (k < w - 1) segCost[(letters[k] * 26 + letters[k + 1]) * s + j] else letterDist[lastBase + j])
+                    if (best < low) low = best
+                }
+                cost[k] = best
+            }
+            if (low >= limit) return Float.MAX_VALUE
+        }
+        return cost[w - 1]
+    }
+
+    /** Fills the cost of every sample against the stretch from key [a] to key [b], once per path. */
+    private fun segment(a: Int, b: Int, s: Int) {
+        val pair = a * 26 + b
+        if (segStamp[pair] == stamp) return
+        segStamp[pair] = stamp
+        val ax = kx[a]
+        val ay = ky[a]
+        val vx = kx[b] - ax
+        val vy = ky[b] - ay
+        val vv = vx * vx + vy * vy
+        val vl = sqrt(vv)
+        val dirWeight = t.dirWeight
+        val base = pair * s
+        for (j in 0 until s) {
+            val wx = ux[j] - ax
+            val wy = uy[j] - ay
+            val f = ((wx * vx + wy * vy) / vv).coerceIn(0f, 1f)
+            var c = dist(wx - f * vx, wy - f * vy)
+            if (dirWeight > 0f) c += dirWeight * (1f - (dx[j] * vx + dy[j] * vy) / vl) * (if (dx[j] == 0f && dy[j] == 0f) 0f else 1f)
+            segCost[base + j] = c
+        }
     }
 
     private fun followers(prev: String?): IntArray {
@@ -93,17 +233,14 @@ class GlideMatcher(private val dict: Dictionary, private val next: NextWords?) {
         return if (id < 0) NO_IDS else next.follow(id)
     }
 
-    /** Letters whose key centre is within [radiusKeys] key widths of the point, and always the nearest one. */
-    private fun nearLetters(x: Float, y: Float, g: GlideGeometry, radiusKeys: Float): BooleanArray {
+    /** Letters whose key centre is within [radius] key widths of the point, and always the nearest one. */
+    private fun nearLetters(x: Float, y: Float, radius: Float): BooleanArray {
         val out = BooleanArray(26)
-        val r2 = (radiusKeys * g.keyW) * (radiusKeys * g.keyW)
         var best = 0
         var bestD = Float.MAX_VALUE
         for (l in 0 until 26) {
-            val dx = g.cx[l] - x
-            val dy = g.cy[l] - y
-            val d = dx * dx + dy * dy
-            if (d <= r2) out[l] = true
+            val d = dist(kx[l] - x, ky[l] - y)
+            if (d <= radius) out[l] = true
             if (d < bestD) { bestD = d; best = l }
         }
         out[best] = true
@@ -116,47 +253,29 @@ class GlideMatcher(private val dict: Dictionary, private val next: NextWords?) {
         return total
     }
 
-    /** [SAMPLES] points spaced evenly along the path's length. */
-    private fun resample(xs: FloatArray, ys: FloatArray, n: Int, total: Float, out: FloatArray) {
+    /** [count] points spaced evenly along the path's length. */
+    private fun resample(xs: FloatArray, ys: FloatArray, n: Int, total: Float, ox: FloatArray, oy: FloatArray, count: Int) {
         var seg = 0
         var segStart = 0f
         var segLen = dist(xs[1] - xs[0], ys[1] - ys[0])
-        for (k in 0 until SAMPLES) {
-            val target = total * k / (SAMPLES - 1)
+        for (k in 0 until count) {
+            val target = total * k / (count - 1)
             while (seg < n - 2 && target > segStart + segLen) {
                 segStart += segLen
                 seg++
                 segLen = dist(xs[seg + 1] - xs[seg], ys[seg + 1] - ys[seg])
             }
-            val t = if (segLen <= 0f) 0f else ((target - segStart) / segLen).coerceIn(0f, 1f)
-            out[2 * k] = xs[seg] + (xs[seg + 1] - xs[seg]) * t
-            out[2 * k + 1] = ys[seg] + (ys[seg + 1] - ys[seg]) * t
+            val f = if (segLen <= 0f) 0f else ((target - segStart) / segLen).coerceIn(0f, 1f)
+            ox[k] = xs[seg] + (xs[seg + 1] - xs[seg]) * f
+            oy[k] = ys[seg] + (ys[seg + 1] - ys[seg]) * f
         }
-    }
-
-    /** Sum of point-to-point distances, or Float.MAX_VALUE as soon as it passes [bound]. */
-    private fun distanceSum(a: FloatArray, b: FloatArray, bound: Float): Float {
-        var sum = 0f
-        for (k in 0 until SAMPLES) {
-            sum += dist(a[2 * k] - b[2 * k], a[2 * k + 1] - b[2 * k + 1])
-            if (sum > bound) return Float.MAX_VALUE
-        }
-        return sum
     }
 
     private fun dist(dx: Float, dy: Float) = sqrt(dx * dx + dy * dy)
 
     private companion object {
         val NO_IDS = IntArray(0)
-        const val SAMPLES = 40
         const val MAX_LETTERS = 24
         const val MIN_LENGTH_KEYS = 1.3f
-        const val MIN_RATIO = 0.55f
-        const val MAX_RATIO = 1.9f
-        const val FIRST_RADIUS = 1.4f
-        const val LAST_RADIUS = 1.7f
-        const val FREQ_WEIGHT = 0.8f
-        const val END_WEIGHT = 0.25f
-        const val CONTEXT_WEIGHT = 0.25f
     }
 }
