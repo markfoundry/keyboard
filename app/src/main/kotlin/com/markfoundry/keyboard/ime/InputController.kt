@@ -306,7 +306,7 @@ class InputController(
         word.clear()
         keepAsTyped = null
         when {
-            text == " " -> if (finished.isNotEmpty()) { prevWord = finished.lowercase(); atSentenceStart = false }
+            text == " " -> if (finished.isNotEmpty()) { prevWord = finished.substringAfterLast(' ').lowercase(); atSentenceStart = false }
             text.length == 1 && text[0] in SENTENCE_END -> { prevWord = null; atSentenceStart = true }
             else -> { prevWord = null; atSentenceStart = false }
         }
@@ -336,6 +336,10 @@ class InputController(
         var replacement: String? = phrase
         if (phrase == null && field.autocorrect && typed != keepAsTyped && core.isNotEmpty()) {
             replacement = result?.autocorrect
+            // Two words run together ("helloworld"): the engine proposes a split only when no single word fits as well.
+            if (replacement == null) result?.split?.let { (a, b) ->
+                replacement = "$a $b".let { if (core[0].isUpperCase()) it.replaceFirstChar(Char::uppercaseChar) else it }
+            }
             if (replacement == null) Suggester.fixStandaloneI(core).let { if (it != core) replacement = it }
         }
         if (field.learn && result != null && !result.typedValid && replacement == null && isLearnable(core)) {

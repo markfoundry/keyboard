@@ -125,6 +125,13 @@ class InputControllerTest {
         assertEquals("So teh ", editor.text.toString()) // not corrected a second time
     }
 
+    @Test fun wordsRunTogetherAreSplitOnSpaceAndDeleteRestoresThem() {
+        type("so helloworld ")
+        assertEquals("So hello world ", editor.text.toString())
+        del()
+        assertEquals("So helloworld", editor.text.toString())
+    }
+
     @Test fun contractionsAndStandaloneI() {
         type("so dont ")
         assertEquals("So don't ", editor.text.toString())
