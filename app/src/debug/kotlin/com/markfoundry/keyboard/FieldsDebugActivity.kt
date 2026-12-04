@@ -78,6 +78,7 @@ class FieldsDebugActivity : Activity() {
     private fun showPending() {
         val field = pending ?: return
         pending = null
-        field.post { (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(field, 0) }
+        // Give the input method a moment to bind to the newly focused field, or the request is dropped.
+        field.postDelayed({ (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(field, 0) }, 250)
     }
 }
