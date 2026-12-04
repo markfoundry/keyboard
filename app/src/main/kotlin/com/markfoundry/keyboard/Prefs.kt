@@ -1,0 +1,48 @@
+package com.markfoundry.keyboard
+
+import android.content.Context
+
+/** The few switches the user controls. Read when a field opens, so changes apply the next time you start typing. */
+class Prefs(context: Context) {
+    private val sp = context.applicationContext.getSharedPreferences("keyboard_prefs", Context.MODE_PRIVATE)
+
+    var haptics: Boolean
+        get() = sp.getBoolean(HAPTICS, true)
+        set(v) = sp.edit().putBoolean(HAPTICS, v).apply()
+    var sound: Boolean
+        get() = sp.getBoolean(SOUND, false)
+        set(v) = sp.edit().putBoolean(SOUND, v).apply()
+    var suggestions: Boolean
+        get() = sp.getBoolean(SUGGESTIONS, true)
+        set(v) = sp.edit().putBoolean(SUGGESTIONS, v).apply()
+    var autocorrect: Boolean
+        get() = sp.getBoolean(AUTOCORRECT, true)
+        set(v) = sp.edit().putBoolean(AUTOCORRECT, v).apply()
+    var autoCap: Boolean
+        get() = sp.getBoolean(AUTOCAP, true)
+        set(v) = sp.edit().putBoolean(AUTOCAP, v).apply()
+    var doubleSpace: Boolean
+        get() = sp.getBoolean(DOUBLE_SPACE, true)
+        set(v) = sp.edit().putBoolean(DOUBLE_SPACE, v).apply()
+
+    /** Recently used emoji, newest first, one per line. */
+    var recentEmoji: String
+        get() = sp.getString(RECENT_EMOJI, "") ?: ""
+        set(v) = sp.edit().putString(RECENT_EMOJI, v).apply()
+
+    /** Set by the settings screen; the keyboard service clears its learned words next time it opens a field. */
+    var clearWordsRequested: Boolean
+        get() = sp.getBoolean(CLEAR_WORDS, false)
+        set(v) = sp.edit().putBoolean(CLEAR_WORDS, v).apply()
+
+    private companion object {
+        const val HAPTICS = "haptics"
+        const val SOUND = "sound"
+        const val SUGGESTIONS = "suggestions"
+        const val AUTOCORRECT = "autocorrect"
+        const val AUTOCAP = "autocap"
+        const val DOUBLE_SPACE = "double_space"
+        const val CLEAR_WORDS = "clear_words"
+        const val RECENT_EMOJI = "recent_emoji"
+    }
+}

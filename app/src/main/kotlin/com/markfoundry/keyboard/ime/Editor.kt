@@ -1,0 +1,48 @@
+package com.markfoundry.keyboard.ime
+
+/** The text field being typed into. The service backs this with an InputConnection; tests back it with a string. */
+interface Editor {
+    fun commit(text: String)
+    fun deleteBefore(n: Int)
+    /** One backspace as a key event, so selections and emoji are deleted the way the app expects. */
+    fun backspace()
+    fun textBefore(n: Int): String
+    fun enter()
+    fun action(id: Int)
+    /** Android cap mode flags at the cursor (non-zero means "capitalise the next letter"). */
+    fun capsMode(): Int
+    fun moveCursor(steps: Int)
+    fun batch(block: () -> Unit)
+}
+
+/** What the controller changes on screen. */
+interface KeyboardUi {
+    fun setShift(state: Int)
+    fun setSuggestions(left: String?, center: String?, right: String?, boldCenter: Boolean)
+    /** Emoji search on or off, with what has been typed so far and the matching emoji to show in the bar. */
+    fun setEmojiSearch(active: Boolean, query: String, results: List<String>)
+}
+
+/** Keeps slow work (suggestion and glide lookups) off the main thread. */
+interface Scheduler {
+    fun background(block: () -> Unit)
+    fun main(block: () -> Unit)
+    fun mainDelayed(delayMs: Long, block: () -> Unit)
+}
+
+/** Per-field behaviour, decided from the field's input type and the user's settings. */
+class FieldConfig(
+    val suggest: Boolean,
+    val learn: Boolean,
+    val autoCap: Boolean,
+    val autocorrect: Boolean,
+    val doubleSpace: Boolean,
+    /** IME action id (go, search, send...) or 0 to insert a new line. */
+    val action: Int,
+    /** The field asks for a capital at the start of each sentence. Used when the app's own cap-mode answer is missing. */
+    val capSentences: Boolean = autoCap,
+) {
+    companion object {
+        val PLAIN = FieldConfig(suggest = false, learn = false, autoCap = false, autocorrect = false, doubleSpace = false, action = 0)
+    }
+}
