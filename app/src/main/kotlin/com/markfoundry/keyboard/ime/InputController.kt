@@ -76,8 +76,8 @@ class InputController(
     // ------------------------------------------------------------------ lifecycle
 
     /**
-     * [restarting] is the same field coming back (apps do this constantly): an open emoji search stays open. A new field
-     * drops it silently, because the view resets its own page, and with it the search, when it changes field.
+     * [restarting] is the same field coming back (apps do this constantly): an open emoji search stays open and caps
+     * lock stays on. A new field drops the search silently, because the view resets its own page, and with it the search, when it changes field.
      */
     fun startInput(config: FieldConfig, selStart: Int, selEnd: Int, restarting: Boolean = false) {
         field = config
@@ -94,7 +94,7 @@ class InputController(
         this.selStart = minOf(selStart, selEnd)
         selActive = selStart >= 0 && selEnd >= 0 && selStart != selEnd
         if (!restarting) clearEmojiSearch()
-        setShift(Shift.OFF)
+        if (!(restarting && shift == Shift.LOCK)) setShift(Shift.OFF) // caps lock outlives an app restarting input mid-word
         resync()
         refreshShift()
         updateSuggestions()
@@ -114,6 +114,16 @@ class InputController(
 
     fun finishInput() {
         scheduler.background { user.save() }
+    }
+
+    /**
+     * The keyboard view was made again (rotation, dark mode) and knows nothing: an open emoji search is dropped, and
+     * shift and the suggestions are sent to it again.
+     */
+    fun onNewView() {
+        clearEmojiSearch()
+        ui.setShift(shift)
+        updateSuggestions()
     }
 
     /** The dictionary finished loading after the field was already open. */
@@ -382,6 +392,7 @@ class InputController(
         var i = before.length
         while (i > 0 && before[i - 1].isWhitespace()) i--
         while (i > 0 && !before[i - 1].isWhitespace()) i--
+        if (i < before.length && before[i].isLowSurrogate()) i++ // the look back began in the middle of an emoji
         val n = (before.length - i).coerceAtLeast(1)
         deleteBefore(n)
         word.clear()

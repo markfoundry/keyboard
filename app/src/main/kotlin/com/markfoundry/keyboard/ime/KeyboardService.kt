@@ -129,6 +129,7 @@ class KeyboardService : InputMethodService() {
         }
         emojiIndex?.let { v.setEmojiData(it, recentEmoji()) }
         view = v
+        controller.onNewView()
         return v
     }
 

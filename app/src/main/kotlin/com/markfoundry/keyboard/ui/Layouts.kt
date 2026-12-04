@@ -192,6 +192,16 @@ object Layouts {
         }
     }
 
+    /** The cell width of a pop-up strip of [n] cells: [wanted], or less when the strip would not fit in [avail]. */
+    fun stripCell(wanted: Float, n: Int, avail: Float): Float =
+        if (n <= 0 || n * wanted <= avail || avail <= 0f) wanted else avail / n
+
+    /** The left edge of a strip [stripW] wide that would start at [raw], kept [inset] inside a keyboard [width] wide. */
+    fun stripLeft(raw: Float, stripW: Float, width: Float, inset: Float): Float {
+        val max = width - inset - stripW
+        return if (max < inset) inset else raw.coerceIn(inset, max)
+    }
+
     /** Where the 26 letter keys are, for glide typing. Needs a placed letters page. */
     fun fillGlideGeometry(rows: List<List<Key>>, g: GlideGeometry) {
         var found = 0

@@ -91,6 +91,7 @@ class KeyboardView(context: Context) : View(context) {
     private var searchMode = false
     private var searchQuery = ""
     private var searchResults: List<String> = emptyList()
+    private var pendingRecents: List<String>? = null
 
     // ---- metrics ----
     private val density = resources.displayMetrics.density
@@ -198,6 +199,7 @@ class KeyboardView(context: Context) : View(context) {
     // ------------------------------------------------------------------ public state setters
 
     fun setPage(p: Int) {
+        pendingRecents?.let { grid.setRecents(it); pendingRecents = null }
         page = p
         searchMode = false
         searchQuery = ""
@@ -240,12 +242,19 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     fun setEmojiData(index: EmojiIndex, recents: List<String>) {
+        pendingRecents = null
         grid.setData(index, recents)
         grid.layout(kbW, gridTop, gridBottom)
         invalidate()
     }
 
+    /**
+     * While the grid is showing, a new recent would move every column under the finger, and the next tap would pick the
+     * wrong emoji. It joins the list when the page is next opened or left.
+     */
     fun setRecents(recents: List<String>) {
+        if (page == Page.EMOJI) { pendingRecents = recents; return }
+        pendingRecents = null
         grid.setRecents(recents)
         invalidate()
     }
@@ -279,19 +288,38 @@ class KeyboardView(context: Context) : View(context) {
     /** One-handed typing is for a phone held upright. The pads keep their full width: their keys are large already. */
     private fun handAllowed() = !land && !keySet.pad && !searchMode
 
+    /**
+     * Called every time input starts, and apps restart input while the user is typing. Nothing is rebuilt unless the
+     * colours or the orientation really changed, so a finger that is down keeps its key and a held delete keeps going.
+     */
     fun refreshTheme() {
-        theme = Theme.forConfig(resources.configuration)
+        val now = Theme.forConfig(resources.configuration)
+        val wasLand = land
         updateMetrics()
+        if (now === theme && land == wasLand) return
+        theme = now
         rebuild()
     }
 
-    private fun rebuild() {
+    /** Forgets every finger that is down: no key stays pressed and no timer (held delete above all) keeps running. */
+    private fun dropTouches() {
+        if (ptrs.any { it.active && it.glide }) callbacks?.onGlideCancel() // the controller must not wait for its end
         ptrs.forEach { cancelTimers(it); it.reset() }
         rows.forEach { r -> r.forEach { it.pressed = false } }
         barReturn.pressed = false
-        cursorActive = false
+        if (cursorActive) { cursorActive = false; layerDirty = true }
         barPressed = -1
         arrowPressed = false
+    }
+
+    /** A hidden keyboard must never go on deleting, even if the touch that held the key is never ended for us. */
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility != VISIBLE) { dropTouches(); invalidate() }
+    }
+
+    private fun rebuild() {
+        dropTouches()
         rows = Layouts.build(page, showEmoji, showGlobe, keySet)
         layoutKeys(width)
         layerDirty = true
@@ -842,7 +870,7 @@ class KeyboardView(context: Context) : View(context) {
         // is down (two-thumb typing) can never start one.
         p.noGlide = ptrs.any { it !== p && it.active }
         for (o in ptrs) if (o !== p && o.active) {
-            if (o.glide) cancelGlide(o) else o.noGlide = true
+            if (o.glide) cancelGlide(o) else { o.noGlide = true; releaseEarly(o) }
         }
         when {
             y < m.barH && !keySet.pad -> {
@@ -852,6 +880,20 @@ class KeyboardView(context: Context) : View(context) {
             page == Page.EMOJI && y < gridBottom -> gridDown(p, x, y)
             else -> keyDown(p, x, y)
         }
+    }
+
+    /**
+     * Two-thumb typing overlaps: the next finger often lands before the last one lifts, and sometimes lifts first too.
+     * A letter or space still held when another finger comes down is typed there and then, so the text keeps the order
+     * the keys were pressed in. Keys that act on release for a reason (shift, page keys, an open strip) are left alone.
+     */
+    private fun releaseEarly(o: Ptr) {
+        val k = o.key ?: return
+        if (o.alt != null || o.cursorMode || o.longFired) return
+        if (k.kind != KeyKind.CHAR && k.kind != KeyKind.SPACE) return
+        cancelTimers(o)
+        keyUp(o, k, cancel = false)
+        o.reset()
     }
 
     private fun keyDown(p: Ptr, x: Float, y: Float) {
@@ -1096,15 +1138,17 @@ class KeyboardView(context: Context) : View(context) {
         handler.removeCallbacks(p.repeatRun)
     }
 
-    private fun setupStrip(p: Ptr, chars: List<String>, cell: Float) {
+    private fun setupStrip(p: Ptr, chars: List<String>, wanted: Float) {
         val a = p.anchor
+        // Nine accents are wider than a one-handed keyboard on a narrow phone: the cells shrink until they fit.
+        val cell = Layouts.stripCell(wanted, chars.size, kbW - dp(12f))
         p.alt = chars
         p.altIndex = 0
         p.altCell = cell
         p.altRtl = a.x + a.w / 2f > kbW / 2f
         val stripW = chars.size * cell
         val raw = if (p.altRtl) a.x + a.w + dp(4f) - stripW else a.x - dp(4f)
-        p.altLeft = raw.coerceIn(dp(6f), kbW - dp(6f) - stripW)
+        p.altLeft = Layouts.stripLeft(raw, stripW, kbW, dp(6f))
         p.longFired = true
         if (hapticsOn) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         invalidate()

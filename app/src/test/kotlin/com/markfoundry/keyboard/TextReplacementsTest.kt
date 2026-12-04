@@ -69,4 +69,9 @@ class TextReplacementsTest {
         assertEquals("fine", r.lookup("ok"))
         assertEquals(TextReplacements.MAX_ENTRIES, r.all.size)
     }
+
+    @Test fun aFileThatCannotBeWrittenIsNotACrash() {
+        val nowhere = java.io.File(System.getProperty("java.io.tmpdir"), "kb-missing-${System.nanoTime()}/r.tsv")
+        TextReplacements(nowhere).apply { add("omw", "On my way!"); save(); load() }
+    }
 }
