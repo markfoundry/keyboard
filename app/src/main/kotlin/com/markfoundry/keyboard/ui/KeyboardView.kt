@@ -550,10 +550,13 @@ class KeyboardView(context: Context) : View(context) {
             drawCentered(c, k.label, cx, cy, tabText)
             return
         }
-        fill.color = theme.keyShadow
-        c.drawRoundRect(k.x, k.y + shadowDy, k.x + k.w, k.y + k.h + shadowDy, radius, radius, fill)
-        fill.color = keyFill(k, pressed)
-        c.drawRoundRect(k.x, k.y, k.x + k.w, k.y + k.h, radius, radius, fill)
+        // A pad's delete is only its glyph, straight on the backdrop.
+        if (!(keySet.pad && k.kind == KeyKind.DELETE)) {
+            fill.color = theme.keyShadow
+            c.drawRoundRect(k.x, k.y + shadowDy, k.x + k.w, k.y + k.h + shadowDy, radius, radius, fill)
+            fill.color = keyFill(k, pressed)
+            c.drawRoundRect(k.x, k.y, k.x + k.w, k.y + k.h, radius, radius, fill)
+        }
         if (cursorActive) return // keys go blank while the space bar is a trackpad
         when (k.kind) {
             KeyKind.CHAR -> {
@@ -633,7 +636,7 @@ class KeyboardView(context: Context) : View(context) {
         if (pressed) icon.style = Paint.Style.FILL_AND_STROKE
         c.drawPath(path, icon)
         icon.style = Paint.Style.STROKE
-        if (pressed) icon.color = theme.letterKey
+        if (pressed) icon.color = if (keySet.pad) theme.background else theme.letterKey
         c.drawLine(cx, cy - dp(3.5f), cx + dp(7f), cy + dp(3.5f), icon)
         c.drawLine(cx + dp(7f), cy - dp(3.5f), cx, cy + dp(3.5f), icon)
     }
