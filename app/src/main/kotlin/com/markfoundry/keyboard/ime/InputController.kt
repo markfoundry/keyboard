@@ -152,7 +152,7 @@ class InputController(
         spaceAfterPick = false
         val text = if (shift != Shift.OFF && raw.length == 1) raw.uppercase() else raw // ".com" stays as it is
         lastKeyWasSpace = false
-        val edit = if (field.smartPunct) SmartPunctuation.convert(text, editor.textBefore(2)) else null
+        val edit = if (field.smartPunct && SmartPunctuation.handles(text)) SmartPunctuation.convert(text, editor.textBefore(2)) else null
         if (!trackWord) {
             if (edit != null && edit.delete > 0) deleteBefore(edit.delete)
             commit(edit?.text ?: text)
