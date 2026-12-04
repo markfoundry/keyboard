@@ -116,6 +116,16 @@ class InputController(
         scheduler.background { user.save() }
     }
 
+    /**
+     * The keyboard view was made again (rotation, dark mode) and knows nothing: an open emoji search is dropped, and
+     * shift and the suggestions are sent to it again.
+     */
+    fun onNewView() {
+        clearEmojiSearch()
+        ui.setShift(shift)
+        updateSuggestions()
+    }
+
     /** The dictionary finished loading after the field was already open. */
     fun onEngineReady() = updateSuggestions()
 

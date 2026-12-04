@@ -628,4 +628,17 @@ class InputControllerTest {
         val left = editor.text.toString()
         assertTrue("half an emoji left behind: ${left.length} chars", left.isNotEmpty() && !left.last().isHighSurrogate())
     }
+
+    @Test fun aNewViewIsToldAboutCapsLockAndLosesTheEmojiSearch() {
+        type("a ")
+        controller.onShift(); now += 100; controller.onShift()
+        controller.onEmojiSearch(true)
+        ui.current = Shift.OFF; ui.bar = arrayOfNulls(3) // what a freshly made view shows
+        controller.onNewView()
+        controller.startInput(smart, editor.cursor, editor.cursor, restarting = true)
+        assertEquals(Shift.LOCK, ui.current)
+        assertNotNull(ui.bar[1])
+        type("ok")
+        assertEquals("A OK", editor.text.toString())
+    }
 }
