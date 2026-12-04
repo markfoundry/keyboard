@@ -70,6 +70,7 @@ class SettingsActivity : Activity() {
             toggle("Autocorrect", "Fix typos when you press space.", prefs.autocorrect) { prefs.autocorrect = it },
             toggle("Auto-capitalise", "Capital letter at the start of a sentence.", prefs.autoCap) { prefs.autoCap = it },
             toggle("Space twice for a full stop", null, prefs.doubleSpace) { prefs.doubleSpace = it },
+            toggle("Smart punctuation", "Curly quotes, -- to a long dash and ... to an ellipsis.", prefs.smartPunct) { prefs.smartPunct = it },
         ))
         root.addView(section("Privacy"))
         root.addView(card(

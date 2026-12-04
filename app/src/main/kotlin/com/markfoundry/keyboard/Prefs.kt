@@ -24,6 +24,9 @@ class Prefs(context: Context) {
     var doubleSpace: Boolean
         get() = sp.getBoolean(DOUBLE_SPACE, true)
         set(v) = sp.edit().putBoolean(DOUBLE_SPACE, v).apply()
+    var smartPunct: Boolean
+        get() = sp.getBoolean(SMART_PUNCT, true)
+        set(v) = sp.edit().putBoolean(SMART_PUNCT, v).apply()
 
     /** Recently used emoji, newest first, one per line. */
     var recentEmoji: String
@@ -42,6 +45,7 @@ class Prefs(context: Context) {
         const val AUTOCORRECT = "autocorrect"
         const val AUTOCAP = "autocap"
         const val DOUBLE_SPACE = "double_space"
+        const val SMART_PUNCT = "smart_punct"
         const val CLEAR_WORDS = "clear_words"
         const val RECENT_EMOJI = "recent_emoji"
     }

@@ -346,6 +346,108 @@ class InputControllerTest {
         assertEquals("So hi😀", editor.text.toString())
     }
 
+    // ------------------------------------------------------------------ smart punctuation
+
+    private val curly = FieldConfig(true, true, autoCap = true, autocorrect = true, doubleSpace = true, action = 0, smartPunct = true)
+    private val curlyNoCaps = FieldConfig(true, true, autoCap = false, autocorrect = true, doubleSpace = true, action = 0, smartPunct = true)
+
+    @Test fun autocorrectedContractionsGetACurlyApostrophe() {
+        open(curly)
+        type("so dont ")
+        assertEquals("So don’t ", editor.text.toString())
+        type("i'm ")
+        assertEquals("So don’t I’m ", editor.text.toString())
+    }
+
+    @Test fun aCurlyApostropheFromTheAccentStripStaysInTheWord() {
+        open(curly)
+        type("so i")
+        controller.onText("’")
+        type("m ")
+        assertEquals("So I’m ", editor.text.toString())
+    }
+
+    @Test fun deleteAfterACurlyCorrectionRestoresTheTypedWord() {
+        open(curly)
+        type("so dont ")
+        del()
+        assertEquals("So dont", editor.text.toString())
+        type(" ")
+        assertEquals("So dont ", editor.text.toString())
+    }
+
+    @Test fun aWordWithACurlyApostropheIsReadBackStraight() {
+        open(curly)
+        editor.text.append("I don’t"); editor.cursor = 7
+        controller.onUpdateSelection(7, 7)
+        val shown = ui.bar[1]
+        assertNotNull(shown)
+        controller.onSuggestion(1)
+        assertEquals("I $shown ", editor.text.toString()) // the whole word was replaced, not just the "t" after ’
+        // Landing just after the apostrophe reads "don'" as the word being typed, and finishing it keeps it whole.
+        editor.text.setLength(0); editor.text.append("so don’"); editor.cursor = 7
+        controller.onUpdateSelection(7, 7)
+        type("t ")
+        assertEquals("so don’t ", editor.text.toString())
+    }
+
+    @Test fun quotesCurlOpenAndClosed() {
+        open(curlyNoCaps)
+        type("\"hi\" 'yo' it's (\"x\")")
+        assertEquals("“hi” ‘yo’ it’s (“x”)", editor.text.toString())
+    }
+
+    @Test fun aQuotedWordIsStillCorrectedAndKeepsItsClosingQuote() {
+        open(curlyNoCaps)
+        type("'teh' ")
+        assertEquals("‘the’ ", editor.text.toString())
+    }
+
+    @Test fun deleteRightAfterACurlyQuoteGivesTheStraightOne() {
+        open(curlyNoCaps)
+        type("\"")
+        del()
+        assertEquals("\"", editor.text.toString())
+        del()
+        assertEquals("", editor.text.toString())
+    }
+
+    @Test fun twoHyphensMakeAnEmDashAndDeleteSplitsThemAgain() {
+        open(curlyNoCaps)
+        type("wait--")
+        assertEquals("wait—", editor.text.toString())
+        del()
+        assertEquals("wait--", editor.text.toString())
+        type("x")
+        assertEquals("wait--x", editor.text.toString())
+    }
+
+    @Test fun threeDotsMakeAnEllipsisAndDeleteBringsThemBack() {
+        open(curlyNoCaps)
+        type("so...")
+        assertEquals("so…", editor.text.toString())
+        del()
+        assertEquals("so...", editor.text.toString())
+    }
+
+    @Test fun doubleSpaceFullStopWorksAfterAClosingQuote() {
+        open(curlyNoCaps)
+        type("\"hi\"")
+        type("  ")
+        assertEquals("“hi”. ", editor.text.toString())
+    }
+
+    @Test fun smartPunctuationWorksWithoutPredictiveOrAutocorrect() {
+        open(FieldConfig(suggest = false, learn = false, autoCap = false, autocorrect = false, doubleSpace = false, action = 0, smartPunct = true))
+        type("it's \"x\" a--b")
+        assertEquals("it’s “x” a—b", editor.text.toString())
+    }
+
+    @Test fun withoutSmartPunctuationCharactersStayStraight() {
+        type("so dont \"x\" a--b...")
+        assertEquals("So don't \"x\" a--b...", editor.text.toString())
+    }
+
     // ------------------------------------------------------------------ glide
 
     private fun glide(word: String) {

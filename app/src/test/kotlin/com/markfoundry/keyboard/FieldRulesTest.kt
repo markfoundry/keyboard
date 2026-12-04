@@ -83,6 +83,15 @@ class FieldRulesTest {
         assertFalse(FieldRules.startsOnNumbers(TYPE_CLASS_NUMBER))
     }
 
+    @Test fun smartPunctuationOnlyInOrdinaryTextFields() {
+        assertTrue(config(TYPE_CLASS_TEXT).smartPunct)
+        for (type in listOf(
+            TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_EMAIL_ADDRESS, TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_URI,
+            TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_PASSWORD, TYPE_CLASS_NUMBER, TYPE_CLASS_PHONE,
+        )) assertFalse(config(type).smartPunct)
+        assertFalse(config(TYPE_CLASS_TEXT, p = TypingPrefs(smartPunct = false)).smartPunct)
+    }
+
     @Test fun numberAndPhoneFieldsGetNoTextRules() {
         for (type in listOf(TYPE_CLASS_NUMBER, TYPE_CLASS_PHONE)) {
             val c = config(type)

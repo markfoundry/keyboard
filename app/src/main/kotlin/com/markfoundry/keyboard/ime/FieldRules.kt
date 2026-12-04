@@ -11,6 +11,7 @@ class TypingPrefs(
     val autocorrect: Boolean = true,
     val autoCap: Boolean = true,
     val doubleSpace: Boolean = true,
+    val smartPunct: Boolean = true,
 )
 
 /** Decides, from what a field says about itself, which typing rules apply. Pure: only Android constants, no calls. */
@@ -45,6 +46,7 @@ object FieldRules {
             action = action,
             capSentences = autoCap && (inputType and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) != 0,
             glide = smart,
+            smartPunct = prefs.smartPunct && smart,
         )
     }
 

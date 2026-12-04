@@ -180,6 +180,7 @@ class KeyboardService : InputMethodService() {
 
     private fun typingPrefs() = TypingPrefs(
         suggestions = prefs.suggestions, autocorrect = prefs.autocorrect, autoCap = prefs.autoCap, doubleSpace = prefs.doubleSpace,
+        smartPunct = prefs.smartPunct,
     )
 
     // ------------------------------------------------------------------ the text field

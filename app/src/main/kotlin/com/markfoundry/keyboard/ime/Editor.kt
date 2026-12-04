@@ -43,6 +43,8 @@ class FieldConfig(
     val capSentences: Boolean = autoCap,
     /** Slide to type. Off where words are not looked up (passwords, addresses, codes). */
     val glide: Boolean = true,
+    /** Curly quotes, em dash and ellipsis. Off where exact characters matter (addresses, passwords, numbers). */
+    val smartPunct: Boolean = false,
 ) {
     companion object {
         val PLAIN = FieldConfig(suggest = false, learn = false, autoCap = false, autocorrect = false, doubleSpace = false, action = 0, glide = false)

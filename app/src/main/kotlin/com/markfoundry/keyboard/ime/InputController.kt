@@ -10,8 +10,8 @@ import com.markfoundry.keyboard.engine.UserWords
 import com.markfoundry.keyboard.ui.Shift
 
 /**
- * All the typing rules: shift and auto-capital, autocorrect with undo, double-space full stop, smart space, deleting by
- * word, next-word suggestions, emoji search and glide typing. It never touches Android classes, so it is unit-tested
+ * All the typing rules: shift and auto-capital, autocorrect with undo, double-space full stop, smart space, smart
+ * punctuation, deleting by word, next-word suggestions, emoji search and glide typing. It never touches Android classes, so it is unit-tested
  * against a fake text field.
  *
  * The word being typed is committed to the field as it goes (no underlined composing text). [word] is our own copy of
@@ -29,7 +29,8 @@ class InputController(
     private val scheduler: Scheduler,
     private val clock: () -> Long = { System.currentTimeMillis() },
 ) {
-    private class Undo(val original: String, val replacement: String, val boundary: String)
+    /** What Delete puts back. [punct] is a smart punctuation change, which swaps characters and leaves the word alone. */
+    private class Undo(val original: String, val replacement: String, val boundary: String, val punct: Boolean = false)
 
     private var field = FieldConfig.PLAIN
     var shift = Shift.OFF
@@ -145,20 +146,22 @@ class InputController(
         spaceAfterPick = false
         val text = if (shift != Shift.OFF && raw.length == 1) raw.uppercase() else raw // ".com" stays as it is
         lastKeyWasSpace = false
+        val edit = if (field.smartPunct) SmartPunctuation.convert(text, editor.textBefore(2)) else null
         if (!trackWord) {
-            undo = null
-            commit(text)
+            if (edit != null && edit.delete > 0) deleteBefore(edit.delete)
+            commit(edit?.text ?: text)
+            undo = edit?.let(::punctUndo)
             if (shift == Shift.ONCE) setShift(Shift.OFF)
             return
         }
         if (isWordPart(text)) {
-            undo = null
-            word.append(text)
-            commit(text)
+            word.append(SmartPunctuation.straighten(text))
+            commit(edit?.text ?: text)
+            undo = edit?.let(::punctUndo)
             if (shift == Shift.ONCE) setShift(Shift.OFF)
             updateSuggestions()
         } else {
-            boundary(text, smart)
+            boundary(text, smart, edit)
         }
     }
 
@@ -169,7 +172,7 @@ class InputController(
         val now = clock()
         if (field.doubleSpace && lastKeyWasSpace && now - lastSpaceAt < DOUBLE_SPACE_MS && word.isEmpty()) {
             val before = editor.textBefore(2)
-            if (before.length == 2 && before[1] == ' ' && (before[0].isLetterOrDigit() || before[0] in ")]}\"'")) {
+            if (before.length == 2 && before[1] == ' ' && (before[0].isLetterOrDigit() || before[0] in ")]}\"'”’")) {
                 editor.batch { deleteBefore(1); commit(". ") }
                 undo = null
                 lastKeyWasSpace = false
@@ -253,7 +256,7 @@ class InputController(
         val text = if (typed.isEmpty()) withShift(picked) else picked
         editor.batch {
             if (word.isNotEmpty()) deleteBefore(word.length)
-            commit("$text ")
+            commit("${display(text)} ")
         }
         if (typed.isEmpty() && shift == Shift.ONCE) setShift(Shift.OFF)
         word.clear()
@@ -266,7 +269,12 @@ class InputController(
     // ------------------------------------------------------------------ word handling
 
     private fun isWordPart(text: String) =
-        text.isNotEmpty() && (text.all { it.isLetter() } || (text == "'" && word.isNotEmpty()))
+        text.isNotEmpty() && (text.all { it.isLetter() } || (text.length == 1 && SmartPunctuation.isApostrophe(text[0]) && word.isNotEmpty()))
+
+    private fun punctUndo(e: SmartPunctuation.Edit) = Undo(e.straight, e.text, "", punct = true)
+
+    /** A word as it goes into the field: curly apostrophes when smart punctuation is on. Lookups keep straight ones. */
+    private fun display(w: String) = if (field.smartPunct) SmartPunctuation.curl(w) else w
 
     private fun isLearnable(w: String) =
         w.length >= 2 && w.all { it.isLetter() || it == '\'' } && !w.endsWith("'")
@@ -277,12 +285,18 @@ class InputController(
         else -> text
     }
 
-    /** A space, punctuation or digit: finish the current word (autocorrect), then insert the character. */
-    private fun boundary(text: String, smartSpace: Boolean = false) {
+    /**
+     * A space, punctuation or digit: finish the current word (autocorrect), then insert the character, or what smart
+     * punctuation turns it into ([edit]).
+     */
+    private fun boundary(text: String, smartSpace: Boolean = false, edit: SmartPunctuation.Edit? = null) {
         if (smartSpace && text.length == 1 && text[0] in SMART_SPACE_CHARS && word.isEmpty() && editor.textBefore(1) == " ") {
             deleteBefore(1)
         }
-        val finished = finishWord(text)
+        if (edit != null && edit.delete > 0) deleteBefore(edit.delete) // "--" and "..." follow no word, so none is pending
+        val finished = finishWord(edit?.text ?: text)
+        // Undoing an autocorrect wins; otherwise Delete takes the punctuation back to what was typed.
+        if (edit != null && undo == null) undo = punctUndo(edit)
         word.clear()
         keepAsTyped = null
         when {
@@ -302,21 +316,24 @@ class InputController(
             if (boundary.isNotEmpty()) commit(boundary)
             return ""
         }
+        // A trailing apostrophe closes a quote ('yo'): look the word up without it and keep it after the word.
+        val core = typed.trimEnd('\'')
+        val tail = typed.substring(core.length)
         val s = suggester()
-        val result = if (s != null && (field.autocorrect || field.learn)) {
-            lastResult?.takeIf { it.typed == typed } ?: s.suggest(typed, prevWord, atSentenceStart)
+        val result = if (s != null && core.isNotEmpty() && (field.autocorrect || field.learn)) {
+            lastResult?.takeIf { it.typed == core } ?: s.suggest(core, prevWord, atSentenceStart)
         } else null
         var replacement: String? = null
-        if (field.autocorrect && typed != keepAsTyped) {
+        if (field.autocorrect && typed != keepAsTyped && core.isNotEmpty()) {
             replacement = result?.autocorrect
-            if (replacement == null) Suggester.fixStandaloneI(typed).let { if (it != typed) replacement = it }
+            if (replacement == null) Suggester.fixStandaloneI(core).let { if (it != core) replacement = it }
         }
-        if (field.learn && result != null && !result.typedValid && replacement == null && isLearnable(typed)) {
-            user.learn(typed.lowercase())
+        if (field.learn && result != null && !result.typedValid && replacement == null && isLearnable(core)) {
+            user.learn(core.lowercase())
         }
-        val fix = replacement
+        val fix = replacement?.let { it + tail }
         editor.batch {
-            if (fix != null) { deleteBefore(typed.length); commit(fix + boundary) }
+            if (fix != null) { deleteBefore(typed.length); commit(display(fix) + boundary) }
             else if (boundary.isNotEmpty()) commit(boundary)
         }
         undo = if (fix != null && boundary.isNotEmpty()) Undo(typed, fix, boundary) else null
@@ -328,10 +345,12 @@ class InputController(
         undo = null
         editor.batch {
             deleteBefore(u.replacement.length + u.boundary.length)
-            if (u.original.isNotEmpty()) commit(u.original)
+            if (u.original.isNotEmpty()) commit(if (u.punct) u.original else display(u.original))
         }
         word.clear()
-        if (u.original.isNotEmpty()) {
+        if (u.punct) {
+            resync()
+        } else if (u.original.isNotEmpty()) {
             word.append(u.original)
             keepAsTyped = u.original
             if (field.learn && isLearnable(u.original) && suggester()?.suggest(u.original)?.typedValid == false) {
@@ -365,11 +384,12 @@ class InputController(
         val before = editor.textBefore(60)
         var i = before.length
         while (i > 0 && isWordChar(before, i - 1)) i--
-        word.append(before, i, before.length)
+        word.append(SmartPunctuation.straighten(before.substring(i)))
         parseContext(before.substring(0, i))
     }
 
-    private fun isWordChar(s: String, at: Int) = s[at].isLetter() || (s[at] == '\'' && at >= 1 && s[at - 1].isLetter())
+    private fun isWordChar(s: String, at: Int) =
+        s[at].isLetter() || (SmartPunctuation.isApostrophe(s[at]) && at >= 1 && s[at - 1].isLetter())
 
     /** [rest] is everything before the current word. */
     private fun parseContext(rest: String) {
@@ -387,7 +407,7 @@ class InputController(
         if (rest[j - 1] in SENTENCE_END) { atSentenceStart = true; return }
         var k = j
         while (k > 0 && isWordChar(rest, k - 1)) k--
-        if (k < j) prevWord = rest.substring(k, j).lowercase()
+        if (k < j) prevWord = SmartPunctuation.straighten(rest.substring(k, j)).lowercase()
     }
 
     // ------------------------------------------------------------------ cursor bookkeeping
@@ -466,7 +486,7 @@ class InputController(
             !r.typedValid -> { slotTexts[0] = r.typed; literalSlot = 0; slotTexts[1] = items[0]; slotTexts[2] = items.getOrNull(1) }
             else -> { slotTexts[1] = items[0]; slotTexts[0] = items.getOrNull(1); slotTexts[2] = items.getOrNull(2) }
         }
-        fun shown(i: Int): String? = slotTexts[i]?.let { if (i == literalSlot) "“$it”" else it }
+        fun shown(i: Int): String? = slotTexts[i]?.let { if (i == literalSlot) "“${display(it)}”" else display(it) }
         ui.setSuggestions(shown(0), shown(1), shown(2), bold)
     }
 
@@ -487,7 +507,8 @@ class InputController(
             scheduler.main {
                 if (seq == glideSeq && glideActive && r.isNotEmpty() && field.suggest) {
                     slotTexts.fill(null); literalSlot = -1
-                    ui.setSuggestions(r.getOrNull(1)?.let { withShift(it) }, withShift(r[0]), r.getOrNull(2)?.let { withShift(it) }, true)
+                    fun shown(w: String?) = w?.let { display(withShift(it)) }
+                    ui.setSuggestions(shown(r.getOrNull(1)), shown(r[0]), shown(r.getOrNull(2)), true)
                 }
             }
         }
@@ -524,7 +545,7 @@ class InputController(
         val lead = if (needsSpaceBeforeGlide()) " " else ""
         val text = withShift(results[0])
         lastKeyWasSpace = false
-        commit("$lead$text ")
+        commit("$lead${display(text)} ")
         if (shift == Shift.ONCE) setShift(Shift.OFF)
         word.clear()
         keepAsTyped = null
