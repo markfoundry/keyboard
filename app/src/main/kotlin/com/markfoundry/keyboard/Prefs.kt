@@ -43,6 +43,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(PREVIEW, true)
         set(v) = sp.edit().putBoolean(PREVIEW, v).apply()
 
+    /** One-handed typing: 0 off, 1 keys on the left, 2 on the right (see ui.Hand). */
+    var oneHanded: Int
+        get() = sp.getInt(ONE_HANDED, 0)
+        set(v) = sp.edit().putInt(ONE_HANDED, v).apply()
+
     /** Recently used emoji, newest first, one per line. */
     var recentEmoji: String
         get() = sp.getString(RECENT_EMOJI, "") ?: ""
@@ -70,6 +75,7 @@ class Prefs(context: Context) {
         const val GLIDE = "glide"
         const val GLIDE_DELETE_WORD = "glide_delete_word"
         const val PREVIEW = "preview"
+        const val ONE_HANDED = "one_handed"
         const val REPLACEMENTS_VERSION = "replacements_version"
         const val CLEAR_WORDS = "clear_words"
         const val RECENT_EMOJI = "recent_emoji"
