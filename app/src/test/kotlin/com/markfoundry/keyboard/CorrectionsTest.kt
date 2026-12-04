@@ -51,6 +51,24 @@ class CorrectionsTest {
         assertNull(s.suggest("nou").autocorrect)
     }
 
+    @Test fun proposesASplitForAMissedSpace() {
+        val r = s.suggest("helloworld")
+        assertEquals("hello" to "world", r.split)
+        assertNull(r.autocorrect)
+        assertEquals("Thank" to "you", s.suggest("Thankyou").split)
+        assertEquals("of" to "the", s.suggest("ofthe").split)
+        val runOns = CorrectionBench.sample().filter { ' ' in it.target }
+        for (c in runOns) assertEquals(c.typo, c.target, s.suggest(c.typo).split?.let { "${it.first} ${it.second}" })
+    }
+
+    @Test fun noSplitForRealWordsOrWhenOneWordFits() {
+        assertNull(s.suggest("together").split)
+        val r = s.suggest("aparent") // "apparent", not "a parent"
+        assertNull(r.split)
+        assertEquals("apparent", r.autocorrect)
+        assertNull(s.suggest("HELLOWORLD").split) // capitals are left alone
+    }
+
     @Test fun overCorrectionStaysBelowTheBaseline() {
         val over = CorrectionBench.overCorrections(s, CorrectionBench.guard())
         assertTrue("${over.size} guard words changed: $over", over.size <= 35) // 50 before the delete index

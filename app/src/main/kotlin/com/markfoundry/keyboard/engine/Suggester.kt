@@ -3,12 +3,19 @@ package com.markfoundry.keyboard.engine
 /**
  * What the suggestion bar needs for the word being typed.
  * [items] is best first (at most 3). [autocorrect] is what a space or punctuation key would replace the word with.
+ *
+ * [split] is set when the word looks like two words with the space missed: "helloworld" gives ("hello", "world").
+ * Both halves are dictionary words, as a pair they outscore every single-word candidate, and the guess passes its
+ * own confidence test. The first half is cased the way the word was typed. It is a proposal only: when it is set,
+ * [autocorrect] is null, and the caller decides whether to apply it, for example by replacing the typed word with
+ * `split.first + " " + split.second` on space, the same way it applies [autocorrect].
  */
 class Result(
     val typed: String,
     val typedValid: Boolean,
     val items: List<String>,
     val autocorrect: String?,
+    val split: Pair<String, String>? = null,
 )
 
 class Suggester(
@@ -57,16 +64,17 @@ class Suggester(
         val ranked = cands.values.sortedByDescending { it.score }
         val best = ranked.firstOrNull()
         val whitelisted = best != null && best.isCorrection && best.score >= WHITELIST_SCORE
+        val split = if (valid || whitelisted || !mayAutocorrect(typed)) null else split(key, typed, best?.score ?: Int.MIN_VALUE)
         val autocorrect = when {
             valid || best == null || !best.isCorrection -> null
             whitelisted -> best.text
-            key.length < 3 || !mayAutocorrect(typed) -> null
+            split != null || key.length < 3 || !mayAutocorrect(typed) -> null
             isAcronym(best.text) && typed.none { it.isUpperCase() } -> null
             ranked.size > 1 && best.score - ranked[1].score < MIN_MARGIN -> null
             confidence(best.score, key.length, best.edits, best.text.length) >= AUTOCORRECT_THRESHOLD -> best.text
             else -> null
         }
-        return Result(typed, valid, ranked.take(3).map { it.text }, autocorrect)
+        return Result(typed, valid, ranked.take(3).map { it.text }, autocorrect, split)
     }
 
     /** What is likely to come next after [prev] (or at the start of a sentence), padded with common words. */
@@ -131,6 +139,34 @@ class Suggester(
         }
     }
 
+    /** The best way to read [key] as two dictionary words, if it beats [toBeat] and is confident enough. */
+    private fun split(key: String, typed: String, toBeat: Int): Pair<String, String>? {
+        if (key.length < 3 || key.any { it !in 'a'..'z' }) return null
+        var bestScore = Int.MIN_VALUE
+        var bestAt = -1
+        var bestLeft = -1
+        var bestRight = -1
+        for (i in 1 until key.length) {
+            val l = dict.indexOf(key.substring(0, i))
+            if (l < 0 || !splitHalf(l)) continue
+            val r = dict.indexOf(key.substring(i))
+            if (r < 0 || !splitHalf(r)) continue
+            // A one-letter half ("a", "I") only counts when the pair is a known phrase: "a parent" is "apparent".
+            val pair = context(nextOf(l), r)
+            if ((i == 1 || i == key.length - 1) && pair == 0) continue
+            // Each word pays its own language cost, plus LatinIME's price for a missed space and for a two-word guess.
+            val score = dict.freq(l) + dict.freq(r) - MAX_FREQ - SPLIT_PENALTY + pair
+            if (score > bestScore) { bestScore = score; bestAt = i; bestLeft = l; bestRight = r }
+        }
+        if (bestAt < 0 || bestScore <= toBeat) return null
+        if (confidence(bestScore, key.length, 1, key.length + 1) < SPLIT_THRESHOLD) return null
+        return applyCase(typed, dict.display(bestLeft)) to dict.display(bestRight)
+    }
+
+    private fun nextOf(id: Int): IntArray = next?.follow(id) ?: NO_IDS
+
+    private fun splitHalf(id: Int): Boolean = !dict.isOffensive(id) && dict.freq(id) >= SPLIT_MIN_FREQ && !isAcronym(dict.display(id))
+
     /**
      * LatinIME's autocorrect test: how good the candidate is (1 minus its total cost over the most an input of
      * [typedLen] letters may cost), times 1 minus the share of the suggestion the edits changed.
@@ -167,6 +203,12 @@ class Suggester(
          * "Tehran") while short prefixes still complete ("hel" -> "held", "help", "hello").
          */
         private val COMPLETION_PENALTY = Math.round(0.15f * UNITS_PER_COST)
+
+        private const val SPLIT_THRESHOLD = 0.15f
+        private val SPLIT_PENALTY = Math.round((TypingCost.SPACE_OMISSION + TypingCost.MULTI_WORD) * UNITS_PER_COST)
+
+        /** Halves rarer than this (mostly abbreviations like "aq" or "cq") are not offered as words of a split. */
+        private const val SPLIT_MIN_FREQ = 100
 
         private const val MAX_COMPLETIONS = 5
         private const val MAX_SCAN = 8000
