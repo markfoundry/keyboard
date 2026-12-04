@@ -456,7 +456,7 @@ class KeyboardView(context: Context) : View(context) {
             rect.set(slotW + dp(3f), dp(5f), slotW * 2 - dp(3f), m.barH - dp(5f))
             fill.color = theme.barHighlight
             c.drawRoundRect(rect, dp(8f), dp(8f), fill)
-        } else if (barPressed < 0) {
+        } else if (barPressed < 0 && (suggestions[0] != null || suggestions[1] != null || suggestions[2] != null)) {
             fill.color = theme.divider
             val hw = 0.35f * density
             for (i in 1..2) c.drawRect(slotW * i - hw, m.barH * 0.24f, slotW * i + hw, m.barH * 0.76f, fill)
