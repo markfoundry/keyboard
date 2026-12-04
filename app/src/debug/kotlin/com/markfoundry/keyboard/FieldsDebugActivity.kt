@@ -33,6 +33,7 @@ class FieldsDebugActivity : Activity() {
         Spec("next", InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_NEXT),
     )
     private val fields = HashMap<String, EditText>()
+    private var pending: EditText? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,7 +65,19 @@ class FieldsDebugActivity : Activity() {
     private fun focus(intent: Intent?) {
         val field = fields[intent?.getStringExtra("focus") ?: return] ?: return
         field.requestFocus()
-        // The window must have focus before the keyboard can be asked for.
-        field.postDelayed({ (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(field, 0) }, 300)
+        pending = field
+        if (hasWindowFocus()) showPending()
+    }
+
+    // The keyboard can only be asked for once the window has focus, which on a cold start comes later.
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) showPending()
+    }
+
+    private fun showPending() {
+        val field = pending ?: return
+        pending = null
+        field.post { (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(field, 0) }
     }
 }
