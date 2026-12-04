@@ -1,6 +1,7 @@
 package com.markfoundry.keyboard.engine
 
 import java.io.File
+import java.io.IOException
 
 /**
  * Words the user typed that the dictionary does not know. A word becomes "known" after it was typed twice, so a
@@ -14,10 +15,12 @@ class UserWords(private val file: File?) {
     fun load() {
         val f = file ?: return
         if (!f.exists()) return
-        f.forEachLine { line ->
-            val tab = line.indexOf('\t')
-            if (tab > 0) line.substring(tab + 1).toIntOrNull()?.let { counts[line.substring(0, tab)] = it }
-        }
+        try {
+            f.forEachLine { line ->
+                val tab = line.indexOf('\t')
+                if (tab > 0) line.substring(tab + 1).toIntOrNull()?.let { counts[line.substring(0, tab)] = it }
+            }
+        } catch (_: IOException) { /* an unreadable file leaves what was read so far */ }
     }
 
     @Synchronized
@@ -56,9 +59,14 @@ class UserWords(private val file: File?) {
         val f = file ?: return
         if (!dirty) return
         val tmp = File(f.parentFile, f.name + ".tmp")
-        tmp.bufferedWriter().use { w -> counts.forEach { (k, v) -> w.write("$k\t$v\n") } }
-        tmp.renameTo(f)
-        dirty = false
+        // A full disk must not take the keyboard down (this runs on the worker thread): the words stay in memory and
+        // the next save tries again.
+        try {
+            tmp.bufferedWriter().use { w -> counts.forEach { (k, v) -> w.write("$k\t$v\n") } }
+            if (tmp.renameTo(f)) dirty = false
+        } catch (_: IOException) {
+            tmp.delete()
+        }
     }
 
     @Synchronized
