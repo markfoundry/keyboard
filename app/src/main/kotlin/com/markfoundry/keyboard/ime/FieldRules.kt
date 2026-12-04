@@ -50,8 +50,16 @@ object FieldRules {
 
     /** Which keys the field gets. The class is checked first: text variations and number flags share bits. */
     fun keySet(inputType: Int): KeySet {
-        val cls = inputType and InputType.TYPE_MASK_CLASS
-        if (cls != InputType.TYPE_CLASS_TEXT) return KeySet.TEXT
+        when (inputType and InputType.TYPE_MASK_CLASS) {
+            InputType.TYPE_CLASS_NUMBER -> return KeySet(
+                FieldKind.NUMBER,
+                decimal = (inputType and InputType.TYPE_NUMBER_FLAG_DECIMAL) != 0,
+                signed = (inputType and InputType.TYPE_NUMBER_FLAG_SIGNED) != 0,
+            )
+            InputType.TYPE_CLASS_PHONE -> return KeySet(FieldKind.PHONE)
+            InputType.TYPE_CLASS_TEXT -> {}
+            else -> return KeySet.TEXT
+        }
         return when (inputType and InputType.TYPE_MASK_VARIATION) {
             InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS -> KeySet(FieldKind.EMAIL)
             InputType.TYPE_TEXT_VARIATION_URI -> KeySet(FieldKind.URL)
@@ -59,11 +67,8 @@ object FieldRules {
         }
     }
 
-    /** Fields that open on the numbers page of the full keyboard. */
-    fun startsOnNumbers(inputType: Int): Boolean {
-        val cls = inputType and InputType.TYPE_MASK_CLASS
-        return cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE || cls == InputType.TYPE_CLASS_DATETIME
-    }
+    /** Fields that open on the numbers page of the full keyboard. Number and phone fields get their own pads. */
+    fun startsOnNumbers(inputType: Int) = (inputType and InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_DATETIME
 
     fun returnLabel(action: Int) = when (action) {
         EditorInfo.IME_ACTION_GO -> "go"

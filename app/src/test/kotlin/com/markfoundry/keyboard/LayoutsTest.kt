@@ -5,6 +5,7 @@ import com.markfoundry.keyboard.ui.Key
 import com.markfoundry.keyboard.ui.KeyKind
 import com.markfoundry.keyboard.ui.KeySet
 import com.markfoundry.keyboard.ui.Layouts
+import com.markfoundry.keyboard.ui.Metrics
 import com.markfoundry.keyboard.ui.Page
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -42,6 +43,33 @@ class LayoutsTest {
         assertEquals(listOf("MODE_NUM", "EMOJI", ".", "/", ".com", "RETURN"), names(rows[3]))
         assertRowsFill(rows)
         assertRowsFill(Layouts.build(Page.LETTERS, showEmoji = true, showGlobe = true, keys = url))
+    }
+
+    private fun pad(keys: KeySet) = Layouts.build(Page.LETTERS, showEmoji = true, showGlobe = true, keys = keys)
+
+    @Test fun numberPadIsThreeByFourWithTheCornerTheFieldAllows() {
+        val plain = pad(KeySet(FieldKind.NUMBER))
+        assertEquals(listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("SPACER", "0", "DELETE")), plain.map(::names))
+        assertEquals(listOf(".", "0", "DELETE"), names(pad(KeySet(FieldKind.NUMBER, decimal = true))[3]))
+        assertEquals(listOf("-", "0", "DELETE"), names(pad(KeySet(FieldKind.NUMBER, signed = true))[3]))
+        assertEquals(listOf("-", ".", "0", "DELETE"), names(pad(KeySet(FieldKind.NUMBER, decimal = true, signed = true))[3]))
+        for (keys in listOf(KeySet(FieldKind.NUMBER), KeySet(FieldKind.NUMBER, decimal = true, signed = true))) assertRowsFill(pad(keys))
+    }
+
+    @Test fun phonePadHasLettersUnderDigitsAndHoldZeroForPlus() {
+        val rows = pad(KeySet(FieldKind.PHONE))
+        assertRowsFill(rows)
+        assertEquals(listOf("", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ"), rows.take(3).flatten().map { it.hint })
+        assertEquals(listOf("*", "#", "0", "DELETE"), names(rows[3]))
+        val zero = rows[3].first { it.label == "0" }
+        assertEquals(listOf("+"), zero.alts)
+        assertTrue(zero.altsOnly)
+    }
+
+    @Test fun padsKeepTheKeyboardHeight() {
+        val m = Metrics.portrait(2.625f)
+        assertEquals(m.totalHeight, m.pad().totalHeight, 0.01f)
+        assertTrue(m.pad().keyH > m.keyH)
     }
 
     @Test fun holdingDotComOffersOtherEndings() {

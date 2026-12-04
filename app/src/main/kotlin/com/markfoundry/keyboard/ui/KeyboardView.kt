@@ -65,6 +65,8 @@ class KeyboardView(context: Context) : View(context) {
     private var showEmoji = true
     private var showGlobe = false
     private var keySet = KeySet.TEXT
+    /** On the pads the return key sits where the suggestion bar would be. */
+    private val barReturn = Key(KeyKind.RETURN, "return", 2.5f)
     private var rows: List<List<Key>> = Layouts.build(page, showEmoji, showGlobe, keySet)
     private var shiftState = Shift.OFF
     private var returnLabel = "return"
@@ -91,6 +93,9 @@ class KeyboardView(context: Context) : View(context) {
     // ---- paints and scratch objects, allocated once so touching and drawing never allocate ----
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val letterText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(24f) }
+    private val hintText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER; textSize = dp(10f); letterSpacing = 0.15f; isFakeBoldText = true
+    }
     private val labelText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(16f) }
     private val barText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(17f) }
     private val barBold = TextPaint(barText).apply { isFakeBoldText = true }
@@ -192,10 +197,11 @@ class KeyboardView(context: Context) : View(context) {
         rebuild()
     }
 
-    /** The keys this field gets: email and web addresses change the bottom row. */
+    /** The keys this field gets: email and web addresses change the bottom row, numbers and phones get a pad. */
     fun setKeySet(keys: KeySet) {
         if (keys == keySet) return
         keySet = keys
+        updateMetrics()
         rebuild()
     }
 
@@ -252,6 +258,7 @@ class KeyboardView(context: Context) : View(context) {
     private fun rebuild() {
         ptrs.forEach { cancelTimers(it); it.reset() }
         rows.forEach { r -> r.forEach { it.pressed = false } }
+        barReturn.pressed = false
         cursorActive = false
         barPressed = -1
         rows = Layouts.build(page, showEmoji, showGlobe, keySet)
@@ -264,7 +271,8 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun updateMetrics() {
         val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        m = if (land) Metrics.landscape(density) else Metrics.portrait(density)
+        val base = if (land) Metrics.landscape(density) else Metrics.portrait(density)
+        m = if (keySet.pad) base.pad() else base
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -285,20 +293,29 @@ class KeyboardView(context: Context) : View(context) {
     private fun layoutKeys(w: Int) {
         if (w <= 0) return
         Layouts.place(rows, w.toFloat(), m)
-        if (page == Page.LETTERS) Layouts.fillGlideGeometry(rows, glideGeo) else glideGeo.valid = false
+        if (page == Page.LETTERS && !keySet.pad) Layouts.fillGlideGeometry(rows, glideGeo) else glideGeo.valid = false
+        if (keySet.pad) {
+            val pitch = (w - 2 * m.margin + m.hGap) / 10f
+            barReturn.w = barReturn.weight * pitch - m.hGap
+            barReturn.x = w - m.margin - barReturn.w
+            barReturn.h = m.barH - dp(12f)
+            barReturn.y = dp(6f)
+        }
         grid.layout(w.toFloat(), gridTop, gridBottom)
     }
 
     /** The key nearest to the touch in the row it is in. Gaps and screen edges belong to the closest key. */
     private fun keyAt(x: Float, y: Float): Key? {
         if (rows.isEmpty()) return null
+        if (keySet.pad && y < m.barH) return if (x >= barReturn.x - m.hGap) barReturn else null
         val band = Math.floor(((y - m.barH - m.topPad + m.vGap / 2f) / (m.keyH + m.vGap)).toDouble()).toInt()
         var row = rows[band.coerceIn(0, rows.size - 1)]
         if (row.isEmpty()) row = rows.last { it.isNotEmpty() }
         var best: Key? = null
         var bestD = Float.MAX_VALUE
         for (k in row) {
-            if (k.kind == KeyKind.SPACER) continue
+            // On the letters the half-key gaps belong to the next key; a pad's empty corner is not a key at all.
+            if (k.kind == KeyKind.SPACER) { if (keySet.pad && x >= k.x && x < k.x + k.w + m.hGap) return null; continue }
             val d = if (x < k.x) k.x - x else if (x > k.x + k.w) x - (k.x + k.w) else 0f
             if (d < bestD) { bestD = d; best = k }
         }
@@ -328,6 +345,7 @@ class KeyboardView(context: Context) : View(context) {
     private fun drawStatic(c: Canvas) {
         c.drawColor(theme.background)
         for (row in rows) for (k in row) if (k.kind != KeyKind.SPACER) drawKey(c, k, false)
+        if (keySet.pad) drawKey(c, barReturn, false)
     }
 
     override fun onDraw(c: Canvas) {
@@ -339,6 +357,7 @@ class KeyboardView(context: Context) : View(context) {
             drawTabHighlight(c)
         }
         for (row in rows) for (k in row) if (k.pressed && k.kind != KeyKind.SPACER) drawKey(c, k, true)
+        if (barReturn.pressed) drawKey(c, barReturn, true)
         for (p in ptrs) {
             if (!p.active || p.cursorMode) continue
             if (p.glide) { drawTrail(c, p); continue }
@@ -353,6 +372,7 @@ class KeyboardView(context: Context) : View(context) {
     private fun drawBar(c: Canvas) {
         when {
             searchMode -> drawSearchBar(c)
+            keySet.pad -> {}
             page == Page.EMOJI -> drawSearchPill(c)
             else -> drawSuggestions(c)
         }
@@ -475,7 +495,12 @@ class KeyboardView(context: Context) : View(context) {
         if (cursorActive) return // keys go blank while the space bar is a trackpad
         when (k.kind) {
             KeyKind.CHAR -> {
-                if (k.label.length > 1) {
+                if (keySet.kind == FieldKind.PHONE && k.label[0].isDigit()) {
+                    letterText.color = theme.text
+                    hintText.color = theme.text
+                    drawCentered(c, k.label, cx, cy - dp(6f), letterText)
+                    drawCentered(c, k.hint, cx, cy + dp(13f), hintText)
+                } else if (k.label.length > 1) {
                     labelText.color = theme.text
                     drawCentered(c, k.label, cx, cy, labelText)
                 } else {
@@ -497,7 +522,7 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     /** A key pops up a bubble when pressed; keys without one (".com") darken instead. */
-    private fun showsBubble(k: Key) = k.label.length == 1
+    private fun showsBubble(k: Key) = !keySet.pad && k.label.length == 1
 
     private fun drawTabHighlight(c: Canvas) {
         val tabs = rows.lastOrNull() ?: return
@@ -697,7 +722,7 @@ class KeyboardView(context: Context) : View(context) {
             if (o.glide) cancelGlide(o) else o.noGlide = true
         }
         when {
-            y < m.barH -> {
+            y < m.barH && !keySet.pad -> {
                 p.barTarget = barTargetAt(x)
                 if (p.barTarget >= 0) { barPressed = p.barTarget; invalidate() }
             }
@@ -983,7 +1008,7 @@ class KeyboardView(context: Context) : View(context) {
                 p.altEmoji = false
                 p.gn = 0 // an open accent strip means this is not a glide
                 p.noGlide = true
-                val strip = listOf(k.label) + k.alts
+                val strip = if (k.altsOnly) k.alts else listOf(k.label) + k.alts
                 // Endings like ".co.uk" get smaller text and cells sized to the longest one, so five fit across.
                 p.altSmall = strip.any { it.length > 1 }
                 val cell = if (p.altSmall) strip.maxOf { altSmallText.measureText(it) } + dp(14f) else maxOf(dp(34f), k.w)
@@ -1019,6 +1044,7 @@ class KeyboardView(context: Context) : View(context) {
         super.onDetachedFromWindow()
         ptrs.forEach { cancelTimers(it); it.reset() }
         rows.forEach { r -> r.forEach { it.pressed = false } }
+        barReturn.pressed = false
         cursorActive = false
         velocity?.recycle()
         velocity = null

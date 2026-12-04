@@ -7,7 +7,9 @@ import android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
 import android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
 import android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
 import android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+import android.text.InputType.TYPE_CLASS_DATETIME
 import android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+import android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
 import android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
 import android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_SUBJECT
 import android.text.InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
@@ -21,6 +23,7 @@ import com.markfoundry.keyboard.ime.FieldConfig
 import com.markfoundry.keyboard.ime.FieldRules
 import com.markfoundry.keyboard.ime.TypingPrefs
 import com.markfoundry.keyboard.ui.FieldKind
+import com.markfoundry.keyboard.ui.KeySet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -66,9 +69,14 @@ class FieldRulesTest {
         assertEquals(FieldKind.EMAIL, kind(TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS))
         assertEquals(FieldKind.TEXT, kind(TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_EMAIL_SUBJECT))
         assertEquals(FieldKind.URL, kind(TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_URI))
-        // A number password shares its variation bits with a web address.
-        assertFalse(kind(TYPE_CLASS_NUMBER or TYPE_NUMBER_VARIATION_PASSWORD) == FieldKind.URL)
-        assertFalse(kind(TYPE_CLASS_NUMBER or TYPE_NUMBER_FLAG_DECIMAL) == FieldKind.URL)
+        // A number password shares its variation bits with a web address, and number flags share bits with text ones.
+        assertEquals(KeySet(FieldKind.NUMBER), FieldRules.keySet(TYPE_CLASS_NUMBER or TYPE_NUMBER_VARIATION_PASSWORD))
+        assertEquals(KeySet(FieldKind.NUMBER, decimal = true), FieldRules.keySet(TYPE_CLASS_NUMBER or TYPE_NUMBER_FLAG_DECIMAL))
+        assertEquals(KeySet(FieldKind.NUMBER, signed = true), FieldRules.keySet(TYPE_CLASS_NUMBER or TYPE_NUMBER_FLAG_SIGNED))
+        assertEquals(KeySet(FieldKind.PHONE), FieldRules.keySet(TYPE_CLASS_PHONE))
+        assertEquals(FieldKind.TEXT, kind(TYPE_CLASS_DATETIME))
+        assertTrue(FieldRules.startsOnNumbers(TYPE_CLASS_DATETIME))
+        assertFalse(FieldRules.startsOnNumbers(TYPE_CLASS_NUMBER))
     }
 
     @Test fun numberAndPhoneFieldsGetNoTextRules() {
