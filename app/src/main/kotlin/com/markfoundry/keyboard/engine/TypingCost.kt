@@ -1,0 +1,201 @@
+package com.markfoundry.keyboard.engine
+
+/**
+ * How unlikely it is that someone meaning one word typed another on a phone QWERTY.
+ *
+ * Costs are in AOSP LatinIME's units and adapted from its ScoringParams (Apache-2.0, see NOTICE): a neighbouring key
+ * is cheap, a doubled letter typed once or a letter hit twice fairly cheap, a swapped pair, a far-away letter, a
+ * missing or an extra letter dear. On that scale the whole range of word frequency is worth [LANGUAGE_WEIGHT].
+ *
+ * LatinIME prices a near miss by how far the finger landed from the key it meant. A typed word has no touch points,
+ * so this assumes every touch hit the centre of the key that was typed: a near miss then costs [PROXIMITY] plus
+ * [DISTANCE_WEIGHT_LENGTH] times the squared distance between the two keys, in key widths.
+ */
+internal object TypingCost {
+    /** Longest word (plus one) the cost arrays are sized for. */
+    const val MAX_LEN = 32
+
+    // Adapted from AOSP LatinIME native/jni/src/suggest/policyimpl/typing/scoring_params.cpp (Apache-2.0).
+    const val PROXIMITY = 0.0694f
+    const val DISTANCE_WEIGHT_LENGTH = 0.132f
+    const val SUBSTITUTION = 0.3806f
+    const val OMISSION = 0.467f
+    const val OMISSION_SAME_CHAR = 0.345f
+    const val INSERTION = 0.7248f
+    const val INSERTION_SAME_CHAR = 0.5508f
+    const val INSERTION_PROXIMITY_CHAR = 0.674f
+    const val TRANSPOSITION = 0.5608f
+    const val SPACE_OMISSION = 0.1f
+    const val MULTI_WORD = 0.4182f
+    const val LANGUAGE_WEIGHT = 1.1214f
+    const val MAX_OUTPUT_SCORE_PER_INPUT = 0.1f
+
+    /**
+     * A letter nowhere near the one meant, other than one vowel for another. LatinIME charges [SUBSTITUTION], but with
+     * real touch points it rarely has to; on typed letters alone that price made unrelated words win and corrected
+     * many more valid words. Priced like a stray extra key it fixed more typos at the same over-correction rate.
+     */
+    const val FAR_SUBSTITUTION = INSERTION
+
+    /** Extra cost when the first letter differs: people rarely get the first letter of a word wrong. */
+    const val FIRST_LETTER = 0.2f
+
+    private const val VOWELS = "aeiou"
+    private val ROWS = arrayOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
+
+    /** Key centres, in key widths, of a phone QWERTY: the middle row starts half a key in, the bottom row two. */
+    private val INDENT = floatArrayOf(0.5f, 1f, 2f)
+
+    /** Keys sharing an edge or a corner: same row next door, or one row up or down and at most a key across. */
+    private const val NEAR_SQUARED = 2f
+
+    private const val ACCENTED = "àáâäçèéêëîïñóôöùúûü"
+    private const val PLAIN = "aaaaceeeeiinooouuuu"
+
+    private val sub = FloatArray(26 * 26)
+    private val near = BooleanArray(26 * 26)
+
+    init {
+        val x = FloatArray(26)
+        val y = FloatArray(26)
+        for ((r, row) in ROWS.withIndex()) for ((i, c) in row.withIndex()) {
+            x[c - 'a'] = i + INDENT[r]
+            y[c - 'a'] = r.toFloat()
+        }
+        for (a in 0 until 26) for (b in 0 until 26) {
+            val dx = x[a] - x[b]
+            val dy = y[a] - y[b]
+            val d2 = dx * dx + dy * dy
+            near[a * 26 + b] = a != b && d2 <= NEAR_SQUARED
+            sub[a * 26 + b] = when {
+                a == b -> 0f
+                d2 <= NEAR_SQUARED -> PROXIMITY + DISTANCE_WEIGHT_LENGTH * d2
+                ('a' + a) in VOWELS && ('a' + b) in VOWELS -> SUBSTITUTION
+                else -> FAR_SUBSTITUTION
+            }
+        }
+    }
+
+    /** Reusable work arrays; one per thread (a suggest() call), never shared. */
+    class Scratch {
+        val cost = FloatArray(MAX_LEN * MAX_LEN)
+        val edits = IntArray(MAX_LEN * MAX_LEN)
+        val ins = FloatArray(MAX_LEN)
+        val om = FloatArray(MAX_LEN)
+    }
+
+    /** Typing [typed] when [meant] was meant: the cost of the letter actually hit. */
+    fun substitution(typed: Char, meant: Char): Float {
+        if (typed == meant) return 0f
+        val a = typed - 'a'
+        val b = meant - 'a'
+        if (a in 0..25 && b in 0..25) return sub[a * 26 + b]
+        return if (base(typed) == base(meant)) PROXIMITY else SUBSTITUTION
+    }
+
+    private fun isNear(a: Char, b: Char): Boolean {
+        val i = a - 'a'
+        val j = b - 'a'
+        return i in 0..25 && j in 0..25 && near[i * 26 + j]
+    }
+
+    /**
+     * Number of edits (missing, extra, changed or swapped letters) between [a] and [b], or [max] + 1 when it is more
+     * than [max]. Both must be shorter than [MAX_LEN].
+     */
+    fun edits(a: String, b: String, max: Int, s: Scratch): Int {
+        val n = a.length
+        val m = b.length
+        if (Math.abs(n - m) > max) return max + 1
+        val w = m + 1
+        val d = s.edits
+        for (j in 0..m) d[j] = j
+        for (i in 1..n) {
+            val row = i * w
+            d[row] = i
+            var rowMin = i
+            for (j in 1..m) {
+                var best = d[row - w + j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1
+                val up = d[row - w + j] + 1
+                if (up < best) best = up
+                val left = d[row + j - 1] + 1
+                if (left < best) best = left
+                if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) {
+                    val t = d[row - 2 * w + j - 2] + 1
+                    if (t < best) best = t
+                }
+                d[row + j] = best
+                if (best < rowMin) rowMin = best
+            }
+            // A transposition reaches back two rows, so stop only when two rows in a row are out of range.
+            if (rowMin > max && i > 1 && rowMinOf(d, row - w, m) > max) return max + 1
+        }
+        return minOf(d[n * w + m], max + 1)
+    }
+
+    private fun rowMinOf(d: IntArray, row: Int, m: Int): Int {
+        var min = Int.MAX_VALUE
+        for (j in 0..m) if (d[row + j] < min) min = d[row + j]
+        return min
+    }
+
+    /** The cheapest way to have typed [typed] while meaning [meant], both lowercase and shorter than [MAX_LEN]. */
+    fun cost(typed: String, meant: String, s: Scratch): Float {
+        val n = typed.length
+        val m = meant.length
+        val ins = s.ins
+        val om = s.om
+        for (i in 0 until n) ins[i] = insertion(typed, i)
+        for (j in 0 until m) om[j] = omission(meant, j)
+        val w = m + 1
+        val d = s.cost
+        d[0] = 0f
+        for (j in 1..m) d[j] = d[j - 1] + om[j - 1]
+        for (i in 1..n) {
+            val row = i * w
+            d[row] = d[row - w] + ins[i - 1]
+            val t = typed[i - 1]
+            for (j in 1..m) {
+                var best = d[row - w + j - 1] + substitution(t, meant[j - 1])
+                val extra = d[row - w + j] + ins[i - 1]
+                if (extra < best) best = extra
+                val missing = d[row + j - 1] + om[j - 1]
+                if (missing < best) best = missing
+                if (i > 1 && j > 1 && t == meant[j - 2] && typed[i - 2] == meant[j - 1] && t != typed[i - 2]) {
+                    val swapped = d[row - 2 * w + j - 2] + TRANSPOSITION
+                    if (swapped < best) best = swapped
+                }
+                d[row + j] = best
+            }
+        }
+        val first = if (n > 0 && m > 0 && base(typed[0]) != base(meant[0])) FIRST_LETTER else 0f
+        return d[n * w + m] + first
+    }
+
+    /** The user hit [typed][i] by mistake: dearer for a stray key than for a letter hit twice or a key brushed next to it. */
+    private fun insertion(typed: String, i: Int): Float {
+        val c = typed[i]
+        val before = if (i > 0) typed[i - 1] else ' '
+        val after = if (i + 1 < typed.length) typed[i + 1] else ' '
+        return when {
+            c == before || c == after -> INSERTION_SAME_CHAR
+            isNear(c, before) || isNear(c, after) -> INSERTION_PROXIMITY_CHAR
+            else -> INSERTION
+        }
+    }
+
+    /** The user left out [meant][j]: free for an apostrophe, cheaper for the second of a double letter. */
+    private fun omission(meant: String, j: Int): Float {
+        val c = meant[j]
+        return when {
+            c == '\'' || c == '-' -> 0f
+            j > 0 && meant[j - 1] == c -> OMISSION_SAME_CHAR
+            else -> OMISSION
+        }
+    }
+
+    private fun base(c: Char): Char {
+        val i = ACCENTED.indexOf(c)
+        return if (i < 0) c else PLAIN[i]
+    }
+}
