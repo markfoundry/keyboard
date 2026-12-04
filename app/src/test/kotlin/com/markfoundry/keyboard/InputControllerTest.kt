@@ -1,0 +1,412 @@
+package com.markfoundry.keyboard
+
+import com.markfoundry.keyboard.engine.Emoji
+import com.markfoundry.keyboard.engine.EmojiIndex
+import com.markfoundry.keyboard.engine.GlideMatcher
+import com.markfoundry.keyboard.engine.Suggester
+import com.markfoundry.keyboard.engine.UserWords
+import com.markfoundry.keyboard.ime.Editor
+import com.markfoundry.keyboard.ime.FieldConfig
+import com.markfoundry.keyboard.ime.InputController
+import com.markfoundry.keyboard.ime.KeyboardUi
+import com.markfoundry.keyboard.ime.Scheduler
+import com.markfoundry.keyboard.ui.Shift
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/** A text field in memory. Mirrors what the real InputConnection does for the calls the controller makes. */
+private class FakeEditor : Editor {
+    val text = StringBuilder()
+    var cursor = 0
+    var lastAction = -1
+    /** False models an app whose text connection is not ready: reads come back empty and cap mode says nothing. */
+    var ready = true
+
+    override fun commit(text: String) { this.text.insert(cursor, text); cursor += text.length }
+    override fun deleteBefore(n: Int) { val s = maxOf(0, cursor - n); text.delete(s, cursor); cursor = s }
+    override fun backspace() { if (cursor > 0) { text.deleteCharAt(cursor - 1); cursor-- } }
+    override fun textBefore(n: Int): String = if (!ready) "" else text.substring(maxOf(0, cursor - n), cursor)
+    override fun enter() = commit("\n")
+    override fun action(id: Int) { lastAction = id }
+    override fun capsMode(): Int {
+        if (!ready) return 0
+        val before = text.substring(0, cursor)
+        return if (before.isEmpty() || before.endsWith(". ") || before.endsWith("? ") || before.endsWith("! ") || before.endsWith("\n")) 1 else 0
+    }
+    override fun moveCursor(steps: Int) { cursor = (cursor + steps).coerceIn(0, text.length) }
+    override fun batch(block: () -> Unit) = block()
+}
+
+private class FakeUi : KeyboardUi {
+    var current = Shift.OFF
+    var bar = arrayOfNulls<String>(3)
+    override fun setShift(state: Int) { current = state }
+    override fun setSuggestions(left: String?, center: String?, right: String?, boldCenter: Boolean) { bar = arrayOf(left, center, right) }
+
+    var searching = false
+    var query = ""
+    var matches: List<String> = emptyList()
+    override fun setEmojiSearch(active: Boolean, query: String, results: List<String>) { searching = active; this.query = query; matches = results }
+}
+
+class InputControllerTest {
+    private companion object {
+        val dict = Assets.dict
+        val emojiIndex = EmojiIndex(listOf(listOf(
+            Emoji("😀", "grinning face", "happy|smile|joy", emptyList()),
+            Emoji("😂", "face with tears of joy", "laugh|lol", emptyList()),
+            Emoji("❤️", "red heart", "love|valentine", emptyList()),
+        )))
+    }
+
+    private val editor = FakeEditor()
+    private val ui = FakeUi()
+    private var now = 1_000L
+    private val delayed = ArrayList<() -> Unit>()
+    private val user = UserWords(null)
+    private val suggester = Suggester(dict, Assets.whitelist, user, Assets.next)
+    private lateinit var controller: InputController
+    private val smart = FieldConfig(suggest = true, learn = true, autoCap = true, autocorrect = true, doubleSpace = true, action = 0)
+
+    @Before fun setUp() {
+        val sync = object : Scheduler {
+            override fun background(block: () -> Unit) = block()
+            override fun main(block: () -> Unit) = block()
+            override fun mainDelayed(delayMs: Long, block: () -> Unit) { delayed += block }
+        }
+        controller = InputController(editor, ui, { suggester }, { GlideMatcher(dict, Assets.next) }, { emojiIndex }, user, sync, { now })
+        open(smart)
+    }
+
+    private fun runDelayed() { val todo = delayed.toList(); delayed.clear(); todo.forEach { it() } }
+
+    private fun open(config: FieldConfig) {
+        editor.text.setLength(0); editor.cursor = 0
+        controller.startInput(config, 0, 0)
+    }
+
+    /** Types like a person: letters, space, and the app echoing the cursor position after each key. */
+    private fun type(s: String) {
+        for (ch in s) {
+            now += 120
+            if (ch == ' ') controller.onSpace() else controller.onText(ch.toString())
+            controller.onUpdateSelection(editor.cursor, editor.cursor)
+        }
+    }
+
+    private fun del() { now += 120; controller.onDelete(false); controller.onUpdateSelection(editor.cursor, editor.cursor) }
+
+    @Test fun autocorrectsOnSpace() {
+        type("teh ")
+        assertEquals("The ", editor.text.toString()) // first letter capitalised by auto-capital
+    }
+
+    @Test fun autocorrectKeepsLowercaseMidSentence() {
+        type("so teh ")
+        assertEquals("So the ", editor.text.toString())
+    }
+
+    @Test fun leavesRealWordsAlone() {
+        type("hello world ")
+        assertEquals("Hello world ", editor.text.toString())
+    }
+
+    @Test fun deleteRightAfterACorrectionRestoresTheTypedWord() {
+        type("so teh ")
+        del()
+        assertEquals("So teh", editor.text.toString())
+        type(" ")
+        assertEquals("So teh ", editor.text.toString()) // not corrected a second time
+    }
+
+    @Test fun contractionsAndStandaloneI() {
+        type("so dont ")
+        assertEquals("So don't ", editor.text.toString())
+        type("i ")
+        assertEquals("So don't I ", editor.text.toString())
+    }
+
+    @Test fun autoCapitalisesAtStartAndAfterAFullStop() {
+        assertEquals(Shift.ONCE, ui.current)
+        type("hi")
+        assertEquals("Hi", editor.text.toString())
+        assertEquals(Shift.OFF, ui.current)
+        type(". ")
+        assertEquals(Shift.ONCE, ui.current)
+    }
+
+    @Test fun doubleSpaceInsertsAFullStop() {
+        type("hello")
+        type("  ")
+        assertEquals("Hello. ", editor.text.toString())
+        assertEquals(Shift.ONCE, ui.current)
+    }
+
+    @Test fun doubleSpaceNeedsToBeQuick() {
+        type("hello ")
+        now += 2_000
+        controller.onSpace()
+        assertEquals("Hello  ", editor.text.toString())
+    }
+
+    @Test fun shiftTapsCycleOnceLockOff() {
+        open(smart.let { FieldConfig(true, true, autoCap = false, autocorrect = true, doubleSpace = true, action = 0) })
+        assertEquals(Shift.OFF, ui.current)
+        now += 1_000; controller.onShift(); assertEquals(Shift.ONCE, ui.current)
+        now += 100; controller.onShift(); assertEquals(Shift.LOCK, ui.current)
+        now += 1_000; controller.onShift(); assertEquals(Shift.OFF, ui.current)
+        now += 1_000; controller.onShift(); now += 1_000; controller.onShift(); assertEquals(Shift.OFF, ui.current)
+    }
+
+    @Test fun capsLockKeepsTyping() {
+        open(FieldConfig(true, true, autoCap = false, autocorrect = false, doubleSpace = false, action = 0))
+        now += 1_000; controller.onShift(); now += 100; controller.onShift()
+        type("ab")
+        assertEquals("AB", editor.text.toString())
+        assertEquals(Shift.LOCK, ui.current)
+    }
+
+    @Test fun returnPerformsTheFieldAction() {
+        open(FieldConfig(true, true, autoCap = true, autocorrect = true, doubleSpace = true, action = 3))
+        type("hello")
+        controller.onReturn()
+        assertEquals(3, editor.lastAction)
+        assertEquals("Hello", editor.text.toString())
+    }
+
+    @Test fun returnInsertsANewLineWhenThereIsNoAction() {
+        type("hello")
+        controller.onReturn()
+        assertEquals("Hello\n", editor.text.toString())
+    }
+
+    @Test fun tappingASuggestionCompletesTheWordWithASpace() {
+        type("so hel")
+        val shown = ui.bar[1]
+        assertNotNull(shown)
+        controller.onSuggestion(1)
+        assertEquals("So $shown ", editor.text.toString())
+        assertTrue(shown!!.lowercase().startsWith("hel"))
+    }
+
+    @Test fun suggestionBarShowsQuotedLiteralForUnknownWords() {
+        type("so xqzvkw")
+        assertEquals("“xqzvkw”", ui.bar[1] ?: ui.bar[0])
+    }
+
+    @Test fun passwordLikeFieldsAreLeftExactlyAsTyped() {
+        open(FieldConfig.PLAIN)
+        type("teh ")
+        assertEquals("teh ", editor.text.toString())
+    }
+
+    @Test fun deleteByWordRemovesTheWholeWord() {
+        type("so big world")
+        controller.onDelete(true)
+        controller.onUpdateSelection(editor.cursor, editor.cursor)
+        assertEquals("So big ", editor.text.toString())
+    }
+
+    @Test fun movingTheCursorRereadsTheWord() {
+        editor.text.append("hel"); editor.cursor = 3
+        controller.startInput(smart, 3, 3)
+        val shown = ui.bar[1]
+        assertNotNull(shown)
+        assertTrue(shown!!.lowercase().startsWith("hel"))
+    }
+
+    @Test fun learnsAWordTypedTwiceAndStopsCorrectingIt() {
+        type("so zorblax ")
+        assertEquals("So zorblax ", editor.text.toString()) // nothing close enough to correct to
+        type("zorblax ")
+        type("zorblax ")
+        assertEquals("So zorblax zorblax zorblax ", editor.text.toString())
+    }
+
+    // ------------------------------------------------------------------ start-up, smart space, next word
+
+    @Test fun startupRecheckFixesShiftAndWordWhenTheConnectionWasNotReady() {
+        editor.text.setLength(0); editor.text.append("hello"); editor.cursor = 5
+        editor.ready = false
+        controller.startInput(smart, 5, 5)
+        assertEquals("nothing could be read yet, so the guess is a new sentence", Shift.ONCE, ui.current)
+        editor.ready = true
+        runDelayed()
+        assertEquals(Shift.OFF, ui.current)
+        assertEquals("hello", ui.bar[1]?.lowercase()) // the word before the cursor is now known
+    }
+
+    @Test fun firstSameCursorUpdateAlsoTriggersTheRecheck() {
+        editor.text.setLength(0); editor.text.append("hello"); editor.cursor = 5
+        editor.ready = false
+        controller.startInput(smart, 5, 5)
+        editor.ready = true
+        controller.onUpdateSelection(5, 5)
+        assertEquals(Shift.OFF, ui.current)
+    }
+
+    @Test fun smartSpaceDropsTheSpaceAfterAPickedSuggestionBeforePunctuation() {
+        type("so hel")
+        val shown = ui.bar[1]!!
+        controller.onSuggestion(1)
+        controller.onUpdateSelection(editor.cursor, editor.cursor)
+        type(".")
+        assertEquals("So $shown.", editor.text.toString())
+    }
+
+    @Test fun smartSpaceIsKeptWhenALetterFollows() {
+        type("so hel")
+        val shown = ui.bar[1]!!
+        controller.onSuggestion(1)
+        controller.onUpdateSelection(editor.cursor, editor.cursor)
+        type("a")
+        assertEquals("So $shown a", editor.text.toString())
+    }
+
+    @Test fun emptyFieldOffersSentenceStarters() {
+        assertEquals(suggester.predictNext(null, true).map { it.replaceFirstChar { c -> c.uppercaseChar() } }, ui.bar.toList())
+    }
+
+    @Test fun afterAWordTheBarOffersWordsThatFollowIt() {
+        type("thank ")
+        assertEquals(suggester.predictNext("thank", false), ui.bar.toList())
+        assertTrue(ui.bar.toString(), ui.bar.contains("you"))
+    }
+
+    @Test fun nextWordContextIsReadBackWhenTheCursorLandsAfterAWord() {
+        editor.text.setLength(0); editor.text.append("Thank "); editor.cursor = 6
+        controller.startInput(smart, 6, 6)
+        assertEquals(suggester.predictNext("thank", false), ui.bar.toList())
+    }
+
+    @Test fun afterAFullStopTheBarOffersSentenceStartersAgain() {
+        type("hello. ")
+        assertEquals(suggester.predictNext(null, true).map { it.replaceFirstChar { c -> c.uppercaseChar() } }, ui.bar.toList())
+    }
+
+    // ------------------------------------------------------------------ emoji
+
+    @Test fun emojiSearchTypesIntoTheQueryNotTheField() {
+        controller.onEmojiSearch(true)
+        assertTrue(ui.searching)
+        type("smi")
+        assertEquals("smi", ui.query)
+        assertEquals("", editor.text.toString())
+        assertEquals(listOf("😀"), ui.matches)
+    }
+
+    @Test fun pickingASearchResultInsertsItAndDeleteEditsTheQuery() {
+        controller.onEmojiSearch(true)
+        type("lol")
+        assertEquals("the pick is reported so it can join the recents", "😂", controller.onEmojiResult(0))
+        assertEquals("😂", editor.text.toString())
+        assertEquals(null, controller.onEmojiResult(7)) // no such result
+        del()
+        assertEquals("lo", ui.query)
+        assertEquals("😂", editor.text.toString())
+    }
+
+    @Test fun deleteOnAnEmptyQueryClosesTheSearch() {
+        controller.onEmojiSearch(true)
+        del()
+        assertFalse(ui.searching)
+    }
+
+    @Test fun anOpenSearchSurvivesARestartOfTheSameField() {
+        controller.onEmojiSearch(true)
+        type("lo")
+        controller.startInput(smart, 0, 0, restarting = true)
+        type("v")
+        assertEquals("lov", ui.query)
+        assertEquals("", editor.text.toString())
+    }
+
+    @Test fun aNewFieldDropsTheSearchAndTypesNormally() {
+        controller.onEmojiSearch(true)
+        type("lo")
+        open(smart)
+        type("a")
+        assertEquals("A", editor.text.toString())
+    }
+
+    @Test fun anEmojiPickedFromTheGridIsInsertedAfterTheWordBeingTyped() {
+        type("so hi")
+        controller.onEmoji("😀")
+        assertEquals("So hi😀", editor.text.toString())
+    }
+
+    // ------------------------------------------------------------------ glide
+
+    private fun glide(word: String) {
+        val p = Qwerty.clean(word)
+        controller.onGlideEnd(p.xs, p.ys, p.n, Qwerty.geometry)
+        controller.onUpdateSelection(editor.cursor, editor.cursor)
+    }
+
+    @Test fun glideTypesTheWordWithASpaceAndTheAutoCapital() {
+        glide("hello")
+        assertEquals("Hello ", editor.text.toString())
+        assertEquals(Shift.OFF, ui.current)
+    }
+
+    @Test fun deleteAfterAGlideRemovesTheWholeWord() {
+        type("so ")
+        glide("world")
+        assertEquals("So world ", editor.text.toString())
+        del()
+        assertEquals("So ", editor.text.toString())
+    }
+
+    @Test fun punctuationAfterAGlideTakesTheSpaceBack() {
+        type("so ")
+        glide("world")
+        type(".")
+        assertEquals("So world.", editor.text.toString())
+    }
+
+    @Test fun glideFinishesTheWordTypedBeforeIt() {
+        type("so teh")
+        glide("world")
+        assertEquals("So the world ", editor.text.toString())
+    }
+
+    @Test fun aGlideAfterACommaGetsItsOwnSpace() {
+        type("so,")
+        glide("world")
+        assertEquals("So, world ", editor.text.toString())
+    }
+
+    @Test fun aGlideAfterAnEmojiGetsItsOwnSpaceAndDeleteTakesBothBack() {
+        type("so ")
+        controller.onEmoji("😀")
+        controller.onUpdateSelection(editor.cursor, editor.cursor)
+        glide("world")
+        assertEquals("So 😀 world ", editor.text.toString())
+        del()
+        assertEquals("So 😀", editor.text.toString())
+    }
+
+    @Test fun aGlideAfterAnOpeningBracketStaysAttached() {
+        type("so (")
+        glide("world")
+        assertEquals("So (world ", editor.text.toString())
+    }
+
+    @Test fun aCancelledGlideTypesNothing() {
+        val p = Qwerty.clean("hello")
+        controller.onGlideProgress(p.xs, p.ys, p.n, Qwerty.geometry)
+        assertEquals("hello", ui.bar[1]?.lowercase())
+        controller.onGlideCancel()
+        assertEquals("", editor.text.toString())
+    }
+
+    @Test fun aTooShortGlideTypesNothing() {
+        val p = Qwerty.clean("hello")
+        controller.onGlideEnd(floatArrayOf(p.xs[0], p.xs[0] + 1f), floatArrayOf(p.ys[0], p.ys[0]), 2, Qwerty.geometry)
+        assertEquals("", editor.text.toString())
+    }
+}
