@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- No action bar: the screen draws its own title, so the name is not shown twice. -->
+    <style name="AppTheme" parent="android:Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:colorAccent">#007AFF</item>
+        <item name="android:colorControlActivated">#007AFF</item>
+        <item name="android:textCursorDrawable">@null</item>
+    </style>
+</resources>

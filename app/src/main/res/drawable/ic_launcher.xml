@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Placeholder icon: a dark rounded square with a light key. Replace when the name and brand are decided. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+    <path
+        android:fillColor="#1C1C1E"
+        android:pathData="M0,0h96v96h-96z" />
+    <path
+        android:fillColor="#F2F2F7"
+        android:pathData="M22,34h52a6,6 0 0 1 6,6v20a6,6 0 0 1 -6,6h-52a6,6 0 0 1 -6,-6v-20a6,6 0 0 1 6,-6z" />
+    <path
+        android:fillColor="#1C1C1E"
+        android:pathData="M30,48h36v4h-36z" />
+</vector>
