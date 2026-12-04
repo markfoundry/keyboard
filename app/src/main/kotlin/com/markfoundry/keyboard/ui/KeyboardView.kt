@@ -842,7 +842,7 @@ class KeyboardView(context: Context) : View(context) {
         // is down (two-thumb typing) can never start one.
         p.noGlide = ptrs.any { it !== p && it.active }
         for (o in ptrs) if (o !== p && o.active) {
-            if (o.glide) cancelGlide(o) else o.noGlide = true
+            if (o.glide) cancelGlide(o) else { o.noGlide = true; releaseEarly(o) }
         }
         when {
             y < m.barH && !keySet.pad -> {
@@ -852,6 +852,20 @@ class KeyboardView(context: Context) : View(context) {
             page == Page.EMOJI && y < gridBottom -> gridDown(p, x, y)
             else -> keyDown(p, x, y)
         }
+    }
+
+    /**
+     * Two-thumb typing overlaps: the next finger often lands before the last one lifts, and sometimes lifts first too.
+     * A letter or space still held when another finger comes down is typed there and then, so the text keeps the order
+     * the keys were pressed in. Keys that act on release for a reason (shift, page keys, an open strip) are left alone.
+     */
+    private fun releaseEarly(o: Ptr) {
+        val k = o.key ?: return
+        if (o.alt != null || o.cursorMode || o.longFired) return
+        if (k.kind != KeyKind.CHAR && k.kind != KeyKind.SPACE) return
+        cancelTimers(o)
+        keyUp(o, k, cancel = false)
+        o.reset()
     }
 
     private fun keyDown(p: Ptr, x: Float, y: Float) {
