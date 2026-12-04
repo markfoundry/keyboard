@@ -76,4 +76,20 @@ class LayoutsTest {
         val dotCom = Layouts.build(Page.LETTERS, true, false, url)[3].first { it.label == ".com" }
         assertEquals(listOf(".net", ".org", ".edu", ".co.uk"), dotCom.alts)
     }
+
+    /** One-handed on a 360 dp phone (Galaxy S24): the nine-cell strips of "a" and "o" are wider than the keys. */
+    @Test fun aStripWiderThanTheKeyboardShrinksToFit() {
+        val d = 3f
+        val kbW = 864f
+        val inset = 6 * d
+        val cell = Layouts.stripCell(34 * d, 9, kbW - 2 * inset)
+        assertTrue(cell * 9 <= kbW - 2 * inset + 0.01f)
+        val left = Layouts.stripLeft(700f, cell * 9, kbW, inset)
+        assertTrue(left >= inset - 0.01f && left + cell * 9 <= kbW - inset + 0.01f)
+        // A strip that fits keeps its cells and stays where the key is.
+        assertEquals(102f, Layouts.stripCell(102f, 5, kbW - 2 * inset), 0f)
+        assertEquals(200f, Layouts.stripLeft(200f, 510f, kbW, inset), 0f)
+        // Nothing fits in no width at all, and that must not throw either.
+        Layouts.stripLeft(10f, 300f, 0f, inset)
+    }
 }

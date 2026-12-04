@@ -1096,15 +1096,17 @@ class KeyboardView(context: Context) : View(context) {
         handler.removeCallbacks(p.repeatRun)
     }
 
-    private fun setupStrip(p: Ptr, chars: List<String>, cell: Float) {
+    private fun setupStrip(p: Ptr, chars: List<String>, wanted: Float) {
         val a = p.anchor
+        // Nine accents are wider than a one-handed keyboard on a narrow phone: the cells shrink until they fit.
+        val cell = Layouts.stripCell(wanted, chars.size, kbW - dp(12f))
         p.alt = chars
         p.altIndex = 0
         p.altCell = cell
         p.altRtl = a.x + a.w / 2f > kbW / 2f
         val stripW = chars.size * cell
         val raw = if (p.altRtl) a.x + a.w + dp(4f) - stripW else a.x - dp(4f)
-        p.altLeft = raw.coerceIn(dp(6f), kbW - dp(6f) - stripW)
+        p.altLeft = Layouts.stripLeft(raw, stripW, kbW, dp(6f))
         p.longFired = true
         if (hapticsOn) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         invalidate()
