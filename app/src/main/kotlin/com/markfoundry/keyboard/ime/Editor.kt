@@ -49,6 +49,8 @@ class FieldConfig(
     val capsLock: Boolean = true,
     /** Delete right after a glided word removes all of it; otherwise it deletes one character. */
     val glideDeleteByWord: Boolean = true,
+    /** The user's shortcuts are typed out (omw -> On my way!). */
+    val textReplace: Boolean = false,
 ) {
     companion object {
         val PLAIN = FieldConfig(suggest = false, learn = false, autoCap = false, autocorrect = false, doubleSpace = false, action = 0, glide = false)

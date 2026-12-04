@@ -28,6 +28,8 @@ import java.util.concurrent.RejectedExecutionException
 class KeyboardService : InputMethodService() {
     private lateinit var prefs: Prefs
     private lateinit var user: UserWords
+    private lateinit var replacements: TextReplacements
+    private var replacementsVersion = -1
     private lateinit var controller: InputController
     private val editor = IcEditor()
     private var view: KeyboardView? = null
@@ -61,7 +63,8 @@ class KeyboardService : InputMethodService() {
         super.onCreate()
         prefs = Prefs(this)
         user = UserWords(File(filesDir, USER_WORDS_FILE))
-        controller = InputController(editor, ui, { suggester }, { glide }, { emojiIndex }, user, scheduler)
+        replacements = TextReplacements(File(filesDir, TextReplacements.FILE_NAME))
+        controller = InputController(editor, ui, { suggester }, { glide }, { emojiIndex }, user, scheduler, replacements = replacements)
         scheduler.background { loadEngine() }
     }
 
@@ -135,6 +138,7 @@ class KeyboardService : InputMethodService() {
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         if (prefs.clearWordsRequested) { user.clear(); prefs.clearWordsRequested = false }
+        if (prefs.replacementsVersion != replacementsVersion) { replacementsVersion = prefs.replacementsVersion; replacements.load() }
         val config = FieldRules.config(info.inputType, info.imeOptions, typingPrefs())
         editor.inputType = info.inputType
         // The controller goes first: it drops a stale emoji search on a new field, and the view then resets its own page.

@@ -48,6 +48,11 @@ class Prefs(context: Context) {
         get() = sp.getString(RECENT_EMOJI, "") ?: ""
         set(v) = sp.edit().putString(RECENT_EMOJI, v).apply()
 
+    /** Bumped by the settings screen whenever the text replacements change; the keyboard reloads them when it differs. */
+    var replacementsVersion: Int
+        get() = sp.getInt(REPLACEMENTS_VERSION, 0)
+        set(v) = sp.edit().putInt(REPLACEMENTS_VERSION, v).apply()
+
     /** Set by the settings screen; the keyboard service clears its learned words next time it opens a field. */
     var clearWordsRequested: Boolean
         get() = sp.getBoolean(CLEAR_WORDS, false)
@@ -65,6 +70,7 @@ class Prefs(context: Context) {
         const val GLIDE = "glide"
         const val GLIDE_DELETE_WORD = "glide_delete_word"
         const val PREVIEW = "preview"
+        const val REPLACEMENTS_VERSION = "replacements_version"
         const val CLEAR_WORDS = "clear_words"
         const val RECENT_EMOJI = "recent_emoji"
     }

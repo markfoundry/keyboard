@@ -10,6 +10,7 @@ import com.markfoundry.keyboard.ime.FieldConfig
 import com.markfoundry.keyboard.ime.InputController
 import com.markfoundry.keyboard.ime.KeyboardUi
 import com.markfoundry.keyboard.ime.Scheduler
+import com.markfoundry.keyboard.ime.TextReplacements
 import com.markfoundry.keyboard.ui.Shift
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -69,6 +70,7 @@ class InputControllerTest {
     private val delayed = ArrayList<() -> Unit>()
     private val user = UserWords(null)
     private val suggester = Suggester(dict, Assets.whitelist, user, Assets.next)
+    private val replacements = TextReplacements(null).apply { add("omw", "On my way!"); add("brb", "be right back") }
     private lateinit var controller: InputController
     private val smart = FieldConfig(suggest = true, learn = true, autoCap = true, autocorrect = true, doubleSpace = true, action = 0)
 
@@ -78,7 +80,7 @@ class InputControllerTest {
             override fun main(block: () -> Unit) = block()
             override fun mainDelayed(delayMs: Long, block: () -> Unit) { delayed += block }
         }
-        controller = InputController(editor, ui, { suggester }, { GlideMatcher(dict, Assets.next) }, { emojiIndex }, user, sync, { now })
+        controller = InputController(editor, ui, { suggester }, { GlideMatcher(dict, Assets.next) }, { emojiIndex }, user, sync, { now }, replacements)
         open(smart)
     }
 
@@ -452,6 +454,50 @@ class InputControllerTest {
     @Test fun withoutSmartPunctuationCharactersStayStraight() {
         type("so dont \"x\" a--b...")
         assertEquals("So don't \"x\" a--b...", editor.text.toString())
+    }
+
+    // ------------------------------------------------------------------ text replacement
+
+    private val replacing = FieldConfig(true, true, autoCap = true, autocorrect = true, doubleSpace = true, action = 0, textReplace = true)
+
+    @Test fun aShortcutIsTypedOutOnSpace() {
+        open(replacing)
+        type("omw ")
+        assertEquals("On my way! ", editor.text.toString())
+    }
+
+    @Test fun aLowercasePhraseTakesTheSentenceCapital() {
+        open(replacing)
+        type("brb ok brb ")
+        assertEquals("Be right back ok be right back ", editor.text.toString())
+    }
+
+    @Test fun aShortcutIsTypedOutOnPunctuation() {
+        open(replacing)
+        type("so omw,")
+        assertEquals("So On my way!,", editor.text.toString())
+    }
+
+    @Test fun deleteRightAfterAReplacementBringsTheShortcutBackWithoutLearningIt() {
+        open(replacing)
+        type("so omw ")
+        del()
+        assertEquals("So omw", editor.text.toString())
+        type(" ")
+        assertEquals("So omw ", editor.text.toString())
+        assertFalse(suggester.suggest("omw").typedValid)
+    }
+
+    @Test fun replacementWorksWithoutPredictiveOrAutocorrect() {
+        open(FieldConfig(suggest = false, learn = false, autoCap = false, autocorrect = false, doubleSpace = false, action = 0, textReplace = true))
+        type("omw ")
+        assertEquals("On my way! ", editor.text.toString())
+    }
+
+    @Test fun noReplacementWhereTheFieldDoesNotAllowIt() {
+        open(FieldConfig.PLAIN)
+        type("omw ")
+        assertEquals("omw ", editor.text.toString())
     }
 
     // ------------------------------------------------------------------ glide

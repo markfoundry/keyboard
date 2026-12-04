@@ -10,8 +10,8 @@ import com.markfoundry.keyboard.engine.UserWords
 import com.markfoundry.keyboard.ui.Shift
 
 /**
- * All the typing rules: shift and auto-capital, autocorrect with undo, double-space full stop, smart space, smart
- * punctuation, deleting by word, next-word suggestions, emoji search and glide typing. It never touches Android classes, so it is unit-tested
+ * All the typing rules: shift and auto-capital, autocorrect with undo, text replacement, double-space full stop, smart
+ * space, smart punctuation, deleting by word, next-word suggestions, emoji search and glide typing. It never touches Android classes, so it is unit-tested
  * against a fake text field.
  *
  * The word being typed is committed to the field as it goes (no underlined composing text). [word] is our own copy of
@@ -28,9 +28,15 @@ class InputController(
     private val user: UserWords,
     private val scheduler: Scheduler,
     private val clock: () -> Long = { System.currentTimeMillis() },
+    private val replacements: TextReplacements = TextReplacements(null),
 ) {
-    /** What Delete puts back. [punct] is a smart punctuation change, which swaps characters and leaves the word alone. */
-    private class Undo(val original: String, val replacement: String, val boundary: String, val punct: Boolean = false)
+    /**
+     * What Delete puts back. [punct] is a smart punctuation change, which swaps characters and leaves the word alone.
+     * [learn] is false for a text replacement: taking one back says nothing about whether the shortcut is a word.
+     */
+    private class Undo(
+        val original: String, val replacement: String, val boundary: String, val punct: Boolean = false, val learn: Boolean = true,
+    )
 
     private var field = FieldConfig.PLAIN
     var shift = Shift.OFF
@@ -65,7 +71,7 @@ class InputController(
     private val emojiQuery = StringBuilder()
     private var emojiResults: List<Emoji> = emptyList()
 
-    private val trackWord get() = field.suggest || field.autocorrect
+    private val trackWord get() = field.suggest || field.autocorrect || (field.textReplace && !replacements.isEmpty)
 
     // ------------------------------------------------------------------ lifecycle
 
@@ -319,12 +325,16 @@ class InputController(
         // A trailing apostrophe closes a quote ('yo'): look the word up without it and keep it after the word.
         val core = typed.trimEnd('\'')
         val tail = typed.substring(core.length)
+        // The user's own shortcuts come before autocorrect, and the phrase goes in exactly as they wrote it.
+        val phrase = if (field.textReplace && typed != keepAsTyped && core.isNotEmpty()) {
+            replacements.lookup(core)?.let { if (core[0].isUpperCase()) it.replaceFirstChar(Char::uppercaseChar) else it }
+        } else null
         val s = suggester()
-        val result = if (s != null && core.isNotEmpty() && (field.autocorrect || field.learn)) {
+        val result = if (phrase == null && s != null && core.isNotEmpty() && (field.autocorrect || field.learn)) {
             lastResult?.takeIf { it.typed == core } ?: s.suggest(core, prevWord, atSentenceStart)
         } else null
-        var replacement: String? = null
-        if (field.autocorrect && typed != keepAsTyped && core.isNotEmpty()) {
+        var replacement: String? = phrase
+        if (phrase == null && field.autocorrect && typed != keepAsTyped && core.isNotEmpty()) {
             replacement = result?.autocorrect
             if (replacement == null) Suggester.fixStandaloneI(core).let { if (it != core) replacement = it }
         }
@@ -332,11 +342,12 @@ class InputController(
             user.learn(core.lowercase())
         }
         val fix = replacement?.let { it + tail }
+        val shown = if (phrase != null) phrase + display(tail) else fix?.let(::display)
         editor.batch {
-            if (fix != null) { deleteBefore(typed.length); commit(display(fix) + boundary) }
+            if (shown != null) { deleteBefore(typed.length); commit(shown + boundary) }
             else if (boundary.isNotEmpty()) commit(boundary)
         }
-        undo = if (fix != null && boundary.isNotEmpty()) Undo(typed, fix, boundary) else null
+        undo = if (shown != null && boundary.isNotEmpty()) Undo(typed, shown, boundary, learn = phrase == null) else null
         return fix ?: typed
     }
 
@@ -353,7 +364,7 @@ class InputController(
         } else if (u.original.isNotEmpty()) {
             word.append(u.original)
             keepAsTyped = u.original
-            if (field.learn && isLearnable(u.original) && suggester()?.suggest(u.original)?.typedValid == false) {
+            if (u.learn && field.learn && isLearnable(u.original) && suggester()?.suggest(u.original)?.typedValid == false) {
                 user.learn(u.original.lowercase(), 2)
             }
         } else {

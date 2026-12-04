@@ -52,6 +52,7 @@ object FieldRules {
             smartPunct = prefs.smartPunct && smart,
             capsLock = prefs.capsLock,
             glideDeleteByWord = prefs.glideDeleteByWord,
+            textReplace = smart,
         )
     }
 
