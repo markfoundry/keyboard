@@ -76,8 +76,8 @@ class InputController(
     // ------------------------------------------------------------------ lifecycle
 
     /**
-     * [restarting] is the same field coming back (apps do this constantly): an open emoji search stays open. A new field
-     * drops it silently, because the view resets its own page, and with it the search, when it changes field.
+     * [restarting] is the same field coming back (apps do this constantly): an open emoji search stays open and caps
+     * lock stays on. A new field drops the search silently, because the view resets its own page, and with it the search, when it changes field.
      */
     fun startInput(config: FieldConfig, selStart: Int, selEnd: Int, restarting: Boolean = false) {
         field = config
@@ -94,7 +94,7 @@ class InputController(
         this.selStart = minOf(selStart, selEnd)
         selActive = selStart >= 0 && selEnd >= 0 && selStart != selEnd
         if (!restarting) clearEmojiSearch()
-        setShift(Shift.OFF)
+        if (!(restarting && shift == Shift.LOCK)) setShift(Shift.OFF) // caps lock outlives an app restarting input mid-word
         resync()
         refreshShift()
         updateSuggestions()

@@ -603,4 +603,29 @@ class InputControllerTest {
         controller.onGlideEnd(floatArrayOf(p.xs[0], p.xs[0] + 1f), floatArrayOf(p.ys[0], p.ys[0]), 2, Qwerty.geometry)
         assertEquals("", editor.text.toString())
     }
+
+    // ---- review round 1 ----
+
+    @Test fun capsLockSurvivesARestartOfTheSameField() {
+        type("a ")
+        controller.onShift(); now += 100; controller.onShift()
+        assertEquals(Shift.LOCK, controller.shift)
+        type("H")
+        controller.startInput(smart, editor.cursor, editor.cursor, restarting = true)
+        assertEquals(Shift.LOCK, controller.shift)
+        type("i")
+        assertEquals("A HI", editor.text.toString())
+        // A different field starts without it.
+        controller.startInput(smart, editor.cursor, editor.cursor)
+        assertEquals(Shift.OFF, controller.shift)
+    }
+
+    @Test fun deleteByWordNeverCutsAnEmojiInHalf() {
+        editor.text.append("😀".repeat(30) + "!") // no space within reach, and the look back starts mid-emoji
+        editor.cursor = editor.text.length
+        controller.onUpdateSelection(editor.cursor, editor.cursor)
+        controller.onDelete(true)
+        val left = editor.text.toString()
+        assertTrue("half an emoji left behind: ${left.length} chars", left.isNotEmpty() && !left.last().isHighSurrogate())
+    }
 }
