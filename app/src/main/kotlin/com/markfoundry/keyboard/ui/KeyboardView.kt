@@ -103,7 +103,9 @@ class KeyboardView(context: Context) : View(context) {
 
     // ---- paints and scratch objects, allocated once so touching and drawing never allocate ----
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val letterText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(24f) }
+    private val letterText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(25f) }
+    /** Capitals, digits and symbols are set a little smaller than lower-case letters. */
+    private val upperText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(22.5f) }
     private val hintText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER; textSize = dp(10f); letterSpacing = 0.15f; isFakeBoldText = true
     }
@@ -325,6 +327,9 @@ class KeyboardView(context: Context) : View(context) {
         handNow = if (handAllowed()) hand else Hand.NONE
         kbW = if (handNow == Hand.NONE) w.toFloat() else Math.round(w * ONE_HAND_WIDTH).toFloat()
         kbLeft = if (handNow == Hand.RIGHT) w - kbW else 0f
+        // Narrower keys get slightly smaller letters.
+        letterText.textSize = dp(if (handNow == Hand.NONE) 25f else 23f)
+        upperText.textSize = dp(if (handNow == Hand.NONE) 22.5f else 21f)
         Layouts.place(rows, kbW, m)
         if (page == Page.LETTERS && !keySet.pad) Layouts.fillGlideGeometry(rows, glideGeo) else glideGeo.valid = false
         if (keySet.pad) {
@@ -569,9 +574,12 @@ class KeyboardView(context: Context) : View(context) {
                     labelText.color = theme.text
                     drawCentered(c, k.label, cx, cy, labelText)
                 } else {
-                    val upper = shiftState != Shift.OFF && k.label[0].isLetter()
-                    letterText.color = theme.text
-                    drawCentered(c, if (upper) k.labelUpper else k.label, cx, cy, letterText)
+                    val letter = k.label[0].isLetter()
+                    val upper = shiftState != Shift.OFF && letter
+                    val paint = if (letter && !upper || keySet.pad) letterText else upperText
+                    paint.color = theme.text
+                    // Lower-case letters sit a touch high so their x-height looks centred.
+                    drawCentered(c, if (upper) k.labelUpper else k.label, cx, if (paint === letterText && !keySet.pad) cy - dp(1.5f) else cy, paint)
                 }
             }
             KeyKind.SHIFT -> drawShift(c, cx, cy)
