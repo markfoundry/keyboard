@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keyboard: design doc</title>
+<style>
+  :root {
+    --bg: #f4f4f1; --card: #ffffff; --ink: #161617; --mute: #5d6068; --line: #e2e2dd;
+    --accent: #0a6cf0; --ok: #1f7a4d; --warn: #a45a00;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 48px 24px 96px; }
+  h1 { font-size: 40px; line-height: 1.1; margin: 0 0 8px; letter-spacing: -0.02em; }
+  h2 { font-size: 24px; margin: 56px 0 6px; letter-spacing: -0.01em; }
+  h3 { font-size: 16px; margin: 0 0 6px; }
+  p { margin: 8px 0; }
+  .lede { font-size: 19px; color: var(--mute); max-width: 720px; }
+  .meta { color: var(--mute); font-size: 14px; margin-bottom: 24px; }
+  .pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 99px;
+    background: #e9eef9; color: #234aa8; vertical-align: middle; margin-left: 6px; }
+  .pill.ok { background: #e3f3ea; color: var(--ok); } .pill.warn { background: #fbefdc; color: var(--warn); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; }
+  .grid { display: grid; gap: 16px; }
+  .g2 { grid-template-columns: repeat(2, 1fr); } .g3 { grid-template-columns: repeat(3, 1fr); }
+  @media (max-width: 860px) { .g2, .g3 { grid-template-columns: 1fr; } }
+  .stage { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 22px 12px 18px; }
+  .stage svg { max-width: 100%; height: auto; border-radius: 10px; box-shadow: 0 1px 0 rgba(0,0,0,.06), 0 8px 24px rgba(0,0,0,.10); }
+  .cap { font-size: 14px; color: var(--mute); text-align: center; max-width: 400px; }
+  .cap b { color: var(--ink); }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--mute); }
+  td:first-child { white-space: nowrap; font-weight: 600; }
+  code { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; background: #efefeb; padding: 1px 5px; border-radius: 4px; }
+  .flow { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
+  .box { flex: 1 1 200px; border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 14px 16px; }
+  .box small { display: block; color: var(--mute); margin-top: 4px; }
+  .arrow { align-self: center; color: var(--mute); font-size: 20px; }
+  ul { margin: 6px 0 6px 20px; padding: 0; } li { margin: 3px 0; }
+  .sw { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1px solid rgba(0,0,0,.2); vertical-align: -2px; margin-right: 6px; }
+  .legend td { padding: 5px 8px; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Keyboard<span class="pill">working name</span></h1>
+<p class="lede">An Android keyboard that types like the iOS one: the same layout, the same key pop, the same gestures, and none of the clutter. Small download, fast on every frame, and it never touches the network.</p>
+<p class="meta">Design doc, draft for review. 2026-12-05. Personal project in <code>~/markLab/keyboard</code>. Free, no ads. Open or closed source still undecided.</p>
+
+<h2>1. What we are building</h2>
+<div class="grid g3">
+  <div class="card"><h3>The promise</h3><p>Open any app, switch to this keyboard, and the typing feels the way an iPhone does: clean keys, a bubble on every press, quiet and accurate autocorrect.</p></div>
+  <div class="card"><h3>The constraints</h3><p>Under about 5 MB to download. A keypress shows on screen inside one frame. No <code>INTERNET</code> permission in v1, so no typed text can leave the phone.</p></div>
+  <div class="card"><h3>The honest limit</h3><p>Layout, motion and gestures can be a near copy. Haptics depend on each phone's motor, prediction will start behind Apple's, and glide typing can only be tuned on real fingers. Real-device testing decides the rest.</p></div>
+</div>
+
+<h2>2. How it looks</h2>
+<p>These are drawn with the same numbers the Android code uses: a 390 dp wide phone, 33 dp keys, 6 dp gaps, 42 dp key height, 12 dp between rows, 262 dp in total.</p>
+<div class="grid g2" id="gallery-a"></div>
+<div class="grid g2" style="margin-top:16px" id="gallery-b"></div>
+<div class="grid g2" style="margin-top:16px" id="gallery-c"></div>
+<div class="grid g2" style="margin-top:16px" id="gallery-d"></div>
+
+<h3 style="margin-top:28px">Colour and type</h3>
+<div class="card" style="margin-top:8px">
+<table class="legend">
+  <tr><th></th><th>Light</th><th>Dark</th></tr>
+  <tr><td>Background</td><td><span class="sw" style="background:#D1D4D9"></span>#D1D4D9</td><td><span class="sw" style="background:#2A2A2C"></span>#2A2A2C</td></tr>
+  <tr><td>Letter key</td><td><span class="sw" style="background:#FFFFFF"></span>#FFFFFF</td><td><span class="sw" style="background:#6B6B6D"></span>#6B6B6D</td></tr>
+  <tr><td>Special key</td><td><span class="sw" style="background:#ACB1BA"></span>#ACB1BA</td><td><span class="sw" style="background:#48484A"></span>#48484A</td></tr>
+  <tr><td>Accent (return, selection)</td><td><span class="sw" style="background:#007AFF"></span>#007AFF</td><td><span class="sw" style="background:#0A84FF"></span>#0A84FF</td></tr>
+</table>
+<p style="font-size:14px;color:var(--mute)">Follows the system light and dark setting. Type is the system font (Roboto or Google Sans), not Apple's SF, because SF cannot be redistributed and a bundled font costs download size. Icons (shift, delete, globe) are drawn in code, so they cost no assets.</p>
+</div>
+
+<h2>3. How it feels</h2>
+<p>Every row is a decision about feel. This is the part we must prove on a real phone before building more.</p>
+<div class="card">
+<table>
+  <tr><th>Gesture</th><th>What happens</th></tr>
+  <tr><td>Press a letter</td><td>A bubble with the big letter pops above the key, and the phone ticks (haptic). The letter is typed when you lift, not when you touch, like iOS.</td></tr>
+  <tr><td>Glide typing</td><td>Put your finger down and slide across the letters of a word without lifting. A trail follows your finger and the best word shows in the bar. Lifting types it plus a space. A short wiggle inside one key is still a normal tap, so nothing changes for people who do not glide.</td></tr>
+  <tr><td>Emoji key</td><td>A smiley next to 123. Tap it for the emoji page: search at the top, categories along the bottom, a Frequently Used tab, and a long-press for skin tones. The globe sits beside it only when you have another keyboard installed.</td></tr>
+  <tr><td>Next word</td><td>After a space the bar guesses what comes next from the word before it. Type "I " and it offers am, think, have. Tap one to insert it with a space.</td></tr>
+  <tr><td>Two thumbs, fast</td><td>Each finger is tracked on its own, so a second key can go down before the first comes up and nothing is dropped.</td></tr>
+  <tr><td>Hold a letter</td><td>After about 0.4 s a strip of accents opens (<code>e</code> gives è é ê ë ē ė ę). Slide to one and release. Also works for $ - " ? ! 0 and more.</td></tr>
+  <tr><td>Shift</td><td>One tap capitalises the next letter. Two quick taps lock caps. Tap again to unlock. The sentence start turns shift on by itself.</td></tr>
+  <tr><td>Delete</td><td>Deletes one character per press. Hold it and it repeats, then speeds up and switches to whole words.</td></tr>
+  <tr><td>Hold the space bar</td><td>The keys go blank and the whole keyboard becomes a trackpad: slide left or right to move the cursor, release to stop.</td></tr>
+  <tr><td>Space, space</td><td>Types a full stop and a space, then capitalises the next word.</td></tr>
+  <tr><td>Return</td><td>Says <code>return</code>, or <code>go</code>, <code>search</code>, <code>send</code>, <code>next</code>, <code>done</code> in blue, depending on what the app asks for.</td></tr>
+  <tr><td>Globe</td><td>Tap to switch to your next keyboard. Hold to pick one. It hides itself when you only have one keyboard.</td></tr>
+</table>
+</div>
+
+<h3 style="margin-top:28px">Typing intelligence</h3>
+<div class="grid g2">
+  <div class="card">
+    <h3>The suggestion bar</h3>
+    <ul>
+      <li>Three slots. The best guess is in the middle and bold.</li>
+      <li>If your word is not real, the exact thing you typed sits on the left in quotes, so you can keep it.</li>
+      <li>Tapping a slot replaces the word and adds a space.</li>
+      <li>After a space it predicts the next word from the word before it (I gives am, think, have). At the very start of a field it shows common starters (I, The, I'm).</li>
+      <li>Autocorrect also uses that previous word to break ties, so "their" and "there" get picked by context.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3>Autocorrect</h3>
+    <ul>
+      <li>Fixes on space or punctuation: <code>teh</code> to the, <code>recieve</code> to receive, <code>dont</code> to don't, <code>i</code> to I.</li>
+      <li>Never changes a word that is already real, and keeps your capitals (<code>Teh</code> gives The).</li>
+      <li>Press delete right after a fix and you get your original word back, and the keyboard learns it.</li>
+      <li>Offensive words are valid but never suggested. Passwords, emails and URLs get no suggestions and no learning.</li>
+    </ul>
+  </div>
+</div>
+
+<h2>4. Speed and size budgets</h2>
+<p>Targets we measure, not promises yet. Emulators cannot judge jank, so these are checked on real phones.</p>
+<div class="card">
+<table>
+  <tr><th>Budget</th><th>Target</th><th>How we get there</th></tr>
+  <tr><td>Download size</td><td>Under about 5 MB</td><td>No Compose, no libraries beyond Kotlin, R8 shrinking, icons drawn in code. Data: dictionary about 0.4 MB packed, next-word table about 0.3 MB, emoji names and keywords about 0.2 MB. Glide typing is code only. Emoji pictures come from the phone's own emoji font, so none are bundled.</td></tr>
+  <tr><td>Glide result</td><td>Word in the bar within about 100 ms of lifting</td><td>Candidates are pruned by first and last letter first, then the path is matched on a background thread. The trail itself is drawn on the UI thread.</td></tr>
+  <tr><td>Key to pixels</td><td>Inside one frame (16 ms at 60 Hz, 8 ms at 120 Hz)</td><td>One custom view drawn on the GPU, with nothing allocated while you touch.</td></tr>
+  <tr><td>Suggestions</td><td>Never block typing</td><td>Computed on a background thread. Measured in tests at well under 40 ms in the worst case.</td></tr>
+  <tr><td>First show</td><td>Fast</td><td>Dictionary loads in the background. A Baseline Profile and no reflection.</td></tr>
+</table>
+</div>
+
+<h2>5. How it is built</h2>
+<div class="flow">
+  <div class="box"><b>Keyboard view</b><small>Draws keys, bubble, bar. Tracks every finger. Fires haptics. Knows nothing about text.</small></div>
+  <div class="arrow">&rarr;</div>
+  <div class="box"><b>Input controller</b><small>All the typing rules: shift, auto-capital, autocorrect, undo, double space. Unit-tested with a fake text field.</small></div>
+  <div class="arrow">&rarr;</div>
+  <div class="box"><b>Engine</b><small>Dictionary (58k words), spelling suggester, next-word table, glide path matcher, emoji data, learned words on a private file.</small></div>
+</div>
+<p style="margin-top:12px">Around them: the Android keyboard service that connects to the app being typed in, and a small settings screen to turn the keyboard on, switch to it and toggle haptics, sound and autocorrect. Plain Android views only, minimum Android 11, target Android 16.</p>
+
+<h2>6. Privacy</h2>
+<div class="card">
+<ul>
+  <li>No <code>INTERNET</code> permission, so nothing typed can leave the phone. Play's data-safety form can say "no data collected".</li>
+  <li>Learned words stay in a private file on the phone. Backup is off. Password fields are never learned.</li>
+  <li>Word list comes from the Android open source keyboard (Apache 2.0), credited in the NOTICE file.</li>
+  <li>Next-word data is built from Tatoeba's full English sentence set (CC BY 2.0 FR). That licence needs credit, so the app names Tatoeba on its settings screen and in the NOTICE file; only word-pair counts ship, never the sentences. (The earlier plan used the CC0 subset, which has only about 41k sentences and gave weak predictions.) Emoji names and keywords come from Unicode's CLDR data (Unicode license). No user text is involved in any of it.</li>
+  <li>When cloud features arrive later, they are opt-in and need the permission added, which changes this story. That is a separate decision.</li>
+</ul>
+</div>
+
+<h2>7. Scope</h2>
+<div class="grid g3">
+  <div class="card"><h3>Version 1 (this build) <span class="pill ok">building</span></h3>
+  <ul><li>QWERTY, numbers, symbols</li><li>Key bubble, accents, shift, delete repeat</li><li>Space-bar trackpad</li><li>Autocorrect + undo, suggestion bar</li><li><b>Next-word prediction</b></li><li><b>Emoji page with search, categories, recents, skin tones</b></li><li><b>Glide typing</b></li><li>Auto-capital, double-space full stop</li><li>Haptics, optional click sound</li><li>Light and dark</li><li>Settings and set-up screen</li></ul></div>
+  <div class="card"><h3>Next <span class="pill">after real-phone testing</span></h3>
+  <ul><li>Autofill chips for passwords and OTP codes</li><li>Smarter touch hit areas</li><li>A small on-device model for better prediction</li><li>Landscape polish, one-handed mode</li><li>Clipboard history</li></ul></div>
+  <div class="card"><h3>Later <span class="pill warn">bigger</span></h3>
+  <ul><li>More languages</li><li>Dictation</li><li>Opt-in cloud features</li><li>Name, icon, Play Store listing</li></ul></div>
+</div>
+
+<h3 style="margin-top:28px">Build order</h3>
+<p>Every step ends with a keyboard you can install and type on. Later steps never break earlier ones.</p>
+<div class="card">
+<table>
+  <tr><th>Step</th><th>What lands</th><th>You test</th></tr>
+  <tr><td>1. Core typing</td><td>Keyboard view, input controller, settings screen. Letters, numbers, symbols, bubble, accents, shift, delete, trackpad, haptics.</td><td>Does it feel right? Smooth on your phone?</td></tr>
+  <tr><td>2. Smart text</td><td>Autocorrect with undo, suggestion bar, next-word table built from Tatoeba sentences, learned words.</td><td>Are corrections and next-word guesses sensible?</td></tr>
+  <tr><td>3. Emoji</td><td>Emoji page: grid, categories, recents, skin tones, search by name and keyword, font check.</td><td>Search finds what you expect? Scroll smooth?</td></tr>
+  <tr><td>4. Glide typing</td><td>Path capture and trail, candidate pruning, path matcher, blend with word frequency and previous word, auto-space.</td><td>Hit rate on real words, trail feel.</td></tr>
+</table>
+<p style="font-size:14px;color:var(--mute)">Glide gets a synthetic test harness: paths generated through key centres with noise, checked for top-1 and top-3 accuracy over a few thousand common words. It proves the algorithm works, not that it feels right.</p>
+</div>
+
+<h2>8. Risks and what I need from you</h2>
+<div class="card">
+<ul>
+  <li><b>Feel is unproven.</b> Nothing has run on a phone yet. The first real test is you typing on your own device.</li>
+  <li><b>Autocorrect and next-word will start rough.</b> The corrector is simple, and the next-word table is built from short everyday sentences, so it is thinner than what Apple or Google ship. Expect misses until it is tuned on real typing.</li>
+  <li><b>Glide typing is the biggest and riskiest piece.</b> No usable open-source library exists (the one in other open keyboards is closed). I write a path matcher myself and test it on synthetic paths, but accuracy with real thumbs is unknown until you try it, and tuning takes iterations.</li>
+  <li><b>Emoji differ per Android version.</b> Pictures come from the phone's own font. New emoji show as empty boxes on old phones, so the page checks each one against the font and hides the ones it cannot draw.</li>
+  <li><b>This is a bigger build than the first plan.</b> Adding next-word, emoji and glide roughly doubles the work. The order below keeps a usable keyboard at every step.</li>
+  <li><b>Apple look and trademarks.</b> We copy the layout and behaviour, not Apple's font, icons or sounds, and the name will not mention iOS or Apple.</li>
+  <li><b>Word list license.</b> I checked it: Apache 2.0 through the Android project. A popular alternative (Norvig's counts) only licenses its code, so I dropped it.</li>
+</ul>
+<p><b>Does this match what you pictured?</b> The things most worth your eye are the key bubble, the dark theme and the return key. Tell me what to change and I will resume the build.</p>
+</div>
+
+<p class="meta" style="margin-top:40px">Status so far: spelling engine written, 10 of 11 unit tests pass (one test expects "American" capitalised from the word list and is being fixed). Layout and theme code written. Nothing has run on a device yet. Next is step 1 above, pending your review of this doc.</p>
+
+</div>
+
+<script>
+// Mirrors the geometry in KeyboardView/Layouts.kt so the mocks show what the code will draw.
+const W = 390, M = 3, G = 6, KH = 42, VG = 12, BAR = 44, TOP = 6, BOT = 8;
+const H = BAR + TOP + 4 * KH + 3 * VG + BOT;
+const P = (W - 2 * M + G) / 10;
+const THEMES = {
+  light: { bg:'#D1D4D9', letter:'#FFFFFF', special:'#ACB1BA', shadow:'#898A8D', text:'#000', sub:'#60636B', div:'#B9BCC2', accent:'#007AFF' },
+  dark:  { bg:'#2A2A2C', letter:'#6B6B6D', special:'#48484A', shadow:'#161617', text:'#FFF', sub:'#B0B0B5', div:'#454548', accent:'#0A84FF' },
+};
+const k = (kind, label, w, extra) => Object.assign({ kind, label, w }, extra || {});
+const chars = (s, w) => [...s].map(c => k('char', c, w || 1));
+const bottom = (mode) => [k(mode.kind, mode.label, 1.25), k('emoji', '', 1.25), k('globe', '', 1.25), k('space', 'space', 3.75), k('return', 'return', 2.5)];
+const PAGES = {
+  letters: [chars('qwertyuiop'), [k('spacer','',0.5), ...chars('asdfghjkl'), k('spacer','',0.5)],
+    [k('shift','',1.5), ...chars('zxcvbnm'), k('delete','',1.5)], bottom({kind:'mode', label:'123'})],
+  numbers: [chars('1234567890'), chars('-/:;()$&@"'),
+    [k('mode','#+=',1.5), ...chars('.,?!\'',1.4), k('delete','',1.5)], bottom({kind:'mode', label:'ABC'})],
+  symbols: [chars('[]{}#%^*+='), chars('_\\|~<>€£¥•'),
+    [k('mode','123',1.5), ...chars('.,?!\'',1.4), k('delete','',1.5)], bottom({kind:'mode', label:'ABC'})],
+};
+const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+
+function layout(page) {
+  const out = [];
+  PAGES[page].forEach((row, r) => {
+    let x = M; const y = BAR + TOP + r * (KH + VG);
+    row.forEach(key => {
+      const wpx = key.w * P;
+      if (key.kind !== 'spacer') out.push(Object.assign({}, key, { x, y, wd: wpx - G, h: KH }));
+      x += wpx;
+    });
+  });
+  return out;
+}
+
+function icon(kind, cx, cy, c, fill, lock) {
+  if (kind === 'shift') {
+    const s = 9, pts = [[0,-1],[1,-.1],[.5,-.1],[.5,.85],[-.5,.85],[-.5,-.1],[-1,-.1]].map(p => (cx+p[0]*s)+','+(cy+p[1]*s)).join(' ');
+    return `<polygon points="${pts}" fill="${fill?c:'none'}" stroke="${c}" stroke-width="1.8" stroke-linejoin="round"/>` +
+      (lock ? `<rect x="${cx-5}" y="${cy+12}" width="10" height="2.4" rx="1" fill="${c}"/>` : '');
+  }
+  if (kind === 'delete') {
+    return `<path d="M${cx-11},${cy} L${cx-4},${cy-8} H${cx+10} V${cy+8} H${cx-4} Z" fill="none" stroke="${c}" stroke-width="1.8" stroke-linejoin="round"/>` +
+      `<path d="M${cx},${cy-3.5} l7,7 M${cx+7},${cy-3.5} l-7,7" stroke="${c}" stroke-width="1.8" stroke-linecap="round"/>`;
+  }
+  if (kind === 'globe') {
+    return `<circle cx="${cx}" cy="${cy}" r="9" fill="none" stroke="${c}" stroke-width="1.6"/>` +
+      `<ellipse cx="${cx}" cy="${cy}" rx="4" ry="9" fill="none" stroke="${c}" stroke-width="1.4"/>` +
+      `<path d="M${cx-9},${cy} H${cx+9} M${cx-7},${cy-4.5} H${cx+7} M${cx-7},${cy+4.5} H${cx+7}" stroke="${c}" stroke-width="1.2"/>`;
+  }
+  if (kind === 'emoji') {
+    return `<circle cx="${cx}" cy="${cy}" r="9" fill="none" stroke="${c}" stroke-width="1.6"/>` +
+      `<circle cx="${cx-3.2}" cy="${cy-2.6}" r="1.2" fill="${c}"/><circle cx="${cx+3.2}" cy="${cy-2.6}" r="1.2" fill="${c}"/>` +
+      `<path d="M${cx-4.6},${cy+2.2} Q${cx},${cy+7} ${cx+4.6},${cy+2.2}" fill="none" stroke="${c}" stroke-width="1.5" stroke-linecap="round"/>`;
+  }
+  return '';
+}
+
+function bubble(key, t, text) {
+  const bw = key.wd * 1.62, bh = 50, rad = 10, kr = 6, c = 14;
+  let l = key.x + key.wd / 2 - bw / 2; l = Math.max(2, Math.min(W - 2 - bw, l));
+  const r = l + bw, top = key.y - bh, neck = key.y, kR = key.x + key.wd, kL = key.x, bottom = key.y + KH;
+  const d = `M${l+rad},${top} H${r-rad} Q${r},${top} ${r},${top+rad} V${neck-4} C${r},${neck+4} ${kR},${neck-2} ${kR},${neck+c} V${bottom-kr} Q${kR},${bottom} ${kR-kr},${bottom} H${kL+kr} Q${kL},${bottom} ${kL},${bottom-kr} V${neck+c} C${kL},${neck-2} ${l},${neck+4} ${l},${neck-4} V${top+rad} Q${l},${top} ${l+rad},${top} Z`;
+  return `<path d="${d}" transform="translate(0,1.2)" fill="${t.shadow}"/><path d="${d}" fill="${t.letter}"/>` +
+    `<text x="${l+bw/2}" y="${top+bh/2+11}" text-anchor="middle" font-size="31" fill="${t.text}">${esc(text)}</text>`;
+}
+
+function altStrip(key, t, chars, idx) {
+  const cw = 34, ch = 50, n = chars.length, w = n * cw + 8;
+  let l = key.x + key.wd / 2 - w / 2; l = Math.max(2, Math.min(W - 2 - w, l));
+  const y = key.y - ch - 12;
+  let s = `<rect x="${l}" y="${y+1.2}" width="${w}" height="${ch}" rx="10" fill="${t.shadow}"/><rect x="${l}" y="${y}" width="${w}" height="${ch}" rx="10" fill="${t.letter}"/>`;
+  chars.forEach((chr, i) => {
+    const cx = l + 4 + i * cw;
+    if (i === idx) s += `<rect x="${cx}" y="${y+4}" width="${cw}" height="${ch-8}" rx="7" fill="${t.accent}"/>`;
+    s += `<text x="${cx+cw/2}" y="${y+ch/2+8}" text-anchor="middle" font-size="24" fill="${i===idx?'#fff':t.text}">${esc(chr)}</text>`;
+  });
+  return s;
+}
+
+function kb(o) {
+  const t = THEMES[o.theme], keys = layout(o.page || 'letters');
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="-apple-system,Roboto,Helvetica,Arial,sans-serif">`;
+  s += `<rect width="${W}" height="${H}" fill="${t.bg}"/>`;
+  // suggestion bar
+  const sg = o.sug || [];
+  [1,2].forEach(i => s += `<rect x="${i*W/3}" y="${BAR*0.2}" width="1" height="${BAR*0.6}" fill="${t.div}"/>`);
+  sg.forEach((txt, i) => { if (txt) s += `<text x="${W/3*i+W/6}" y="${BAR/2+6}" text-anchor="middle" font-size="17" fill="${t.text}" font-weight="${i===1?600:400}">${esc(txt)}</text>`; });
+  let pressedKey = null;
+  keys.forEach(key => {
+    const pressed = o.pressed && key.label === o.pressed;
+    if (pressed) pressedKey = key;
+    let fill = key.kind === 'char' || key.kind === 'space' ? t.letter : t.special;
+    if (key.kind === 'shift' && o.shift && o.shift !== 'off') fill = t.letter;
+    if (key.kind === 'return' && o.accentReturn) fill = t.accent;
+    s += `<rect x="${key.x}" y="${key.y+1.2}" width="${key.wd}" height="${key.h}" rx="5.5" fill="${t.shadow}"/>`;
+    s += `<rect x="${key.x}" y="${key.y}" width="${key.wd}" height="${key.h}" rx="5.5" fill="${fill}"/>`;
+    const cx = key.x + key.wd / 2, cy = key.y + KH / 2;
+    if (o.cursor) return;
+    if (key.kind === 'char') {
+      const lab = (o.shift && o.shift !== 'off' && /[a-z]/.test(key.label)) ? key.label.toUpperCase() : key.label;
+      s += `<text x="${cx}" y="${cy+7.5}" text-anchor="middle" font-size="23" fill="${t.text}">${esc(lab)}</text>`;
+    } else if (key.kind === 'shift') s += icon('shift', cx, cy - 1, t.text, o.shift && o.shift !== 'off', o.shift === 'lock');
+    else if (key.kind === 'delete') s += icon('delete', cx, cy, t.text);
+    else if (key.kind === 'globe') s += icon('globe', cx, cy, t.text);
+    else if (key.kind === 'emoji') s += icon('emoji', cx, cy, t.text);
+    else if (key.kind === 'mode') s += `<text x="${cx}" y="${cy+5.5}" text-anchor="middle" font-size="16" fill="${t.text}">${esc(key.label)}</text>`;
+    else if (key.kind === 'space') s += `<text x="${cx}" y="${cy+5.5}" text-anchor="middle" font-size="16" fill="${t.text}">space</text>`;
+    else if (key.kind === 'return') s += `<text x="${cx}" y="${cy+5.5}" text-anchor="middle" font-size="16" fill="${o.accentReturn?'#fff':t.text}">${esc(o.returnLabel||'return')}</text>`;
+  });
+  if (o.trail) { // glide typing: smoothed path through the key centres, finger dot at the end
+    let pts = o.trail.map(l => { const kk = keys.find(x => x.label === l); return [kk.x + kk.wd / 2, kk.y + KH / 2]; });
+    pts = pts.filter((p, i) => i === 0 || p[0] !== pts[i-1][0] || p[1] !== pts[i-1][1]); // drop repeated letters (the "ll")
+    // Catmull-Rom spline: passes through every key the finger visits, with soft corners.
+    let d = `M${pts[0][0]},${pts[0][1]}`;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[Math.max(0, i-1)], p1 = pts[i], p2 = pts[i+1], p3 = pts[Math.min(pts.length-1, i+2)];
+      d += ` C${p1[0]+(p2[0]-p0[0])/6},${p1[1]+(p2[1]-p0[1])/6} ${p2[0]-(p3[0]-p1[0])/6},${p2[1]-(p3[1]-p1[1])/6} ${p2[0]},${p2[1]}`;
+    }
+    const last = pts[pts.length - 1];
+    s += `<path d="${d}" fill="none" stroke="${t.accent}" stroke-opacity=".28" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>` +
+      `<path d="${d}" fill="none" stroke="${t.accent}" stroke-opacity=".9" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>` +
+      `<circle cx="${last[0]}" cy="${last[1]}" r="14" fill="${t.text}" fill-opacity=".22"/>`;
+  }
+  if (o.cursor) { // finger hint on the blank keyboard
+    s += `<text x="${W/2}" y="${H/2+4}" text-anchor="middle" font-size="15" fill="${t.sub}">&#9664;  slide to move the cursor  &#9654;</text>`;
+  }
+  if (o.alt) { const key = keys.find(x => x.label === o.alt.key); s += altStrip(key, t, [...o.alt.chars], o.alt.idx); }
+  else if (pressedKey && pressedKey.kind === 'char') s += bubble(pressedKey, t, (o.shift && o.shift !== 'off') ? pressedKey.label.toUpperCase() : pressedKey.label);
+  return s + '</svg>';
+}
+
+function put(id, o, cap) {
+  const d = document.createElement('div'); d.className = 'card stage';
+  d.innerHTML = kb(o) + '<div class="cap">' + cap + '</div>';
+  document.getElementById(id).appendChild(d);
+}
+
+put('gallery-a', { theme:'light', sug:['th', 'the', 'this'], pressed:'e', shift:'off' },
+  '<b>Light, mid-word.</b> Pressing <b>e</b> pops the bubble. Bar shows completions for "th", best one bold in the middle.');
+put('gallery-a', { theme:'dark', sug:['“teh”', 'the', 'ten'], pressed:'h', shift:'off' },
+  '<b>Dark, autocorrect.</b> "teh" is not a word: the quotes keep what you typed, <b>the</b> is the fix a space will apply.');
+put('gallery-b', { theme:'light', shift:'once', sug:['I', 'The', 'I’m'], accentReturn:true, returnLabel:'send' },
+  '<b>Shift on, start of sentence.</b> Keys show capitals and the shift key turns white. The return key says <b>send</b> in blue because the app asked for it.');
+put('gallery-b', { theme:'dark', shift:'lock', sug:['', '', ''] },
+  '<b>Caps lock</b> (double-tap shift): filled arrow with a bar under it.');
+put('gallery-c', { theme:'light', alt:{ key:'e', chars:'eèéêëēėę', idx:2 }, sug:['the', 'then', 'there'] },
+  '<b>Hold e.</b> The accent strip opens above the key. Slide to pick é and lift.');
+put('gallery-c', { theme:'dark', cursor:true, sug:['', '', ''] },
+  '<b>Hold space.</b> Keys go blank and the keyboard turns into a trackpad for the cursor. (The hint text is only for this doc; the real keyboard shows nothing.)');
+put('gallery-c', { theme:'light', page:'numbers', sug:['', '', ''], pressed:'7' },
+  '<b>Numbers page</b> (the <b>123</b> key). Bubble works here too. <b>#+=</b> opens symbols.');
+put('gallery-c', { theme:'dark', page:'symbols', sug:['', '', ''] },
+  '<b>Symbols page.</b> Currency and brackets. Hold <b>$</b> for € £ ¥ ₹.');
+
+function emojiKb(o) {
+  const t = THEMES[o.theme], cw = (W - 8) / 9;
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="-apple-system,Roboto,Helvetica,Arial,sans-serif">`;
+  s += `<rect width="${W}" height="${H}" fill="${t.bg}"/>`;
+  s += `<rect x="12" y="7" width="${W-24}" height="30" rx="10" fill="${t.special}" fill-opacity=".6"/>`;
+  s += `<text x="${W/2}" y="27" text-anchor="middle" font-size="15" fill="${t.sub}">Search Emoji</text>`;
+  s += `<text x="12" y="${BAR+16}" font-size="11" font-weight="600" letter-spacing="1" fill="${t.sub}">SMILEYS &amp; PEOPLE</text>`;
+  ['\u{1F600}\u{1F603}\u{1F604}\u{1F601}\u{1F606}\u{1F605}\u{1F602}\u{1F923}\u{1F60A}',
+   '\u{1F607}\u{1F642}\u{1F643}\u{1F609}\u{1F60C}\u{1F60D}\u{1F970}\u{1F618}\u{1F617}',
+   '\u{1F619}\u{1F61A}\u{1F60B}\u{1F61B}\u{1F61C}\u{1F92A}\u{1F60E}\u{1F929}\u{1F973}'].forEach((row, i) =>
+    [...row].forEach((e, j) => s += `<text x="${4+cw*j+cw/2}" y="${BAR+52+i*44}" text-anchor="middle" font-size="29">${e}</text>`));
+  const y0 = BAR + TOP + 3 * (KH + VG), kw = 1.25 * P - G;
+  const key = (x, w) => `<rect x="${x}" y="${y0+1.2}" width="${w}" height="${KH}" rx="5.5" fill="${t.shadow}"/><rect x="${x}" y="${y0}" width="${w}" height="${KH}" rx="5.5" fill="${t.special}"/>`;
+  s += key(M, kw) + `<text x="${M+kw/2}" y="${y0+KH/2+5.5}" text-anchor="middle" font-size="16" fill="${t.text}">ABC</text>`;
+  s += key(W - M - kw, kw) + icon('delete', W - M - kw / 2, y0 + KH / 2, t.text);
+  const cats = ['\u{1F558}', '\u{1F600}', '\u{1F43B}', '\u{1F354}', '⚽', '\u{1F697}', '\u{1F4A1}', '\u{1F523}'];
+  const x1 = M + kw + G, x2 = W - M - kw - G, cell = (x2 - x1) / cats.length;
+  cats.forEach((c, i) => {
+    if (i === 1) s += `<rect x="${x1+cell*i+2}" y="${y0+4}" width="${cell-4}" height="${KH-8}" rx="8" fill="${t.special}" fill-opacity=".7"/>`;
+    s += `<text x="${x1+cell*i+cell/2}" y="${y0+KH/2+7}" text-anchor="middle" font-size="20">${c}</text>`;
+  });
+  return s + '</svg>';
+}
+function putSvg(id, svg, cap) {
+  const d = document.createElement('div'); d.className = 'card stage';
+  d.innerHTML = svg + '<div class="cap">' + cap + '</div>';
+  document.getElementById(id).appendChild(d);
+}
+put('gallery-d', { theme:'dark', trail:['h','e','l','l','o'], sug:['jello', 'hello', 'hells'] },
+  '<b>Glide typing.</b> Finger slides h, e, l, l, o without lifting. The trail follows it and the bar already shows <b>hello</b>. Lifting types it and a space.');
+put('gallery-d', { theme:'light', sug:['think', 'am', 'have'] },
+  '<b>Next word.</b> You typed "I " and the bar offers what usually follows. Tap one to insert it with a space.');
+putSvg('gallery-d', emojiKb({ theme:'light' }),
+  '<b>Emoji page.</b> Search on top, the grid, categories along the bottom (Frequently Used, Smileys, Animals, Food, Activities, Travel, Objects, Symbols), ABC to go back.');
+putSvg('gallery-d', emojiKb({ theme:'dark' }), '<b>Emoji, dark.</b> Same page in the dark theme.');
+</script>
+</body>
+</html>
