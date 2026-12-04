@@ -475,7 +475,7 @@ class InputController(
     /** The finger is sliding across the letters: show the best guesses so far. */
     fun onGlideProgress(xs: FloatArray, ys: FloatArray, n: Int, geo: GlideGeometry) {
         val m = glide() ?: return
-        if (emojiSearch) return
+        if (emojiSearch || !field.glide) return
         glideActive = true
         val seq = ++glideSeq
         val px = xs.copyOf(n)
@@ -485,7 +485,7 @@ class InputController(
         scheduler.background {
             val r = m.match(px, py, n, g, prev)
             scheduler.main {
-                if (seq == glideSeq && glideActive && r.isNotEmpty()) {
+                if (seq == glideSeq && glideActive && r.isNotEmpty() && field.suggest) {
                     slotTexts.fill(null); literalSlot = -1
                     ui.setSuggestions(r.getOrNull(1)?.let { withShift(it) }, withShift(r[0]), r.getOrNull(2)?.let { withShift(it) }, true)
                 }
@@ -498,7 +498,7 @@ class InputController(
         needsStartupCheck = false
         glideActive = false
         val m = glide()
-        if (m == null || emojiSearch) { updateSuggestions(); return }
+        if (m == null || emojiSearch || !field.glide) { updateSuggestions(); return }
         val seq = ++glideSeq
         val px = xs.copyOf(n)
         val py = ys.copyOf(n)

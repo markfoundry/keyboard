@@ -42,6 +42,7 @@ object FieldRules {
             doubleSpace = prefs.doubleSpace && isText && !password,
             action = action,
             capSentences = autoCap && (inputType and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) != 0,
+            glide = smart,
         )
     }
 

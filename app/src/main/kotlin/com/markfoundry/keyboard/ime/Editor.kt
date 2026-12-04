@@ -41,8 +41,10 @@ class FieldConfig(
     val action: Int,
     /** The field asks for a capital at the start of each sentence. Used when the app's own cap-mode answer is missing. */
     val capSentences: Boolean = autoCap,
+    /** Slide to type. Off where words are not looked up (passwords, addresses, codes). */
+    val glide: Boolean = true,
 ) {
     companion object {
-        val PLAIN = FieldConfig(suggest = false, learn = false, autoCap = false, autocorrect = false, doubleSpace = false, action = 0)
+        val PLAIN = FieldConfig(suggest = false, learn = false, autoCap = false, autocorrect = false, doubleSpace = false, action = 0, glide = false)
     }
 }

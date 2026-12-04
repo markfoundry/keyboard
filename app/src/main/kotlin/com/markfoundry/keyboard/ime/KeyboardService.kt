@@ -142,6 +142,7 @@ class KeyboardService : InputMethodService() {
         view?.let { v ->
             v.hapticsOn = prefs.haptics
             v.soundOn = prefs.sound
+            v.glideOn = config.glide
             v.refreshTheme()
             v.setKeyConfig(emoji = true, globe = shouldOfferSwitchingToNextInputMethod())
             // Apps restart input all the time. Only a genuinely new field resets the page, so someone typing numbers

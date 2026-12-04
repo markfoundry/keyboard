@@ -57,6 +57,8 @@ class KeyboardView(context: Context) : View(context) {
     var hapticsOn = true
     var soundOn = false
     var debug = false
+    /** Slide to type, for this field and the user's setting. */
+    var glideOn = true
 
     private var theme = Theme.forConfig(resources.configuration)
     private var page = Page.LETTERS
@@ -877,7 +879,7 @@ class KeyboardView(context: Context) : View(context) {
 
     // ---- glide ----
 
-    private fun canGlide(p: Ptr) = !p.noGlide && page == Page.LETTERS && !searchMode && glideGeo.valid && callbacks != null
+    private fun canGlide(p: Ptr) = glideOn && !p.noGlide && page == Page.LETTERS && !searchMode && glideGeo.valid && callbacks != null
 
     private fun addPoint(p: Ptr, x: Float, y: Float) {
         if (p.gn > 0) {

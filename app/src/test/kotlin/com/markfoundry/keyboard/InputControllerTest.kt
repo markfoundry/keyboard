@@ -404,6 +404,24 @@ class InputControllerTest {
         assertEquals("", editor.text.toString())
     }
 
+    @Test fun noGlideWhereWordsAreNotLookedUp() {
+        open(FieldConfig.PLAIN)
+        val p = Qwerty.clean("hello")
+        controller.onGlideProgress(p.xs, p.ys, p.n, Qwerty.geometry)
+        assertEquals(null, ui.bar[1])
+        glide("hello")
+        assertEquals("", editor.text.toString())
+    }
+
+    @Test fun glideWithoutPredictiveTypesButShowsNoCandidates() {
+        open(FieldConfig(suggest = false, learn = true, autoCap = true, autocorrect = true, doubleSpace = true, action = 0))
+        val p = Qwerty.clean("hello")
+        controller.onGlideProgress(p.xs, p.ys, p.n, Qwerty.geometry)
+        assertEquals(null, ui.bar[1])
+        glide("hello")
+        assertEquals("Hello ", editor.text.toString())
+    }
+
     @Test fun aTooShortGlideTypesNothing() {
         val p = Qwerty.clean("hello")
         controller.onGlideEnd(floatArrayOf(p.xs[0], p.xs[0] + 1f), floatArrayOf(p.ys[0], p.ys[0]), 2, Qwerty.geometry)
