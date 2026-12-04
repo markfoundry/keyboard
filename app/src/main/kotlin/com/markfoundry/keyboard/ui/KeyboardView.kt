@@ -539,7 +539,7 @@ class KeyboardView(context: Context) : View(context) {
         k.kind == KeyKind.RETURN && returnAccent -> if (pressed) theme.accentPressed else theme.accent
         k.kind == KeyKind.SHIFT && shiftState != Shift.OFF -> if (pressed) theme.specialKey else theme.letterKey
         k.kind == KeyKind.CHAR -> if (pressed && !showsBubble(k)) theme.specialKey else theme.letterKey
-        k.kind == KeyKind.SPACE -> if (pressed) theme.specialKey else theme.letterKey
+        k.kind == KeyKind.SPACE -> if (pressed && !cursorActive) theme.specialKey else theme.letterKey
         else -> if (pressed) theme.letterKey else theme.specialKey
     }
 
