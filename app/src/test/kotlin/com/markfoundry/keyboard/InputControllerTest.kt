@@ -162,6 +162,12 @@ class InputControllerTest {
         now += 1_000; controller.onShift(); now += 1_000; controller.onShift(); assertEquals(Shift.OFF, ui.current)
     }
 
+    @Test fun withCapsLockOffADoubleTapJustTurnsShiftOff() {
+        open(FieldConfig(true, true, autoCap = false, autocorrect = true, doubleSpace = true, action = 0, capsLock = false))
+        now += 1_000; controller.onShift(); assertEquals(Shift.ONCE, ui.current)
+        now += 100; controller.onShift(); assertEquals(Shift.OFF, ui.current)
+    }
+
     @Test fun capsLockKeepsTyping() {
         open(FieldConfig(true, true, autoCap = false, autocorrect = false, doubleSpace = false, action = 0))
         now += 1_000; controller.onShift(); now += 100; controller.onShift()
@@ -468,6 +474,14 @@ class InputControllerTest {
         assertEquals("So world ", editor.text.toString())
         del()
         assertEquals("So ", editor.text.toString())
+    }
+
+    @Test fun deleteAfterAGlideRemovesOneCharacterWhenDeleteByWordIsOff() {
+        open(FieldConfig(true, true, autoCap = true, autocorrect = true, doubleSpace = true, action = 0, glideDeleteByWord = false))
+        type("so ")
+        glide("world")
+        del()
+        assertEquals("So world", editor.text.toString())
     }
 
     @Test fun punctuationAfterAGlideTakesTheSpaceBack() {

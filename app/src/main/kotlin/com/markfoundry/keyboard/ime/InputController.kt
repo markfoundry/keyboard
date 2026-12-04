@@ -211,7 +211,7 @@ class InputController(
         val now = clock()
         val next = when {
             shift == Shift.LOCK -> Shift.OFF
-            shift == Shift.ONCE && now - lastShiftTapAt < DOUBLE_TAP_MS -> Shift.LOCK
+            shift == Shift.ONCE && now - lastShiftTapAt < DOUBLE_TAP_MS && field.capsLock -> Shift.LOCK
             shift == Shift.ONCE -> Shift.OFF
             else -> Shift.ONCE
         }
@@ -553,7 +553,8 @@ class InputController(
         atSentenceStart = false
         spaceAfterPick = true
         updateSuggestions()
-        undo = Undo("", lead + text, " ") // Delete takes back the word and the space the glide added before it
+        // Delete takes back the word and the space the glide added before it, unless the user wants one letter at a time.
+        undo = if (field.glideDeleteByWord) Undo("", lead + text, " ") else null
     }
 
     private fun needsSpaceBeforeGlide(): Boolean {

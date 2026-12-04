@@ -59,6 +59,8 @@ class KeyboardView(context: Context) : View(context) {
     var debug = false
     /** Slide to type, for this field and the user's setting. */
     var glideOn = true
+    /** The bubble above a pressed key; without it the key darkens instead. */
+    var previewOn = true
 
     private var theme = Theme.forConfig(resources.configuration)
     private var page = Page.LETTERS
@@ -522,7 +524,7 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     /** A key pops up a bubble when pressed; keys without one (".com") darken instead. */
-    private fun showsBubble(k: Key) = !keySet.pad && k.label.length == 1
+    private fun showsBubble(k: Key) = previewOn && !keySet.pad && k.label.length == 1
 
     private fun drawTabHighlight(c: Canvas) {
         val tabs = rows.lastOrNull() ?: return

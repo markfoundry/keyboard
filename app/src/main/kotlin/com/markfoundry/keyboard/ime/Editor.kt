@@ -45,6 +45,10 @@ class FieldConfig(
     val glide: Boolean = true,
     /** Curly quotes, em dash and ellipsis. Off where exact characters matter (addresses, passwords, numbers). */
     val smartPunct: Boolean = false,
+    /** Double-tapping shift locks capitals. */
+    val capsLock: Boolean = true,
+    /** Delete right after a glided word removes all of it; otherwise it deletes one character. */
+    val glideDeleteByWord: Boolean = true,
 ) {
     companion object {
         val PLAIN = FieldConfig(suggest = false, learn = false, autoCap = false, autocorrect = false, doubleSpace = false, action = 0, glide = false)

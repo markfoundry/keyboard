@@ -105,6 +105,15 @@ class FieldRulesTest {
         assertTrue(c.learn)
     }
 
+    @Test fun slideToTypeFollowsTheSettingAndTheField() {
+        assertTrue(config(TYPE_CLASS_TEXT).glide)
+        assertFalse(config(TYPE_CLASS_TEXT, p = TypingPrefs(glide = false)).glide)
+        assertFalse(config(TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_PASSWORD).glide)
+        assertFalse(config(TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_URI).glide)
+        val off = config(TYPE_CLASS_TEXT, p = TypingPrefs(capsLock = false, glideDeleteByWord = false))
+        assertFalse(off.capsLock || off.glideDeleteByWord)
+    }
+
     @Test fun appsCanOptOutOfLearning() {
         assertFalse(config(TYPE_CLASS_TEXT, IME_FLAG_NO_PERSONALIZED_LEARNING).learn)
     }

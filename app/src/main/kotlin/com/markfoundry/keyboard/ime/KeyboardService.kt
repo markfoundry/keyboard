@@ -143,6 +143,7 @@ class KeyboardService : InputMethodService() {
             v.hapticsOn = prefs.haptics
             v.soundOn = prefs.sound
             v.glideOn = config.glide
+            v.previewOn = prefs.preview
             v.refreshTheme()
             v.setKeyConfig(emoji = true, globe = shouldOfferSwitchingToNextInputMethod())
             v.setKeySet(FieldRules.keySet(info.inputType))
@@ -180,7 +181,7 @@ class KeyboardService : InputMethodService() {
 
     private fun typingPrefs() = TypingPrefs(
         suggestions = prefs.suggestions, autocorrect = prefs.autocorrect, autoCap = prefs.autoCap, doubleSpace = prefs.doubleSpace,
-        smartPunct = prefs.smartPunct,
+        smartPunct = prefs.smartPunct, capsLock = prefs.capsLock, glide = prefs.glide, glideDeleteByWord = prefs.glideDeleteByWord,
     )
 
     // ------------------------------------------------------------------ the text field

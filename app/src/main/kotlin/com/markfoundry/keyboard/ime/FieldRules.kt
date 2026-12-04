@@ -12,6 +12,9 @@ class TypingPrefs(
     val autoCap: Boolean = true,
     val doubleSpace: Boolean = true,
     val smartPunct: Boolean = true,
+    val capsLock: Boolean = true,
+    val glide: Boolean = true,
+    val glideDeleteByWord: Boolean = true,
 )
 
 /** Decides, from what a field says about itself, which typing rules apply. Pure: only Android constants, no calls. */
@@ -45,8 +48,10 @@ object FieldRules {
             doubleSpace = prefs.doubleSpace && isText && !password && !plainEntry,
             action = action,
             capSentences = autoCap && (inputType and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) != 0,
-            glide = smart,
+            glide = prefs.glide && smart,
             smartPunct = prefs.smartPunct && smart,
+            capsLock = prefs.capsLock,
+            glideDeleteByWord = prefs.glideDeleteByWord,
         )
     }
 

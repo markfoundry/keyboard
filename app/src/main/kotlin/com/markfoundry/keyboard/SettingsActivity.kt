@@ -66,11 +66,17 @@ class SettingsActivity : Activity() {
         ))
         root.addView(section("Typing"))
         root.addView(card(
-            toggle("Suggestions", "Show words above the keys.", prefs.suggestions) { prefs.suggestions = it },
-            toggle("Autocorrect", "Fix typos when you press space.", prefs.autocorrect) { prefs.autocorrect = it },
-            toggle("Auto-capitalise", "Capital letter at the start of a sentence.", prefs.autoCap) { prefs.autoCap = it },
-            toggle("Space twice for a full stop", null, prefs.doubleSpace) { prefs.doubleSpace = it },
-            toggle("Smart punctuation", "Curly quotes, -- to a long dash and ... to an ellipsis.", prefs.smartPunct) { prefs.smartPunct = it },
+            toggle("Auto-Capitalization", "Capital letter at the start of a sentence.", prefs.autoCap) { prefs.autoCap = it },
+            toggle("Auto-Correction", "Fix typos when you press space.", prefs.autocorrect) { prefs.autocorrect = it },
+            toggle("Predictive", "Show words above the keys.", prefs.suggestions) { prefs.suggestions = it },
+            toggle("Smart Punctuation", "Curly quotes, -- to a long dash and ... to an ellipsis.", prefs.smartPunct) { prefs.smartPunct = it },
+            toggle("Enable Caps Lock", "Double-tap shift to type in capitals.", prefs.capsLock) { prefs.capsLock = it },
+            toggle("Slide to Type", "Slide from letter to letter to type a word.", prefs.glide) { prefs.glide = it },
+            toggle("Delete Slide-to-Type by Word", "Delete right after a slid word removes all of it.", prefs.glideDeleteByWord) {
+                prefs.glideDeleteByWord = it
+            },
+            toggle("Character Preview", "Show a larger letter above your finger.", prefs.preview) { prefs.preview = it },
+            toggle("\u201c.\u201d Shortcut", "Double-tap the space bar for a full stop and a space.", prefs.doubleSpace) { prefs.doubleSpace = it },
         ))
         root.addView(section("Privacy"))
         root.addView(card(
