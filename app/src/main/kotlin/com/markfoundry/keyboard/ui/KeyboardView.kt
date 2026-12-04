@@ -549,7 +549,7 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun keyFill(k: Key, pressed: Boolean): Int = when {
         k.kind == KeyKind.RETURN && returnAccent -> if (pressed) theme.accentPressed else theme.accent
-        k.kind == KeyKind.SHIFT && shiftState != Shift.OFF -> if (pressed) theme.specialKey else theme.letterKey
+        k.kind == KeyKind.SHIFT && shiftState != Shift.OFF -> if (pressed) theme.specialKey else theme.shiftOnKey
         k.kind == KeyKind.CHAR -> if (pressed && !showsBubble(k)) theme.specialKey else theme.letterKey
         k.kind == KeyKind.SPACE -> if (pressed && !cursorActive) theme.specialKey else theme.letterKey
         else -> if (pressed) theme.letterKey else theme.specialKey
@@ -589,7 +589,7 @@ class KeyboardView(context: Context) : View(context) {
                     drawCentered(c, if (upper) k.labelUpper else k.label, cx, if (paint === letterText && !keySet.pad) cy - dp(1.5f) else cy, paint)
                 }
             }
-            KeyKind.SHIFT -> drawShift(c, cx, cy)
+            KeyKind.SHIFT -> drawShift(c, cx, cy, pressed)
             KeyKind.DELETE -> drawDelete(c, cx, cy, pressed)
             KeyKind.GLOBE -> drawGlobe(c, cx, cy)
             KeyKind.EMOJI -> drawSmiley(c, cx, cy)
@@ -616,7 +616,7 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     // Icons are drawn from a few lines so they cost no assets.
-    private fun drawShift(c: Canvas, cx: Float, cy0: Float) {
+    private fun drawShift(c: Canvas, cx: Float, cy0: Float, pressed: Boolean) {
         val s = dp(9f)
         val cy = cy0 - dp(1f)
         path.reset()
@@ -628,12 +628,13 @@ class KeyboardView(context: Context) : View(context) {
         path.lineTo(cx - 0.5f * s, cy - 0.1f * s)
         path.lineTo(cx - s, cy - 0.1f * s)
         path.close()
-        icon.color = theme.text
+        val glyph = if (shiftState != Shift.OFF && !pressed) theme.shiftOnGlyph else theme.text
+        icon.color = glyph
         icon.style = if (shiftState != Shift.OFF) Paint.Style.FILL_AND_STROKE else Paint.Style.STROKE
         c.drawPath(path, icon)
         icon.style = Paint.Style.STROKE
         if (shiftState == Shift.LOCK) {
-            fill.color = theme.text
+            fill.color = glyph
             c.drawRoundRect(cx - dp(5f), cy + dp(11.5f), cx + dp(5f), cy + dp(13.8f), dp(1f), dp(1f), fill)
         }
     }
