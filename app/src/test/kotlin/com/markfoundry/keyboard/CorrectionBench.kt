@@ -71,9 +71,14 @@ object CorrectionBench {
         return Score(name, cases.size, fixed, top3, wrong)
     }
 
-    /** Guard words the keyboard would change, as "typed -> replacement". */
-    fun overCorrections(s: Suggester, words: List<String>): List<String> =
-        words.mapNotNull { w -> s.suggest(w).autocorrect?.takeIf { !it.equals(w, ignoreCase = true) }?.let { "$w -> $it" } }
+    /**
+     * Guard words the keyboard would change, as "typed -> replacement". With [atStart] each word is typed the way
+     * auto-capital sends it at the start of a sentence: first letter capitalised.
+     */
+    fun overCorrections(s: Suggester, words: List<String>, atStart: Boolean = false): List<String> = words.mapNotNull { w ->
+        val typed = if (atStart) w.replaceFirstChar { it.uppercaseChar() } else w
+        s.suggest(typed, null, atStart).autocorrect?.takeIf { !it.equals(typed, ignoreCase = true) }?.let { "$typed -> $it" }
+    }
 
     /** 99th percentile of suggest() time in ms over every 1-12 letter prefix of [words], after a warm-up pass. */
     fun latencyP99(s: Suggester, words: List<String>): Double {

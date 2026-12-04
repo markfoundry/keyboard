@@ -37,6 +37,7 @@ class CorrectionsBenchmark {
         out.appendLine("guard      n=${guard.size} (not in dictionary ${oov.size})  over-corrected=${over.size}" +
             "  (%.1f%% of all, %.1f%% of the out-of-dictionary ones)".format(100.0 * over.size / guard.size, 100.0 * over.size / oov.size))
         out.appendLine("  $over")
+        out.appendLine("  capitalised at a sentence start: over-corrected=${CorrectionBench.overCorrections(s, guard, atStart = true).size}")
         val splits = guard.mapNotNull { w -> s.suggest(w).split?.let { "$w -> ${it.first} ${it.second}" } }
         out.appendLine("  splits proposed on guard words: ${splits.size} $splits")
         val words = sample.map { it.typo } + (public?.map { it.typo } ?: emptyList()) + guard

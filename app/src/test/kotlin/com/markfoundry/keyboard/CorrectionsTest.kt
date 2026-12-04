@@ -36,8 +36,9 @@ class CorrectionsTest {
         assertEquals("I'M", s.suggest("IM").autocorrect) // the whitelist always applies
     }
 
-    @Test fun neverTurnsLowercaseIntoAnAcronym() {
+    @Test fun neverAutocorrectsIntoAnAcronym() {
         assertNull(s.suggest("omg").autocorrect)
+        assertNull(s.suggest("Omg", null, true).autocorrect) // auto-capital at the start of a sentence
     }
 
     @Test fun possessivesOfKnownWordsAreWords() {
@@ -70,8 +71,10 @@ class CorrectionsTest {
     }
 
     @Test fun overCorrectionStaysBelowTheBaseline() {
-        val over = CorrectionBench.overCorrections(s, CorrectionBench.guard())
-        assertTrue("${over.size} guard words changed: $over", over.size <= 35) // 50 before the delete index
+        for (atStart in listOf(false, true)) {
+            val over = CorrectionBench.overCorrections(s, CorrectionBench.guard(), atStart)
+            assertTrue("${over.size} guard words changed: $over", over.size <= 35) // 50 before the delete index
+        }
     }
 
     @Test fun sampleTyposAreFixed() {

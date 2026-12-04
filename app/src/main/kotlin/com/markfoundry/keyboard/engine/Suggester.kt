@@ -24,7 +24,7 @@ class Suggester(
     private val user: UserWords,
     private val next: NextWords? = null,
 ) {
-    /** Built on first use per dictionary (about 100 ms), so the service should construct this off the main thread. */
+    /** Built on first use per dictionary (under 100 ms on a desktop JVM), so construct this off the main thread. */
     private val index = DeleteIndex.of(dict)
 
     /** [edits] is the edit distance from the typed word for a correction, 0 otherwise. */
@@ -69,7 +69,7 @@ class Suggester(
             valid || best == null || !best.isCorrection -> null
             whitelisted -> best.text
             split != null || key.length < 3 || !mayAutocorrect(typed) -> null
-            isAcronym(best.text) && typed.none { it.isUpperCase() } -> null
+            isAcronym(best.text) -> null
             ranked.size > 1 && best.score - ranked[1].score < MIN_MARGIN -> null
             confidence(best.score, key.length, best.edits, best.text.length) >= AUTOCORRECT_THRESHOLD -> best.text
             else -> null
@@ -224,7 +224,10 @@ class Suggester(
         private fun mayAutocorrect(typed: String): Boolean =
             typed.none { it.isDigit() } && typed.count { it.isUpperCase() } <= 1
 
-        /** "NASA", "FBI": a typed word with no capitals is never autocorrected into one of these. */
+        /**
+         * "NASA", "FBI": never an autocorrect target. A word typed with more than one capital is not autocorrected at
+         * all, so this only matters for words typed in lowercase or capitalised at the start of a sentence ("Omg").
+         */
         private fun isAcronym(word: String): Boolean = word.count { it.isUpperCase() } > 1 && word.none { it.isLowerCase() }
 
         /** Match the way the user capitalised: "Teh" -> "The", "TEH" -> "THE", "teh" -> "the". */
