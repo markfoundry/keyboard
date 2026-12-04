@@ -1,6 +1,7 @@
 package com.markfoundry.keyboard.ime
 
 import java.io.File
+import java.io.IOException
 
 /**
  * The user's shortcuts (omw -> On my way!), typed out on space or punctuation the way an autocorrection is. Kept in a
@@ -49,8 +50,12 @@ class TextReplacements(private val file: File?) {
     fun save() {
         val f = file ?: return
         val tmp = File(f.path + ".tmp")
-        tmp.writeText(entries.values.joinToString("") { "${it.shortcut}\t${it.phrase}\n" })
-        if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+        try {
+            tmp.writeText(entries.values.joinToString("") { "${it.shortcut}\t${it.phrase}\n" })
+            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+        } catch (_: IOException) {
+            tmp.delete() // a full disk: the list stays as it was on disk, and the app (and keyboard) stay up
+        }
     }
 
     private fun key(word: String) = SmartPunctuation.straighten(word).lowercase()
