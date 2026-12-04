@@ -11,40 +11,17 @@ class Result(
     val autocorrect: String?,
 )
 
-/** Keys next to each key on a QWERTY layout, plus vowel-for-vowel swaps (the classic "definately" mistake). */
-object Neighbors {
-    private const val VOWELS = "aeiou"
-    private val rows = arrayOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
-    private val rowOffset = floatArrayOf(0f, 0.25f, 0.75f)
-    private val table: Map<Char, String>
-
-    init {
-        val t = HashMap<Char, String>()
-        for (r in rows.indices) for (i in rows[r].indices) {
-            val c = rows[r][i]
-            val x = i + rowOffset[r]
-            val sb = StringBuilder()
-            for (r2 in rows.indices) for (j in rows[r2].indices) {
-                val c2 = rows[r2][j]
-                if (c2 == c) continue
-                if (Math.abs(r2 - r) <= 1 && Math.abs(j + rowOffset[r2] - x) <= 1.25f) sb.append(c2)
-            }
-            if (c in VOWELS) VOWELS.forEach { v -> if (v != c && sb.indexOf(v.toString()) < 0) sb.append(v) }
-            t[c] = sb.toString()
-        }
-        table = t
-    }
-
-    fun of(c: Char): String = table[c] ?: ""
-}
-
 class Suggester(
     private val dict: Dictionary,
     private val whitelist: Map<String, String>,
     private val user: UserWords,
     private val next: NextWords? = null,
 ) {
-    private class Cand(val text: String, var score: Int, val isCorrection: Boolean)
+    /** Built on first use per dictionary (about 100 ms), so the service should construct this off the main thread. */
+    private val index = DeleteIndex.of(dict)
+
+    /** [edits] is the edit distance from the typed word for a correction, 0 otherwise. */
+    private class Cand(val text: String, var score: Int, val isCorrection: Boolean, var edits: Int)
 
     /**
      * Suggestions for [typed]. [prev] is the word before it (lowercase) and [atStart] says it begins a sentence;
@@ -54,34 +31,41 @@ class Suggester(
         if (typed.isEmpty()) return Result("", true, predictNext(prev, atStart), null)
         val key = typed.lowercase()
         val exact = dict.indexOf(key)
-        val valid = exact >= 0 || user.isKnown(key)
+        val valid = exact >= 0 || user.isKnown(key) || isPossessiveOfKnown(key)
         val follow = followers(prev)
         val cands = LinkedHashMap<String, Cand>()
 
-        fun add(text: String, score: Int, correction: Boolean) {
+        fun add(text: String, score: Int, correction: Boolean, edits: Int) {
             val k = text.lowercase()
             val c = cands[k]
-            if (c == null) cands[k] = Cand(text, score, correction) else if (score > c.score) c.score = score
+            if (c == null) cands[k] = Cand(text, score, correction, edits)
+            else if (score > c.score) { c.score = score; c.edits = edits }
         }
 
         // The word itself, when it is a real word, always stays in the running.
-        if (exact >= 0) add(applyCase(typed, dict.display(exact)), dict.freq(exact) + TYPED_BONUS + context(follow, exact), false)
-        else if (valid) add(typed, USER_SCORE_BASE + TYPED_BONUS, false)
+        if (exact >= 0) add(applyCase(typed, dict.display(exact)), dict.freq(exact) + TYPED_BONUS + context(follow, exact), false, 0)
+        else if (valid) add(typed, USER_SCORE_BASE + TYPED_BONUS, false, 0)
 
-        completions(key, exact, follow).forEach { (i, score) -> add(applyCase(typed, dict.display(i)), score, false) }
-        user.withPrefix(key, 3).forEach { (w, n) -> add(applyCase(typed, w), USER_SCORE_BASE + minOf(n, 20), false) }
+        completions(key, exact, follow, if (valid) 0 else COMPLETION_PENALTY).forEach { (i, score) -> add(applyCase(typed, dict.display(i)), score, false, 0) }
+        user.withPrefix(key, 3).forEach { (w, n) -> add(applyCase(typed, w), USER_SCORE_BASE + minOf(n, 20), false, 0) }
 
         if (!valid) {
-            whitelist[key]?.let { add(applyCase(typed, it), WHITELIST_SCORE, true) }
-            if (key.length >= 2) edits(key, typed, follow, ::add)
+            whitelist[key]?.let { add(applyCase(typed, it), WHITELIST_SCORE, true, 0) }
+            if (key.length >= 2 && key.length < TypingCost.MAX_LEN) corrections(key, typed, follow, ::add)
         }
 
         val ranked = cands.values.sortedByDescending { it.score }
         val best = ranked.firstOrNull()
-        val autocorrect = if (!valid && best != null && best.isCorrection &&
-            (best.score >= WHITELIST_SCORE || (key.length >= 3 && best.score >= MIN_AUTOCORRECT_SCORE))
-        ) best.text else null
-
+        val whitelisted = best != null && best.isCorrection && best.score >= WHITELIST_SCORE
+        val autocorrect = when {
+            valid || best == null || !best.isCorrection -> null
+            whitelisted -> best.text
+            key.length < 3 || !mayAutocorrect(typed) -> null
+            isAcronym(best.text) && typed.none { it.isUpperCase() } -> null
+            ranked.size > 1 && best.score - ranked[1].score < MIN_MARGIN -> null
+            confidence(best.score, key.length, best.edits, best.text.length) >= AUTOCORRECT_THRESHOLD -> best.text
+            else -> null
+        }
         return Result(typed, valid, ranked.take(3).map { it.text }, autocorrect)
     }
 
@@ -102,14 +86,21 @@ class Suggester(
 
     private fun context(follow: IntArray, id: Int): Int = if (follow.contains(id)) CONTEXT_BONUS else 0
 
-    private fun completions(key: String, exact: Int, follow: IntArray): List<Pair<Int, Int>> {
+    /** "Amazon's", "Priya's" (once learned): the possessive of a known word is a word too. */
+    private fun isPossessiveOfKnown(key: String): Boolean {
+        if (key.length < 3 || !key.endsWith("'s")) return false
+        val base = key.substring(0, key.length - 2)
+        return dict.indexOf(base) >= 0 || user.isKnown(base)
+    }
+
+    private fun completions(key: String, exact: Int, follow: IntArray, penalty: Int): List<Pair<Int, Int>> {
         val prefix = key.toByteArray(Charsets.UTF_8)
         val top = ArrayList<Pair<Int, Int>>(MAX_COMPLETIONS + 1)
         var i = dict.lowerBound(prefix)
         var scanned = 0
         while (i < dict.size && scanned < MAX_SCAN && dict.startsWith(i, prefix)) {
             if (i != exact && !dict.isOffensive(i)) {
-                val score = dict.freq(i) - (dict.keyLen(i) - prefix.size) * EXTRA_CHAR_PENALTY + context(follow, i)
+                val score = dict.freq(i) - (dict.keyLen(i) - prefix.size) * EXTRA_CHAR_PENALTY + context(follow, i) - penalty
                 if (top.size < MAX_COMPLETIONS || score > top.last().second) {
                     var pos = top.size
                     while (pos > 0 && top[pos - 1].second < score) pos--
@@ -123,32 +114,31 @@ class Suggester(
         return top
     }
 
-    /** Every word one keystroke away from [key] (missing, extra, swapped or neighbouring letter), penalised by edit kind. */
-    private fun edits(key: String, typed: String, follow: IntArray, add: (String, Int, Boolean) -> Unit) {
-        fun probe(variant: String, penalty: Int) {
-            if (variant.isEmpty()) return
-            val i = dict.indexOf(variant)
-            if (i < 0 || dict.isOffensive(i)) return
-            add(applyCase(typed, dict.display(i)), dict.freq(i) - penalty + context(follow, i), true)
+    /**
+     * Dictionary words within one edit of [key] (two when both are at least [DeleteIndex.LONG_WORD] letters), scored
+     * as frequency minus the typing cost of getting from the word to what was typed.
+     */
+    private fun corrections(key: String, typed: String, follow: IntArray, add: (String, Int, Boolean, Int) -> Unit) {
+        val long = key.length >= DeleteIndex.LONG_WORD
+        val scratch = TypingCost.Scratch()
+        for (id in index.candidates(key, if (long) 2 else 1)) {
+            val word = dict.key(id)
+            val max = if (long && word.length >= DeleteIndex.LONG_WORD) 2 else 1
+            val edits = TypingCost.edits(key, word, max, scratch)
+            if (edits == 0 || edits > max) continue
+            val penalty = Math.round(TypingCost.cost(key, word, scratch) * UNITS_PER_COST)
+            add(applyCase(typed, dict.display(id)), dict.freq(id) - penalty + context(follow, id), true, edits)
         }
+    }
 
-        val n = key.length
-        for (i in 0 until n) {
-            val first = if (i == 0) FIRST_LETTER_PENALTY else 0
-            probe(key.removeRange(i, i + 1), DELETE_PENALTY + first)
-            for (c in Neighbors.of(key[i])) probe(key.substring(0, i) + c + key.substring(i + 1), SUBSTITUTE_PENALTY + first)
-        }
-        for (i in 0 until n - 1) {
-            if (key[i] == key[i + 1]) continue
-            val swapped = key.substring(0, i) + key[i + 1] + key[i] + key.substring(i + 2)
-            probe(swapped, TRANSPOSE_PENALTY + if (i == 0) FIRST_LETTER_PENALTY else 0)
-        }
-        for (i in 0..n) {
-            val first = if (i == 0) FIRST_LETTER_PENALTY else 0
-            for (c in INSERTABLE) {
-                probe(key.substring(0, i) + c + key.substring(i), (if (c == '\'') APOSTROPHE_PENALTY else INSERT_PENALTY) + first)
-            }
-        }
+    /**
+     * LatinIME's autocorrect test: how good the candidate is (1 minus its total cost over the most an input of
+     * [typedLen] letters may cost), times 1 minus the share of the suggestion the edits changed.
+     */
+    private fun confidence(score: Int, typedLen: Int, edits: Int, suggestionLen: Int): Float {
+        val cost = (MAX_FREQ - score) / UNITS_PER_COST
+        val quality = 1f - cost / (TypingCost.LANGUAGE_WEIGHT + typedLen * TypingCost.MAX_OUTPUT_SCORE_PER_INPUT)
+        return quality * (1f - edits.toFloat() / suggestionLen)
     }
 
     companion object {
@@ -156,23 +146,44 @@ class Suggester(
         private val COMMON = listOf("the", "and", "I")
         private val NO_IDS = IntArray(0)
 
-        private const val INSERTABLE = "abcdefghijklmnopqrstuvwxyz'"
+        private const val MAX_FREQ = 255
+
+        /**
+         * Scores are word frequencies (0..255); LatinIME spends [TypingCost.LANGUAGE_WEIGHT] on that whole range, so
+         * one unit of typing cost is worth this many frequency points.
+         */
+        private const val UNITS_PER_COST = MAX_FREQ / TypingCost.LANGUAGE_WEIGHT
+
+        /**
+         * Autocorrect fires when [confidence] reaches this and the best candidate leads the next one by [MIN_MARGIN]
+         * frequency points. Both were picked on the Wikipedia misspelling list and the guard set (CorrectionsBenchmark).
+         */
+        private const val AUTOCORRECT_THRESHOLD = 0.2f
+        private const val MIN_MARGIN = 10
+
+        /**
+         * A word that is not a word yet may still be the start of one; LatinIME charges 0.4836 for the first
+         * completion. Charging part of that lets a real correction beat a rare longer word ("teh" -> "the", not
+         * "Tehran") while short prefixes still complete ("hel" -> "held", "help", "hello").
+         */
+        private val COMPLETION_PENALTY = Math.round(0.15f * UNITS_PER_COST)
+
         private const val MAX_COMPLETIONS = 5
         private const val MAX_SCAN = 8000
         private const val EXTRA_CHAR_PENALTY = 3
         private const val TYPED_BONUS = 20
         private const val USER_SCORE_BASE = 140
         private const val WHITELIST_SCORE = 1000
-        private const val MIN_AUTOCORRECT_SCORE = 45
         private const val CONTEXT_BONUS = 12
-        private const val DELETE_PENALTY = 40
-        private const val INSERT_PENALTY = 42
-        private const val SUBSTITUTE_PENALTY = 32
-        private const val TRANSPOSE_PENALTY = 22
-        private const val APOSTROPHE_PENALTY = 12
-        private const val FIRST_LETTER_PENALTY = 15
 
         private val STANDALONE_I = Regex("^i('(m|ll|ve|d))?$")
+
+        /** LatinIME never autocorrects a word with a digit or with more than one capital (likely a code or acronym). */
+        private fun mayAutocorrect(typed: String): Boolean =
+            typed.none { it.isDigit() } && typed.count { it.isUpperCase() } <= 1
+
+        /** "NASA", "FBI": a typed word with no capitals is never autocorrected into one of these. */
+        private fun isAcronym(word: String): Boolean = word.count { it.isUpperCase() } > 1 && word.none { it.isLowerCase() }
 
         /** Match the way the user capitalised: "Teh" -> "The", "TEH" -> "THE", "teh" -> "the". */
         fun applyCase(typed: String, word: String): String = when {

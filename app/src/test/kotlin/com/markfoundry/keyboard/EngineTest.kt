@@ -35,7 +35,10 @@ class EngineTest {
 
     @Test fun keepsCapitalisation() {
         assertEquals("The", suggester.suggest("Teh").autocorrect)
-        assertEquals("THE", suggester.suggest("TEH").autocorrect)
+        // More than one capital reads as an acronym or code, so it is not replaced; the bar still offers the fix.
+        val caps = suggester.suggest("TEH")
+        assertNull(caps.autocorrect)
+        assertEquals("THE", caps.items.first())
     }
 
     @Test fun leavesValidWordsAlone() {
