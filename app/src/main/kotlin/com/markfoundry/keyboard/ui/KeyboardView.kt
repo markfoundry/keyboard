@@ -301,14 +301,25 @@ class KeyboardView(context: Context) : View(context) {
         rebuild()
     }
 
-    private fun rebuild() {
+    /** Forgets every finger that is down: no key stays pressed and no timer (held delete above all) keeps running. */
+    private fun dropTouches() {
         if (ptrs.any { it.active && it.glide }) callbacks?.onGlideCancel() // the controller must not wait for its end
         ptrs.forEach { cancelTimers(it); it.reset() }
         rows.forEach { r -> r.forEach { it.pressed = false } }
         barReturn.pressed = false
-        cursorActive = false
+        if (cursorActive) { cursorActive = false; layerDirty = true }
         barPressed = -1
         arrowPressed = false
+    }
+
+    /** A hidden keyboard must never go on deleting, even if the touch that held the key is never ended for us. */
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility != VISIBLE) { dropTouches(); invalidate() }
+    }
+
+    private fun rebuild() {
+        dropTouches()
         rows = Layouts.build(page, showEmoji, showGlobe, keySet)
         layoutKeys(width)
         layerDirty = true
