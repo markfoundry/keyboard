@@ -19,3 +19,11 @@ This app includes data derived from the sources below.
    (emoji-test.txt) and the Unicode CLDR annotations.
    Copyright (c) Unicode, Inc. Distributed under the Unicode License v3 (https://www.unicode.org/license.txt).
    Emoji pictures are drawn by the phone's own emoji font; none are bundled.
+
+4. Glide typing benchmark (not shipped in the app)
+   The glide matcher's constants were tuned, and its accuracy measured, on the "How-We-Swipe Shape-writing Dataset"
+   (https://osf.io/sj67f/), from L. A. Leiva, S. Kim, W. Cui, X. Bi, A. Oulasvirta, "How We Swipe: A Large-scale
+   Shape-writing Dataset and Empirical Findings", Proc. MobileHCI 2021.
+   Copyright (c) 2021 L. A. Leiva, S. Kim, W. Cui, X. Bi, A. Oulasvirta. Licensed under the MIT License.
+   No part of the dataset is in this repository or in the app; tools/glide_dataset.py converts a downloaded copy for
+   the opt-in test GlideRealSwipeBenchmark.
