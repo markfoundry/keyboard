@@ -11,6 +11,13 @@ object Page {
     const val EMOJI = 3
 }
 
+/** One-handed typing: the keys shrink towards one side of the screen. */
+object Hand {
+    const val NONE = 0
+    const val LEFT = 1
+    const val RIGHT = 2
+}
+
 /** What a text field is for, which decides the keys it gets. */
 enum class FieldKind { TEXT, EMAIL, URL, NUMBER, PHONE }
 

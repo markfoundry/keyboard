@@ -125,6 +125,7 @@ class KeyboardService : InputMethodService() {
                 if (!switchToNextInputMethod(false)) showPicker()
             }
             override fun onGlobeLong() = showPicker()
+            override fun onOneHanded(mode: Int) { prefs.oneHanded = mode }
         }
         emojiIndex?.let { v.setEmojiData(it, recentEmoji()) }
         view = v
@@ -151,6 +152,7 @@ class KeyboardService : InputMethodService() {
             v.refreshTheme()
             v.setKeyConfig(emoji = true, globe = shouldOfferSwitchingToNextInputMethod())
             v.setKeySet(FieldRules.keySet(info.inputType))
+            v.setOneHanded(prefs.oneHanded)
             // Apps restart input all the time. Only a genuinely new field resets the page, so someone typing numbers
             // is not thrown back to letters.
             if (!restarting) v.setPage(if (FieldRules.startsOnNumbers(info.inputType)) Page.NUMBERS else Page.LETTERS)

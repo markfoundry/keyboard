@@ -43,6 +43,7 @@ class KeyboardView(context: Context) : View(context) {
         fun onDelete(byWord: Boolean)
         fun onGlobe()
         fun onGlobeLong()
+        fun onOneHanded(mode: Int)
         fun onCursorMove(steps: Int)
         fun onSuggestion(slot: Int)
         fun onEmoji(text: String)
@@ -78,6 +79,14 @@ class KeyboardView(context: Context) : View(context) {
     private var barPressed = -1
     private var navInset = 0
     private var cursorActive = false
+    /** One-handed typing: what the user chose, and what applies right now (never in landscape or on the pads). */
+    private var hand = Hand.NONE
+    private var handNow = Hand.NONE
+    private var land = false
+    /** The keys' left edge and width inside the view. Everything below the layer is drawn and touched relative to these. */
+    private var kbLeft = 0f
+    private var kbW = 0f
+    private var arrowPressed = false
 
     private var searchMode = false
     private var searchQuery = ""
@@ -94,13 +103,14 @@ class KeyboardView(context: Context) : View(context) {
 
     // ---- paints and scratch objects, allocated once so touching and drawing never allocate ----
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val letterText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(24f) }
+    private val letterText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(25f) }
+    /** Capitals, digits and symbols are set a little smaller than lower-case letters. */
+    private val upperText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(22.5f) }
     private val hintText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER; textSize = dp(10f); letterSpacing = 0.15f; isFakeBoldText = true
     }
     private val labelText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(16f) }
     private val barText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(17f) }
-    private val barBold = TextPaint(barText).apply { isFakeBoldText = true }
     private val queryText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.LEFT; textSize = dp(16f) }
     private val bubbleText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(34f) }
     private val altText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(25f) }
@@ -150,6 +160,8 @@ class KeyboardView(context: Context) : View(context) {
         var altRtl = false
         var altEmoji = false
         var altSmall = false
+        var altHand = false
+        var arrow = false
         val anchor = Key(KeyKind.CHAR, "", 1f)
 
         var noGlide = false
@@ -166,7 +178,7 @@ class KeyboardView(context: Context) : View(context) {
         fun reset() {
             active = false; key = null; barTarget = -1; grid = false; emoji = null; dragging = false
             cursorMode = false; cursorAcc = 0f; longFired = false; deleteCount = 0
-            alt = null; altIndex = 0; altEmoji = false; altSmall = false
+            alt = null; altIndex = 0; altEmoji = false; altSmall = false; altHand = false; arrow = false
             noGlide = false; glide = false; pathLen = 0f; gn = 0
         }
     }
@@ -229,7 +241,7 @@ class KeyboardView(context: Context) : View(context) {
 
     fun setEmojiData(index: EmojiIndex, recents: List<String>) {
         grid.setData(index, recents)
-        grid.layout(width.toFloat(), gridTop, gridBottom)
+        grid.layout(kbW, gridTop, gridBottom)
         invalidate()
     }
 
@@ -251,6 +263,22 @@ class KeyboardView(context: Context) : View(context) {
         }
     }
 
+    /** Shrinks the keys to one side ([Hand.LEFT] or [Hand.RIGHT]) so a thumb reaches all of them. */
+    fun setOneHanded(mode: Int) {
+        if (mode == hand) return
+        hand = mode
+        rebuild()
+    }
+
+    private fun chooseHand(mode: Int) {
+        if (mode == hand) { invalidate(); return }
+        callbacks?.onOneHanded(mode)
+        setOneHanded(mode)
+    }
+
+    /** One-handed typing is for a phone held upright. The pads keep their full width: their keys are large already. */
+    private fun handAllowed() = !land && !keySet.pad && !searchMode
+
     fun refreshTheme() {
         theme = Theme.forConfig(resources.configuration)
         updateMetrics()
@@ -263,6 +291,7 @@ class KeyboardView(context: Context) : View(context) {
         barReturn.pressed = false
         cursorActive = false
         barPressed = -1
+        arrowPressed = false
         rows = Layouts.build(page, showEmoji, showGlobe, keySet)
         layoutKeys(width)
         layerDirty = true
@@ -272,7 +301,7 @@ class KeyboardView(context: Context) : View(context) {
     // ------------------------------------------------------------------ geometry
 
     private fun updateMetrics() {
-        val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val base = if (land) Metrics.landscape(density) else Metrics.portrait(density)
         m = if (keySet.pad) base.pad() else base
     }
@@ -294,16 +323,22 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun layoutKeys(w: Int) {
         if (w <= 0) return
-        Layouts.place(rows, w.toFloat(), m)
+        handNow = if (handAllowed()) hand else Hand.NONE
+        kbW = if (handNow == Hand.NONE) w.toFloat() else Math.round(w * ONE_HAND_WIDTH).toFloat()
+        kbLeft = if (handNow == Hand.RIGHT) w - kbW else 0f
+        // Narrower keys get slightly smaller letters.
+        letterText.textSize = dp(if (handNow == Hand.NONE) 25f else 23f)
+        upperText.textSize = dp(if (handNow == Hand.NONE) 22.5f else 21f)
+        Layouts.place(rows, kbW, m)
         if (page == Page.LETTERS && !keySet.pad) Layouts.fillGlideGeometry(rows, glideGeo) else glideGeo.valid = false
         if (keySet.pad) {
-            val pitch = (w - 2 * m.margin + m.hGap) / 10f
+            val pitch = (kbW - 2 * m.margin + m.hGap) / 10f
             barReturn.w = barReturn.weight * pitch - m.hGap
-            barReturn.x = w - m.margin - barReturn.w
+            barReturn.x = kbW - m.margin - barReturn.w
             barReturn.h = m.barH - dp(12f)
             barReturn.y = dp(6f)
         }
-        grid.layout(w.toFloat(), gridTop, gridBottom)
+        grid.layout(kbW, gridTop, gridBottom)
     }
 
     /** The key nearest to the touch in the row it is in. Gaps and screen edges belong to the closest key. */
@@ -346,13 +381,24 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun drawStatic(c: Canvas) {
         c.drawColor(theme.background)
+        c.save()
+        c.translate(kbLeft, 0f)
         for (row in rows) for (k in row) if (k.kind != KeyKind.SPACER) drawKey(c, k, false)
         if (keySet.pad) drawKey(c, barReturn, false)
+        c.restore()
+        if (handNow != Hand.NONE) drawHandArrow(c, theme.subtleText)
     }
 
     override fun onDraw(c: Canvas) {
         ensureLayer()
         layer?.let { c.drawBitmap(it, 0f, 0f, null) }
+        val oneHanded = handNow != Hand.NONE
+        if (oneHanded) {
+            if (arrowPressed) drawHandArrow(c, theme.text)
+            c.save()
+            c.translate(kbLeft, 0f)
+            c.clipRect(0f, 0f, kbW, height.toFloat())
+        }
         drawBar(c)
         if (page == Page.EMOJI) {
             grid.draw(c, theme)
@@ -367,6 +413,24 @@ class KeyboardView(context: Context) : View(context) {
             if (p.alt != null) drawAltStrip(c, p)
             else if (k != null && k.kind == KeyKind.CHAR && showsBubble(k)) drawBubble(c, k)
         }
+        if (oneHanded) c.restore()
+    }
+
+    /** The tall arrow on the empty side of a one-handed keyboard; it points the way the keys will grow back. */
+    private fun drawHandArrow(c: Canvas, color: Int) {
+        val cx = if (handNow == Hand.LEFT) (kbW + width) / 2f else kbLeft / 2f
+        val cy = m.barH + m.topPad + m.keysHeight / 2f
+        val dir = if (handNow == Hand.LEFT) 1f else -1f
+        val hw = dp(6f)
+        val hh = dp(19f)
+        icon.color = color
+        icon.strokeWidth = dp(3.2f)
+        path.reset()
+        path.moveTo(cx - dir * hw, cy - hh)
+        path.lineTo(cx + dir * hw, cy)
+        path.lineTo(cx - dir * hw, cy + hh)
+        c.drawPath(path, icon)
+        icon.strokeWidth = dp(1.7f)
     }
 
     // ---- bar ----
@@ -381,18 +445,26 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     private fun drawSuggestions(c: Canvas) {
-        val slotW = width / 3f
+        val slotW = kbW / 3f
         if (barPressed in 0..2) {
             rect.set(slotW * barPressed + dp(4f), dp(4f), slotW * (barPressed + 1) - dp(4f), m.barH - dp(4f))
             fill.color = theme.pressedBar
             c.drawRoundRect(rect, dp(8f), dp(8f), fill)
         }
-        fill.color = theme.divider
-        for (i in 1..2) c.drawRect(slotW * i - 0.5f * density, m.barH * 0.2f, slotW * i + 0.5f * density, m.barH * 0.8f, fill)
+        if (suggestionBold && suggestions[1] != null && barPressed != 1) {
+            // The word that space will put in sits on a soft pill, with no rules beside it.
+            rect.set(slotW + dp(3f), dp(5f), slotW * 2 - dp(3f), m.barH - dp(5f))
+            fill.color = theme.barHighlight
+            c.drawRoundRect(rect, dp(8f), dp(8f), fill)
+        } else if (barPressed < 0 && (suggestions[0] != null || suggestions[1] != null || suggestions[2] != null)) {
+            fill.color = theme.divider
+            val hw = 0.35f * density
+            for (i in 1..2) c.drawRect(slotW * i - hw, m.barH * 0.24f, slotW * i + hw, m.barH * 0.76f, fill)
+        }
+        barText.color = theme.text
         for (i in 0..2) {
             val s = suggestions[i] ?: continue
-            val paint = if (i == 1 && suggestionBold) barBold else barText
-            paint.color = theme.text
+            val paint = barText
             val max = slotW - dp(16f)
             val shown = if (paint.measureText(s) <= max) s else TextUtils.ellipsize(s, paint, max, TextUtils.TruncateAt.END).toString()
             drawCentered(c, shown, slotW * i + slotW / 2f, m.barH / 2f, paint)
@@ -405,14 +477,14 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     private fun drawSearchPill(c: Canvas) {
-        rect.set(dp(10f), dp(7f), width - dp(10f), m.barH - dp(7f))
+        rect.set(dp(10f), dp(7f), kbW - dp(10f), m.barH - dp(7f))
         fill.color = pillFill(150, barPressed == BAR_PILL)
         c.drawRoundRect(rect, dp(10f), dp(10f), fill)
         barText.color = theme.subtleText
-        drawCentered(c, "Search Emoji", width / 2f, m.barH / 2f, barText)
+        drawCentered(c, "Search Emoji", kbW / 2f, m.barH / 2f, barText)
     }
 
-    private fun searchPillRight() = width * 0.4f
+    private fun searchPillRight() = kbW * 0.4f
 
     private fun drawSearchBar(c: Canvas) {
         val right = searchPillRight()
@@ -441,7 +513,7 @@ class KeyboardView(context: Context) : View(context) {
         icon.strokeWidth = dp(1.7f)
         // matches
         val rx = right + dp(8f)
-        val cell = (width - rx - dp(4f)) / RESULT_SLOTS
+        val cell = (kbW - rx - dp(4f)) / RESULT_SLOTS
         for (i in 0 until minOf(RESULT_SLOTS, searchResults.size)) {
             if (barPressed == BAR_RESULT0 + i) {
                 rect.set(rx + cell * i + dp(2f), dp(4f), rx + cell * (i + 1) - dp(2f), m.barH - dp(4f))
@@ -456,7 +528,7 @@ class KeyboardView(context: Context) : View(context) {
         searchMode -> {
             val right = searchPillRight()
             val rx = right + dp(8f)
-            val cell = (width - rx - dp(4f)) / RESULT_SLOTS
+            val cell = (kbW - rx - dp(4f)) / RESULT_SLOTS
             when {
                 x >= right - dp(36f) && x <= right + dp(4f) -> BAR_CLOSE
                 x >= rx -> {
@@ -468,7 +540,7 @@ class KeyboardView(context: Context) : View(context) {
         }
         page == Page.EMOJI -> BAR_PILL
         else -> {
-            val slot = (x / (width / 3f)).toInt().coerceIn(0, 2)
+            val slot = (x / (kbW / 3f)).toInt().coerceIn(0, 2)
             if (suggestions[slot] != null) slot else -1
         }
     }
@@ -477,9 +549,9 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun keyFill(k: Key, pressed: Boolean): Int = when {
         k.kind == KeyKind.RETURN && returnAccent -> if (pressed) theme.accentPressed else theme.accent
-        k.kind == KeyKind.SHIFT && shiftState != Shift.OFF -> if (pressed) theme.specialKey else theme.letterKey
+        k.kind == KeyKind.SHIFT && shiftState != Shift.OFF -> if (pressed) theme.specialKey else theme.shiftOnKey
         k.kind == KeyKind.CHAR -> if (pressed && !showsBubble(k)) theme.specialKey else theme.letterKey
-        k.kind == KeyKind.SPACE -> if (pressed) theme.specialKey else theme.letterKey
+        k.kind == KeyKind.SPACE -> if (pressed && !cursorActive) theme.specialKey else theme.letterKey
         else -> if (pressed) theme.letterKey else theme.specialKey
     }
 
@@ -490,10 +562,13 @@ class KeyboardView(context: Context) : View(context) {
             drawCentered(c, k.label, cx, cy, tabText)
             return
         }
-        fill.color = theme.keyShadow
-        c.drawRoundRect(k.x, k.y + shadowDy, k.x + k.w, k.y + k.h + shadowDy, radius, radius, fill)
-        fill.color = keyFill(k, pressed)
-        c.drawRoundRect(k.x, k.y, k.x + k.w, k.y + k.h, radius, radius, fill)
+        // A pad's delete is only its glyph, straight on the backdrop.
+        if (!(keySet.pad && k.kind == KeyKind.DELETE)) {
+            fill.color = theme.keyShadow
+            c.drawRoundRect(k.x, k.y + shadowDy, k.x + k.w, k.y + k.h + shadowDy, radius, radius, fill)
+            fill.color = keyFill(k, pressed)
+            c.drawRoundRect(k.x, k.y, k.x + k.w, k.y + k.h, radius, radius, fill)
+        }
         if (cursorActive) return // keys go blank while the space bar is a trackpad
         when (k.kind) {
             KeyKind.CHAR -> {
@@ -506,13 +581,16 @@ class KeyboardView(context: Context) : View(context) {
                     labelText.color = theme.text
                     drawCentered(c, k.label, cx, cy, labelText)
                 } else {
-                    val upper = shiftState != Shift.OFF && k.label[0].isLetter()
-                    letterText.color = theme.text
-                    drawCentered(c, if (upper) k.labelUpper else k.label, cx, cy, letterText)
+                    val letter = k.label[0].isLetter()
+                    val upper = shiftState != Shift.OFF && letter
+                    val paint = if (letter && !upper || keySet.pad) letterText else upperText
+                    paint.color = theme.text
+                    // Lower-case letters sit a touch high so their x-height looks centred.
+                    drawCentered(c, if (upper) k.labelUpper else k.label, cx, if (paint === letterText && !keySet.pad) cy - dp(1.5f) else cy, paint)
                 }
             }
-            KeyKind.SHIFT -> drawShift(c, cx, cy)
-            KeyKind.DELETE -> drawDelete(c, cx, cy)
+            KeyKind.SHIFT -> drawShift(c, cx, cy, pressed)
+            KeyKind.DELETE -> drawDelete(c, cx, cy, pressed)
             KeyKind.GLOBE -> drawGlobe(c, cx, cy)
             KeyKind.EMOJI -> drawSmiley(c, cx, cy)
             KeyKind.SPACE, KeyKind.MODE_NUM, KeyKind.MODE_ABC, KeyKind.MODE_SYM, KeyKind.RETURN -> {
@@ -538,7 +616,7 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     // Icons are drawn from a few lines so they cost no assets.
-    private fun drawShift(c: Canvas, cx: Float, cy0: Float) {
+    private fun drawShift(c: Canvas, cx: Float, cy0: Float, pressed: Boolean) {
         val s = dp(9f)
         val cy = cy0 - dp(1f)
         path.reset()
@@ -550,17 +628,19 @@ class KeyboardView(context: Context) : View(context) {
         path.lineTo(cx - 0.5f * s, cy - 0.1f * s)
         path.lineTo(cx - s, cy - 0.1f * s)
         path.close()
-        icon.color = theme.text
+        val glyph = if (shiftState != Shift.OFF && !pressed) theme.shiftOnGlyph else theme.text
+        icon.color = glyph
         icon.style = if (shiftState != Shift.OFF) Paint.Style.FILL_AND_STROKE else Paint.Style.STROKE
         c.drawPath(path, icon)
         icon.style = Paint.Style.STROKE
         if (shiftState == Shift.LOCK) {
-            fill.color = theme.text
+            fill.color = glyph
             c.drawRoundRect(cx - dp(5f), cy + dp(11.5f), cx + dp(5f), cy + dp(13.8f), dp(1f), dp(1f), fill)
         }
     }
 
-    private fun drawDelete(c: Canvas, cx: Float, cy: Float) {
+    /** An outline while resting; held down it fills in and the cross takes the key's colour. */
+    private fun drawDelete(c: Canvas, cx: Float, cy: Float, pressed: Boolean) {
         icon.color = theme.text
         path.reset()
         path.moveTo(cx - dp(11f), cy)
@@ -569,7 +649,10 @@ class KeyboardView(context: Context) : View(context) {
         path.lineTo(cx + dp(10f), cy + dp(8f))
         path.lineTo(cx - dp(4f), cy + dp(8f))
         path.close()
+        if (pressed) icon.style = Paint.Style.FILL_AND_STROKE
         c.drawPath(path, icon)
+        icon.style = Paint.Style.STROKE
+        if (pressed) icon.color = if (keySet.pad) theme.background else theme.letterKey
         c.drawLine(cx, cy - dp(3.5f), cx + dp(7f), cy + dp(3.5f), icon)
         c.drawLine(cx + dp(7f), cy - dp(3.5f), cx, cy + dp(3.5f), icon)
     }
@@ -602,11 +685,11 @@ class KeyboardView(context: Context) : View(context) {
     private fun bubbleBounds(k: Key, out: RectF) {
         val bw = k.w * 1.62f
         val bh = m.keyH * 1.2f
-        val l = (k.x + k.w / 2f - bw / 2f).coerceIn(dp(2f), width - dp(2f) - bw)
+        val l = (k.x + k.w / 2f - bw / 2f).coerceIn(dp(2f), kbW - dp(2f) - bw)
         out.set(l, k.y - bh, l + bw, k.y + k.h)
     }
 
-    /** The iOS-style bubble: a wide rounded cap above the key that narrows into the key itself. */
+    /** The key bubble: a wide rounded cap above the key that narrows into the key itself. */
     private fun drawBubble(c: Canvas, k: Key) {
         bubbleBounds(k, rect)
         val l = rect.left
@@ -662,10 +745,42 @@ class KeyboardView(context: Context) : View(context) {
                 c.drawRoundRect(p.altLeft + cell * p.altCell + dp(1f), top + dp(4f), p.altLeft + (cell + 1) * p.altCell - dp(1f), top + h - dp(4f), dp(7f), dp(7f), fill)
                 altText.color = 0xFFFFFFFF.toInt()
             } else altText.color = theme.text
+            if (p.altHand) { drawHandIcon(c, cx, top + h / 2f, HAND_ORDER[idx], altText.color); continue }
             val s = chars[idx]
             val paint = if (p.altSmall) altSmallText.also { it.color = altText.color } else altText
             drawCentered(c, if (!p.altEmoji && shiftState != Shift.OFF && s.length == 1) s.uppercase() else s, cx, top + h / 2f, paint)
         }
+    }
+
+    /** A small keyboard pushed to one side with an arrow beside it, or a full one for normal typing. */
+    private fun drawHandIcon(c: Canvas, cx: Float, cy: Float, mode: Int, color: Int) {
+        val bw = if (mode == Hand.NONE) dp(27f) else dp(19f)
+        val l = when (mode) {
+            Hand.LEFT -> cx - dp(14.5f)
+            Hand.RIGHT -> cx + dp(14.5f) - bw
+            else -> cx - bw / 2f
+        }
+        icon.color = color
+        icon.strokeWidth = dp(1.5f)
+        c.drawRoundRect(l, cy - dp(8.5f), l + bw, cy + dp(8.5f), dp(3f), dp(3f), icon)
+        c.drawLine(l + dp(5.5f), cy + dp(4.5f), l + bw - dp(5.5f), cy + dp(4.5f), icon)
+        fill.color = color
+        val dots = if (mode == Hand.NONE) 5 else 3
+        val gap = (bw - dp(9f)) / (dots - 1)
+        for (i in 0 until dots) {
+            c.drawCircle(l + dp(4.5f) + i * gap, cy - dp(4f), dp(0.95f), fill)
+            c.drawCircle(l + dp(4.5f) + i * gap, cy, dp(0.95f), fill)
+        }
+        if (mode != Hand.NONE) {
+            val dir = if (mode == Hand.LEFT) 1f else -1f
+            val ax = cx + dir * dp(11.5f)
+            path.reset()
+            path.moveTo(ax + dir * dp(1.6f), cy - dp(4f))
+            path.lineTo(ax - dir * dp(1.6f), cy)
+            path.lineTo(ax + dir * dp(1.6f), cy + dp(4f))
+            c.drawPath(path, icon)
+        }
+        icon.strokeWidth = dp(1.7f)
     }
 
     /** The glide trail: a soft wide stroke under a bright thin one, plus a dot under the finger. */
@@ -697,14 +812,14 @@ class KeyboardView(context: Context) : View(context) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val i = e.actionIndex
-                down(e.getPointerId(i), e.getX(i), e.getY(i))
+                down(e.getPointerId(i), e.getX(i) - kbLeft, e.getY(i))
             }
-            MotionEvent.ACTION_MOVE -> for (i in 0 until e.pointerCount) move(e.getPointerId(i), e.getX(i), e.getY(i))
+            MotionEvent.ACTION_MOVE -> for (i in 0 until e.pointerCount) move(e.getPointerId(i), e.getX(i) - kbLeft, e.getY(i))
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                 val i = e.actionIndex
-                up(e.getPointerId(i), e.getX(i), e.getY(i), cancel = false)
+                up(e.getPointerId(i), e.getX(i) - kbLeft, e.getY(i), cancel = false)
             }
-            MotionEvent.ACTION_CANCEL -> for (i in 0 until e.pointerCount) up(e.getPointerId(i), e.getX(i), e.getY(i), cancel = true)
+            MotionEvent.ACTION_CANCEL -> for (i in 0 until e.pointerCount) up(e.getPointerId(i), e.getX(i) - kbLeft, e.getY(i), cancel = true)
         }
         return true
     }
@@ -717,6 +832,12 @@ class KeyboardView(context: Context) : View(context) {
         p.downX = x
         p.downY = y
         p.lastX = x
+        if (handNow != Hand.NONE && (x < 0f || x >= kbW)) { // beside the keys there is only the arrow
+            p.arrow = true
+            arrowPressed = true
+            invalidate()
+            return
+        }
         // Glide typing is for one finger on its own: a second finger cancels it, and a finger that lands while another
         // is down (two-thumb typing) can never start one.
         p.noGlide = ptrs.any { it !== p && it.active }
@@ -744,6 +865,7 @@ class KeyboardView(context: Context) : View(context) {
                 handler.postDelayed(p.repeatRun, REPEAT_START_MS)
             }
             KeyKind.SPACE, KeyKind.GLOBE -> handler.postDelayed(p.longRun, LONG_PRESS_MS)
+            KeyKind.EMOJI -> if (handAllowed()) handler.postDelayed(p.longRun, LONG_PRESS_MS)
             KeyKind.CHAR -> {
                 if (k.alts.isNotEmpty()) handler.postDelayed(p.longRun, LONG_PRESS_MS)
                 if (canGlide(p)) addPoint(p, x, y)
@@ -764,7 +886,7 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun move(id: Int, x: Float, y: Float) {
         val p = ptrs.getOrNull(id) ?: return
-        if (!p.active) return
+        if (!p.active || p.arrow) return
         if (p.grid) { gridMove(p, x); return }
         if (p.cursorMode) {
             p.cursorAcc += x - p.lastX
@@ -836,6 +958,10 @@ class KeyboardView(context: Context) : View(context) {
         cancelTimers(p)
         val k = p.key
         when {
+            p.arrow -> {
+                arrowPressed = false
+                if (!cancel && (x < 0f || x >= kbW)) chooseHand(Hand.NONE) else invalidate()
+            }
             p.barTarget >= 0 -> barUp(p, x, y, cancel)
             p.grid -> gridUp(p, id, cancel)
             p.glide -> {
@@ -885,8 +1011,9 @@ class KeyboardView(context: Context) : View(context) {
         val wasCursor = p.cursorMode
         val chars = p.alt
         if (!cancel && !wasCursor) {
-            if (chars != null) callbacks?.onText(chars[p.altIndex])
-            else when (k.kind) {
+            if (chars != null) {
+                if (p.altHand) chooseHand(HAND_ORDER[p.altIndex]) else callbacks?.onText(chars[p.altIndex])
+            } else when (k.kind) {
                 KeyKind.CHAR -> callbacks?.onText(k.label)
                 KeyKind.SHIFT -> callbacks?.onShift()
                 KeyKind.SPACE -> if (!p.longFired) callbacks?.onSpace()
@@ -974,10 +1101,10 @@ class KeyboardView(context: Context) : View(context) {
         p.alt = chars
         p.altIndex = 0
         p.altCell = cell
-        p.altRtl = a.x + a.w / 2f > width / 2f
+        p.altRtl = a.x + a.w / 2f > kbW / 2f
         val stripW = chars.size * cell
         val raw = if (p.altRtl) a.x + a.w + dp(4f) - stripW else a.x - dp(4f)
-        p.altLeft = raw.coerceIn(dp(6f), width - dp(6f) - stripW)
+        p.altLeft = raw.coerceIn(dp(6f), kbW - dp(6f) - stripW)
         p.longFired = true
         if (hapticsOn) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         invalidate()
@@ -1003,7 +1130,9 @@ class KeyboardView(context: Context) : View(context) {
                 if (hapticsOn) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 invalidate()
             }
-            KeyKind.GLOBE -> { p.longFired = true; callbacks?.onGlobeLong() }
+            KeyKind.EMOJI -> openHandStrip(p, k)
+            // With an emoji key the globe keeps the system's keyboard list; without one it is the only way in.
+            KeyKind.GLOBE -> if (!showEmoji && handAllowed()) openHandStrip(p, k) else { p.longFired = true; callbacks?.onGlobeLong() }
             KeyKind.CHAR -> {
                 if (p.glide) return
                 p.anchor.x = k.x; p.anchor.y = k.y; p.anchor.w = k.w; p.anchor.h = k.h
@@ -1018,6 +1147,17 @@ class KeyboardView(context: Context) : View(context) {
             }
             else -> {}
         }
+    }
+
+    /** The one-handed choices: left, normal, right. Slide to one and let go. */
+    private fun openHandStrip(p: Ptr, k: Key) {
+        p.anchor.x = k.x; p.anchor.y = k.y; p.anchor.w = k.w; p.anchor.h = k.h
+        p.altEmoji = false
+        p.altSmall = false
+        p.altHand = true
+        setupStrip(p, HAND_ITEMS, dp(52f))
+        val current = HAND_ORDER.indexOf(hand)
+        p.altIndex = if (p.altRtl) HAND_ITEMS.size - 1 - current else current
     }
 
     /** Held delete: repeats, speeding up, then deletes whole words. */
@@ -1067,6 +1207,9 @@ class KeyboardView(context: Context) : View(context) {
         const val GLIDE_START_DISTANCE = 0.95f
         const val GLIDE_START_PATH = 1.4f
         const val RESULT_SLOTS = 5
+        const val ONE_HAND_WIDTH = 0.8f
+        val HAND_ORDER = intArrayOf(Hand.LEFT, Hand.NONE, Hand.RIGHT)
+        val HAND_ITEMS = listOf("left", "normal", "right")
         const val BAR_PILL = 10
         const val BAR_CLOSE = 11
         const val BAR_RESULT0 = 20
