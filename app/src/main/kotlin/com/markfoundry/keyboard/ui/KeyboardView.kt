@@ -1,0 +1,1021 @@
+package com.markfoundry.keyboard.ui
+
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.text.TextPaint
+import android.text.TextUtils
+import android.util.Log
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.VelocityTracker
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.WindowInsets
+import android.widget.OverScroller
+import com.markfoundry.keyboard.engine.Emoji
+import com.markfoundry.keyboard.engine.EmojiIndex
+import com.markfoundry.keyboard.engine.GlideGeometry
+
+/**
+ * The whole keyboard in one view: suggestion bar, keys, key bubble, accent strip, glide trail and the emoji page. It
+ * draws, tracks every finger on its own, and reports what was typed through [Callbacks]. It knows nothing about text
+ * fields.
+ *
+ * Keys do not change while you type, so they are drawn once into [layer] and each frame is that bitmap plus the few
+ * things that move (bar text, pressed keys, bubble, trail).
+ */
+class KeyboardView(context: Context) : View(context) {
+
+    interface Callbacks {
+        fun onText(text: String)
+        fun onSpace()
+        fun onReturn()
+        fun onShift()
+        fun onDelete(byWord: Boolean)
+        fun onGlobe()
+        fun onGlobeLong()
+        fun onCursorMove(steps: Int)
+        fun onSuggestion(slot: Int)
+        fun onEmoji(text: String)
+        fun onEmojiSearch(active: Boolean)
+        fun onEmojiResult(index: Int)
+        fun onGlideProgress(xs: FloatArray, ys: FloatArray, n: Int, geo: GlideGeometry)
+        fun onGlideEnd(xs: FloatArray, ys: FloatArray, n: Int, geo: GlideGeometry)
+        fun onGlideCancel()
+    }
+
+    var callbacks: Callbacks? = null
+    var hapticsOn = true
+    var soundOn = false
+    var debug = false
+
+    private var theme = Theme.forConfig(resources.configuration)
+    private var page = Page.LETTERS
+    private var showEmoji = true
+    private var showGlobe = false
+    private var rows: List<List<Key>> = Layouts.build(page, showEmoji, showGlobe)
+    private var shiftState = Shift.OFF
+    private var returnLabel = "return"
+    private var returnAccent = false
+    private val suggestions = arrayOfNulls<String>(3)
+    private var suggestionBold = false
+    private var barPressed = -1
+    private var navInset = 0
+    private var cursorActive = false
+
+    private var searchMode = false
+    private var searchQuery = ""
+    private var searchResults: List<String> = emptyList()
+
+    // ---- metrics ----
+    private val density = resources.displayMetrics.density
+    private fun dp(v: Float) = v * density
+    private var m = Metrics.portrait(density)
+    private val radius = dp(5.5f)
+    private val shadowDy = dp(1.1f)
+    private val gridTop get() = m.barH + dp(20f)
+    private val gridBottom get() = m.barH + m.topPad + 3 * (m.keyH + m.vGap) - dp(4f)
+
+    // ---- paints and scratch objects, allocated once so touching and drawing never allocate ----
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val letterText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(24f) }
+    private val labelText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(16f) }
+    private val barText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(17f) }
+    private val barBold = TextPaint(barText).apply { isFakeBoldText = true }
+    private val queryText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.LEFT; textSize = dp(16f) }
+    private val bubbleText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(34f) }
+    private val altText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(25f) }
+    private val tabText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(20f) }
+    private val icon = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeWidth = dp(1.7f); strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    }
+    private val trail = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    }
+    private val path = Path()
+    private val rect = RectF()
+    private val handler = Handler(Looper.getMainLooper())
+    private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+
+    private var layer: Bitmap? = null
+    private var layerCanvas: Canvas? = null
+    private var layerDirty = true
+
+    private val grid = EmojiGrid(density)
+    private val scroller = OverScroller(context)
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private val maxFling = ViewConfiguration.get(context).scaledMaximumFlingVelocity.toFloat()
+    private var velocity: VelocityTracker? = null
+    private val glideGeo = GlideGeometry()
+
+    private class Ptr(val view: KeyboardView) {
+        var active = false
+        var key: Key? = null
+        var barTarget = -1
+        var grid = false
+        var emoji: Emoji? = null
+        var dragging = false
+        var downX = 0f
+        var downY = 0f
+        var lastX = 0f
+        var cursorMode = false
+        var cursorAcc = 0f
+        var longFired = false
+        var deleteCount = 0
+
+        var alt: List<String>? = null
+        var altIndex = 0
+        var altLeft = 0f
+        var altCell = 0f
+        var altRtl = false
+        var altEmoji = false
+        val anchor = Key(KeyKind.CHAR, "", 1f)
+
+        var noGlide = false
+        var glide = false
+        var pathLen = 0f
+        var gn = 0
+        var lastProgress = 0L
+        val gx = FloatArray(MAX_PATH)
+        val gy = FloatArray(MAX_PATH)
+
+        val longRun = Runnable { view.onLongPress(this) }
+        val repeatRun = Runnable { view.onRepeat(this) }
+
+        fun reset() {
+            active = false; key = null; barTarget = -1; grid = false; emoji = null; dragging = false
+            cursorMode = false; cursorAcc = 0f; longFired = false; deleteCount = 0
+            alt = null; altIndex = 0; altEmoji = false
+            noGlide = false; glide = false; pathLen = 0f; gn = 0
+        }
+    }
+
+    private val ptrs = Array(MAX_POINTERS) { Ptr(this) }
+
+    init {
+        updateMetrics()
+        setOnApplyWindowInsetsListener { _, insets ->
+            val bottom = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+            if (debug) Log.d(TAG, "insets: navBottom=$bottom systemBottom=${insets.getInsets(WindowInsets.Type.systemBars()).bottom} density=$density")
+            if (bottom != navInset) { navInset = bottom; requestLayout() }
+            insets
+        }
+    }
+
+    // ------------------------------------------------------------------ public state setters
+
+    fun setPage(p: Int) {
+        page = p
+        searchMode = false
+        searchQuery = ""
+        searchResults = emptyList()
+        rebuild()
+    }
+
+    fun setKeyConfig(emoji: Boolean, globe: Boolean) {
+        if (emoji == showEmoji && globe == showGlobe) return
+        showEmoji = emoji; showGlobe = globe
+        rebuild()
+    }
+
+    fun setReturn(label: String, accent: Boolean) {
+        if (label == returnLabel && accent == returnAccent) return
+        returnLabel = label; returnAccent = accent
+        layerDirty = true
+        invalidate()
+    }
+
+    fun setShift(state: Int) {
+        if (state == shiftState) return
+        shiftState = state
+        layerDirty = true
+        invalidate()
+    }
+
+    fun setSuggestions(left: String?, center: String?, right: String?, boldCenter: Boolean) {
+        if (left == suggestions[0] && center == suggestions[1] && right == suggestions[2] && boldCenter == suggestionBold) return
+        suggestions[0] = left; suggestions[1] = center; suggestions[2] = right; suggestionBold = boldCenter
+        invalidate()
+    }
+
+    fun setEmojiData(index: EmojiIndex, recents: List<String>) {
+        grid.setData(index, recents)
+        grid.layout(width.toFloat(), gridTop, gridBottom)
+        invalidate()
+    }
+
+    fun setRecents(recents: List<String>) {
+        grid.setRecents(recents)
+        invalidate()
+    }
+
+    /** Emoji search on or off. On shows the typing keyboard with the query and matches in the bar; off returns to the grid. */
+    fun setEmojiSearch(active: Boolean, query: String, results: List<String>) {
+        val was = searchMode
+        searchMode = active
+        searchQuery = query
+        searchResults = results
+        when {
+            active && !was -> { page = Page.LETTERS; rebuild() }
+            !active && was -> { page = Page.EMOJI; rebuild() }
+            else -> invalidate()
+        }
+    }
+
+    fun refreshTheme() {
+        theme = Theme.forConfig(resources.configuration)
+        updateMetrics()
+        rebuild()
+    }
+
+    private fun rebuild() {
+        ptrs.forEach { cancelTimers(it); it.reset() }
+        rows.forEach { r -> r.forEach { it.pressed = false } }
+        cursorActive = false
+        barPressed = -1
+        rows = Layouts.build(page, showEmoji, showGlobe)
+        layoutKeys(width)
+        layerDirty = true
+        invalidate()
+    }
+
+    // ------------------------------------------------------------------ geometry
+
+    private fun updateMetrics() {
+        val land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        m = if (land) Metrics.landscape(density) else Metrics.portrait(density)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        refreshTheme()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), (m.totalHeight + navInset).toInt())
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        if (debug) Log.d(TAG, "onSizeChanged: ${w}x$h navInset=$navInset keyH=${m.keyH} bottomPad=${m.bottomPad}")
+        layoutKeys(w)
+        layerDirty = true
+    }
+
+    private fun layoutKeys(w: Int) {
+        if (w <= 0) return
+        Layouts.place(rows, w.toFloat(), m)
+        if (page == Page.LETTERS) Layouts.fillGlideGeometry(rows, glideGeo) else glideGeo.valid = false
+        grid.layout(w.toFloat(), gridTop, gridBottom)
+    }
+
+    /** The key nearest to the touch in the row it is in. Gaps and screen edges belong to the closest key. */
+    private fun keyAt(x: Float, y: Float): Key? {
+        if (rows.isEmpty()) return null
+        val band = Math.floor(((y - m.barH - m.topPad + m.vGap / 2f) / (m.keyH + m.vGap)).toDouble()).toInt()
+        var row = rows[band.coerceIn(0, rows.size - 1)]
+        if (row.isEmpty()) row = rows.last { it.isNotEmpty() }
+        var best: Key? = null
+        var bestD = Float.MAX_VALUE
+        for (k in row) {
+            if (k.kind == KeyKind.SPACER) continue
+            val d = if (x < k.x) k.x - x else if (x > k.x + k.w) x - (k.x + k.w) else 0f
+            if (d < bestD) { bestD = d; best = k }
+        }
+        return best
+    }
+
+    // ------------------------------------------------------------------ drawing
+
+    private fun ensureLayer() {
+        val w = width
+        val h = height
+        if (w <= 0 || h <= 0) return
+        var b = layer
+        if (b == null || b.width != w || b.height != h) {
+            b?.recycle()
+            b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            layer = b
+            layerCanvas = Canvas(b)
+            layerDirty = true
+        }
+        if (layerDirty) {
+            drawStatic(layerCanvas!!)
+            layerDirty = false
+        }
+    }
+
+    private fun drawStatic(c: Canvas) {
+        c.drawColor(theme.background)
+        for (row in rows) for (k in row) if (k.kind != KeyKind.SPACER) drawKey(c, k, false)
+    }
+
+    override fun onDraw(c: Canvas) {
+        ensureLayer()
+        layer?.let { c.drawBitmap(it, 0f, 0f, null) }
+        drawBar(c)
+        if (page == Page.EMOJI) {
+            grid.draw(c, theme)
+            drawTabHighlight(c)
+        }
+        for (row in rows) for (k in row) if (k.pressed && k.kind != KeyKind.SPACER) drawKey(c, k, true)
+        for (p in ptrs) {
+            if (!p.active || p.cursorMode) continue
+            if (p.glide) { drawTrail(c, p); continue }
+            val k = p.key
+            if (p.alt != null) drawAltStrip(c, p)
+            else if (k != null && k.kind == KeyKind.CHAR) drawBubble(c, k)
+        }
+    }
+
+    // ---- bar ----
+
+    private fun drawBar(c: Canvas) {
+        when {
+            searchMode -> drawSearchBar(c)
+            page == Page.EMOJI -> drawSearchPill(c)
+            else -> drawSuggestions(c)
+        }
+    }
+
+    private fun drawSuggestions(c: Canvas) {
+        val slotW = width / 3f
+        if (barPressed in 0..2) {
+            rect.set(slotW * barPressed + dp(4f), dp(4f), slotW * (barPressed + 1) - dp(4f), m.barH - dp(4f))
+            fill.color = theme.pressedBar
+            c.drawRoundRect(rect, dp(8f), dp(8f), fill)
+        }
+        fill.color = theme.divider
+        for (i in 1..2) c.drawRect(slotW * i - 0.5f * density, m.barH * 0.2f, slotW * i + 0.5f * density, m.barH * 0.8f, fill)
+        for (i in 0..2) {
+            val s = suggestions[i] ?: continue
+            val paint = if (i == 1 && suggestionBold) barBold else barText
+            paint.color = theme.text
+            val max = slotW - dp(16f)
+            val shown = if (paint.measureText(s) <= max) s else TextUtils.ellipsize(s, paint, max, TextUtils.TruncateAt.END).toString()
+            drawCentered(c, shown, slotW * i + slotW / 2f, m.barH / 2f, paint)
+        }
+    }
+
+    private fun pillFill(alpha: Int, pressed: Boolean): Int {
+        val base = if (pressed) theme.pressedBar else theme.specialKey
+        return (base and 0x00FFFFFF) or (alpha shl 24)
+    }
+
+    private fun drawSearchPill(c: Canvas) {
+        rect.set(dp(10f), dp(7f), width - dp(10f), m.barH - dp(7f))
+        fill.color = pillFill(150, barPressed == BAR_PILL)
+        c.drawRoundRect(rect, dp(10f), dp(10f), fill)
+        barText.color = theme.subtleText
+        drawCentered(c, "Search Emoji", width / 2f, m.barH / 2f, barText)
+    }
+
+    private fun searchPillRight() = width * 0.4f
+
+    private fun drawSearchBar(c: Canvas) {
+        val right = searchPillRight()
+        rect.set(dp(10f), dp(7f), right, m.barH - dp(7f))
+        fill.color = pillFill(150, false)
+        c.drawRoundRect(rect, dp(10f), dp(10f), fill)
+        val cy = m.barH / 2f
+        val textMax = right - dp(10f) - dp(40f)
+        if (searchQuery.isEmpty()) {
+            queryText.color = theme.subtleText
+            c.drawText("Search", dp(20f), cy - (queryText.ascent() + queryText.descent()) / 2f, queryText)
+        } else {
+            queryText.color = theme.text
+            val shown = if (queryText.measureText(searchQuery) <= textMax) searchQuery
+            else TextUtils.ellipsize(searchQuery, queryText, textMax, TextUtils.TruncateAt.START).toString()
+            c.drawText(shown, dp(20f), cy - (queryText.ascent() + queryText.descent()) / 2f, queryText)
+        }
+        // close button
+        val cx = right - dp(17f)
+        fill.color = if (barPressed == BAR_CLOSE) theme.text else theme.subtleText
+        c.drawCircle(cx, cy, dp(9f), fill)
+        icon.color = theme.specialKey
+        icon.strokeWidth = dp(1.6f)
+        c.drawLine(cx - dp(3.2f), cy - dp(3.2f), cx + dp(3.2f), cy + dp(3.2f), icon)
+        c.drawLine(cx - dp(3.2f), cy + dp(3.2f), cx + dp(3.2f), cy - dp(3.2f), icon)
+        icon.strokeWidth = dp(1.7f)
+        // matches
+        val rx = right + dp(8f)
+        val cell = (width - rx - dp(4f)) / RESULT_SLOTS
+        for (i in 0 until minOf(RESULT_SLOTS, searchResults.size)) {
+            if (barPressed == BAR_RESULT0 + i) {
+                rect.set(rx + cell * i + dp(2f), dp(4f), rx + cell * (i + 1) - dp(2f), m.barH - dp(4f))
+                fill.color = theme.pressedBar
+                c.drawRoundRect(rect, dp(8f), dp(8f), fill)
+            }
+            grid.drawGlyph(c, searchResults[i], rx + cell * i + cell / 2f, cy)
+        }
+    }
+
+    private fun barTargetAt(x: Float): Int = when {
+        searchMode -> {
+            val right = searchPillRight()
+            val rx = right + dp(8f)
+            val cell = (width - rx - dp(4f)) / RESULT_SLOTS
+            when {
+                x >= right - dp(36f) && x <= right + dp(4f) -> BAR_CLOSE
+                x >= rx -> {
+                    val i = ((x - rx) / cell).toInt()
+                    if (i in 0 until minOf(RESULT_SLOTS, searchResults.size)) BAR_RESULT0 + i else -1
+                }
+                else -> -1
+            }
+        }
+        page == Page.EMOJI -> BAR_PILL
+        else -> {
+            val slot = (x / (width / 3f)).toInt().coerceIn(0, 2)
+            if (suggestions[slot] != null) slot else -1
+        }
+    }
+
+    // ---- keys ----
+
+    private fun keyFill(k: Key, pressed: Boolean): Int = when {
+        k.kind == KeyKind.RETURN && returnAccent -> if (pressed) theme.accentPressed else theme.accent
+        k.kind == KeyKind.SHIFT && shiftState != Shift.OFF -> if (pressed) theme.specialKey else theme.letterKey
+        k.kind == KeyKind.CHAR -> theme.letterKey
+        k.kind == KeyKind.SPACE -> if (pressed) theme.specialKey else theme.letterKey
+        else -> if (pressed) theme.letterKey else theme.specialKey
+    }
+
+    private fun drawKey(c: Canvas, k: Key, pressed: Boolean) {
+        val cx = k.x + k.w / 2f
+        val cy = k.y + k.h / 2f
+        if (k.kind == KeyKind.TAB) {
+            drawCentered(c, k.label, cx, cy, tabText)
+            return
+        }
+        fill.color = theme.keyShadow
+        c.drawRoundRect(k.x, k.y + shadowDy, k.x + k.w, k.y + k.h + shadowDy, radius, radius, fill)
+        fill.color = keyFill(k, pressed)
+        c.drawRoundRect(k.x, k.y, k.x + k.w, k.y + k.h, radius, radius, fill)
+        if (cursorActive) return // keys go blank while the space bar is a trackpad
+        when (k.kind) {
+            KeyKind.CHAR -> {
+                val upper = shiftState != Shift.OFF && k.label[0].isLetter()
+                letterText.color = theme.text
+                drawCentered(c, if (upper) k.labelUpper else k.label, cx, cy, letterText)
+            }
+            KeyKind.SHIFT -> drawShift(c, cx, cy)
+            KeyKind.DELETE -> drawDelete(c, cx, cy)
+            KeyKind.GLOBE -> drawGlobe(c, cx, cy)
+            KeyKind.EMOJI -> drawSmiley(c, cx, cy)
+            KeyKind.SPACE, KeyKind.MODE_NUM, KeyKind.MODE_ABC, KeyKind.MODE_SYM, KeyKind.RETURN -> {
+                labelText.color = if (k.kind == KeyKind.RETURN && returnAccent) 0xFFFFFFFF.toInt() else theme.text
+                drawCentered(c, if (k.kind == KeyKind.RETURN) returnLabel else k.label, cx, cy, labelText)
+            }
+            else -> {}
+        }
+    }
+
+    private fun drawTabHighlight(c: Canvas) {
+        val tabs = rows.lastOrNull() ?: return
+        val k = tabs.getOrNull(1 + grid.currentSection()) ?: return
+        fill.color = (theme.text and 0x00FFFFFF) or (34 shl 24)
+        c.drawRoundRect(k.x, k.y + dp(2f), k.x + k.w, k.y + k.h - dp(2f), dp(8f), dp(8f), fill)
+    }
+
+    private fun drawCentered(c: Canvas, s: String, cx: Float, cy: Float, p: Paint) {
+        c.drawText(s, cx, cy - (p.ascent() + p.descent()) / 2f, p)
+    }
+
+    // Icons are drawn from a few lines so they cost no assets.
+    private fun drawShift(c: Canvas, cx: Float, cy0: Float) {
+        val s = dp(9f)
+        val cy = cy0 - dp(1f)
+        path.reset()
+        path.moveTo(cx, cy - s)
+        path.lineTo(cx + s, cy - 0.1f * s)
+        path.lineTo(cx + 0.5f * s, cy - 0.1f * s)
+        path.lineTo(cx + 0.5f * s, cy + 0.85f * s)
+        path.lineTo(cx - 0.5f * s, cy + 0.85f * s)
+        path.lineTo(cx - 0.5f * s, cy - 0.1f * s)
+        path.lineTo(cx - s, cy - 0.1f * s)
+        path.close()
+        icon.color = theme.text
+        icon.style = if (shiftState != Shift.OFF) Paint.Style.FILL_AND_STROKE else Paint.Style.STROKE
+        c.drawPath(path, icon)
+        icon.style = Paint.Style.STROKE
+        if (shiftState == Shift.LOCK) {
+            fill.color = theme.text
+            c.drawRoundRect(cx - dp(5f), cy + dp(11.5f), cx + dp(5f), cy + dp(13.8f), dp(1f), dp(1f), fill)
+        }
+    }
+
+    private fun drawDelete(c: Canvas, cx: Float, cy: Float) {
+        icon.color = theme.text
+        path.reset()
+        path.moveTo(cx - dp(11f), cy)
+        path.lineTo(cx - dp(4f), cy - dp(8f))
+        path.lineTo(cx + dp(10f), cy - dp(8f))
+        path.lineTo(cx + dp(10f), cy + dp(8f))
+        path.lineTo(cx - dp(4f), cy + dp(8f))
+        path.close()
+        c.drawPath(path, icon)
+        c.drawLine(cx, cy - dp(3.5f), cx + dp(7f), cy + dp(3.5f), icon)
+        c.drawLine(cx + dp(7f), cy - dp(3.5f), cx, cy + dp(3.5f), icon)
+    }
+
+    private fun drawGlobe(c: Canvas, cx: Float, cy: Float) {
+        icon.color = theme.text
+        val r = dp(9f)
+        c.drawCircle(cx, cy, r, icon)
+        rect.set(cx - dp(4f), cy - r, cx + dp(4f), cy + r)
+        c.drawOval(rect, icon)
+        c.drawLine(cx - r, cy, cx + r, cy, icon)
+        c.drawLine(cx - dp(7f), cy - dp(4.5f), cx + dp(7f), cy - dp(4.5f), icon)
+        c.drawLine(cx - dp(7f), cy + dp(4.5f), cx + dp(7f), cy + dp(4.5f), icon)
+    }
+
+    private fun drawSmiley(c: Canvas, cx: Float, cy: Float) {
+        icon.color = theme.text
+        c.drawCircle(cx, cy, dp(9f), icon)
+        fill.color = theme.text
+        c.drawCircle(cx - dp(3.2f), cy - dp(2.6f), dp(1.2f), fill)
+        c.drawCircle(cx + dp(3.2f), cy - dp(2.6f), dp(1.2f), fill)
+        path.reset()
+        path.moveTo(cx - dp(4.6f), cy + dp(2.2f))
+        path.quadTo(cx, cy + dp(7f), cx + dp(4.6f), cy + dp(2.2f))
+        c.drawPath(path, icon)
+    }
+
+    // ---- popups ----
+
+    private fun bubbleBounds(k: Key, out: RectF) {
+        val bw = k.w * 1.62f
+        val bh = m.keyH * 1.2f
+        val l = (k.x + k.w / 2f - bw / 2f).coerceIn(dp(2f), width - dp(2f) - bw)
+        out.set(l, k.y - bh, l + bw, k.y + k.h)
+    }
+
+    /** The iOS-style bubble: a wide rounded cap above the key that narrows into the key itself. */
+    private fun drawBubble(c: Canvas, k: Key) {
+        bubbleBounds(k, rect)
+        val l = rect.left
+        val r = rect.right
+        val top = rect.top
+        val neck = k.y
+        val bottom = k.y + k.h
+        val kl = k.x
+        val kr = k.x + k.w
+        val rad = dp(10f)
+        val kRad = dp(6f)
+        val curve = m.keyH * 0.33f
+        path.reset()
+        path.moveTo(l + rad, top)
+        path.lineTo(r - rad, top)
+        path.quadTo(r, top, r, top + rad)
+        path.lineTo(r, neck - dp(4f))
+        path.cubicTo(r, neck + dp(4f), kr, neck - dp(2f), kr, neck + curve)
+        path.lineTo(kr, bottom - kRad)
+        path.quadTo(kr, bottom, kr - kRad, bottom)
+        path.lineTo(kl + kRad, bottom)
+        path.quadTo(kl, bottom, kl, bottom - kRad)
+        path.lineTo(kl, neck + curve)
+        path.cubicTo(kl, neck - dp(2f), l, neck + dp(4f), l, neck - dp(4f))
+        path.lineTo(l, top + rad)
+        path.quadTo(l, top, l + rad, top)
+        path.close()
+        fill.color = theme.keyShadow
+        c.save(); c.translate(0f, shadowDy); c.drawPath(path, fill); c.restore()
+        fill.color = theme.letterKey
+        c.drawPath(path, fill)
+        bubbleText.color = theme.text
+        val label = if (shiftState != Shift.OFF && k.label[0].isLetter()) k.labelUpper else k.label
+        drawCentered(c, label, (l + r) / 2f, top + (neck - top) * 0.52f, bubbleText)
+    }
+
+    private fun drawAltStrip(c: Canvas, p: Ptr) {
+        val chars = p.alt ?: return
+        val k = p.anchor
+        val n = chars.size
+        val h = m.keyH * 1.15f
+        val top = k.y - h - dp(10f)
+        rect.set(p.altLeft - dp(4f), top, p.altLeft + n * p.altCell + dp(4f), top + h)
+        fill.color = theme.keyShadow
+        c.drawRoundRect(rect.left, rect.top + shadowDy, rect.right, rect.bottom + shadowDy, dp(10f), dp(10f), fill)
+        fill.color = theme.letterKey
+        c.drawRoundRect(rect, dp(10f), dp(10f), fill)
+        for (cell in 0 until n) {
+            val idx = if (p.altRtl) n - 1 - cell else cell
+            val cx = p.altLeft + cell * p.altCell + p.altCell / 2f
+            if (idx == p.altIndex) {
+                fill.color = theme.altHighlight
+                c.drawRoundRect(p.altLeft + cell * p.altCell + dp(1f), top + dp(4f), p.altLeft + (cell + 1) * p.altCell - dp(1f), top + h - dp(4f), dp(7f), dp(7f), fill)
+                altText.color = 0xFFFFFFFF.toInt()
+            } else altText.color = theme.text
+            val s = chars[idx]
+            drawCentered(c, if (!p.altEmoji && shiftState != Shift.OFF) s.uppercase() else s, cx, top + h / 2f, altText)
+        }
+    }
+
+    /** The glide trail: a soft wide stroke under a bright thin one, plus a dot under the finger. */
+    private fun drawTrail(c: Canvas, p: Ptr) {
+        val n = p.gn
+        if (n < 2) return
+        val from = maxOf(0, n - TRAIL_POINTS)
+        path.reset()
+        path.moveTo(p.gx[from], p.gy[from])
+        for (i in from + 1 until n - 1) path.quadTo(p.gx[i], p.gy[i], (p.gx[i] + p.gx[i + 1]) / 2f, (p.gy[i] + p.gy[i + 1]) / 2f)
+        path.lineTo(p.gx[n - 1], p.gy[n - 1])
+        trail.strokeWidth = dp(11f)
+        trail.color = (theme.accent and 0x00FFFFFF) or (70 shl 24)
+        c.drawPath(path, trail)
+        trail.strokeWidth = dp(4.5f)
+        trail.color = (theme.accent and 0x00FFFFFF) or (235 shl 24)
+        c.drawPath(path, trail)
+        fill.color = (theme.text and 0x00FFFFFF) or (60 shl 24)
+        c.drawCircle(p.gx[n - 1], p.gy[n - 1], dp(14f), fill)
+    }
+
+    // ------------------------------------------------------------------ touch
+
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (page == Page.EMOJI) {
+            val vt = velocity ?: VelocityTracker.obtain().also { velocity = it }
+            vt.addMovement(e)
+        }
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                val i = e.actionIndex
+                down(e.getPointerId(i), e.getX(i), e.getY(i))
+            }
+            MotionEvent.ACTION_MOVE -> for (i in 0 until e.pointerCount) move(e.getPointerId(i), e.getX(i), e.getY(i))
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                val i = e.actionIndex
+                up(e.getPointerId(i), e.getX(i), e.getY(i), cancel = false)
+            }
+            MotionEvent.ACTION_CANCEL -> for (i in 0 until e.pointerCount) up(e.getPointerId(i), e.getX(i), e.getY(i), cancel = true)
+        }
+        return true
+    }
+
+    private fun down(id: Int, x: Float, y: Float) {
+        val p = ptrs.getOrNull(id) ?: return
+        cancelTimers(p)
+        p.reset()
+        p.active = true
+        p.downX = x
+        p.downY = y
+        p.lastX = x
+        // Glide typing is for one finger on its own: a second finger cancels it, and a finger that lands while another
+        // is down (two-thumb typing) can never start one.
+        p.noGlide = ptrs.any { it !== p && it.active }
+        for (o in ptrs) if (o !== p && o.active) {
+            if (o.glide) cancelGlide(o) else o.noGlide = true
+        }
+        when {
+            y < m.barH -> {
+                p.barTarget = barTargetAt(x)
+                if (p.barTarget >= 0) { barPressed = p.barTarget; invalidate() }
+            }
+            page == Page.EMOJI && y < gridBottom -> gridDown(p, x, y)
+            else -> keyDown(p, x, y)
+        }
+    }
+
+    private fun keyDown(p: Ptr, x: Float, y: Float) {
+        val k = keyAt(x, y) ?: return
+        p.key = k
+        k.pressed = true
+        feedback(k)
+        when (k.kind) {
+            KeyKind.DELETE -> {
+                callbacks?.onDelete(false)
+                handler.postDelayed(p.repeatRun, REPEAT_START_MS)
+            }
+            KeyKind.SPACE, KeyKind.GLOBE -> handler.postDelayed(p.longRun, LONG_PRESS_MS)
+            KeyKind.CHAR -> {
+                if (k.alts.isNotEmpty()) handler.postDelayed(p.longRun, LONG_PRESS_MS)
+                if (canGlide(p)) addPoint(p, x, y)
+            }
+            else -> {}
+        }
+        invalidate()
+    }
+
+    private fun gridDown(p: Ptr, x: Float, y: Float) {
+        scroller.forceFinished(true)
+        p.grid = true
+        p.emoji = grid.emojiAt(x, y)
+        val e = p.emoji ?: return
+        if (hapticsOn) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        if (e.variants.isNotEmpty()) handler.postDelayed(p.longRun, LONG_PRESS_MS)
+    }
+
+    private fun move(id: Int, x: Float, y: Float) {
+        val p = ptrs.getOrNull(id) ?: return
+        if (!p.active) return
+        if (p.grid) { gridMove(p, x); return }
+        if (p.cursorMode) {
+            p.cursorAcc += x - p.lastX
+            p.lastX = x
+            val step = dp(9f)
+            val steps = (p.cursorAcc / step).toInt()
+            if (steps != 0) { callbacks?.onCursorMove(steps); p.cursorAcc -= steps * step }
+            return
+        }
+        val chars = p.alt
+        if (chars != null) {
+            val cell = ((x - p.altLeft) / p.altCell).toInt().coerceIn(0, chars.size - 1)
+            val idx = if (p.altRtl) chars.size - 1 - cell else cell
+            if (idx != p.altIndex) { p.altIndex = idx; invalidate() }
+            return
+        }
+        if (p.glide) {
+            addPoint(p, x, y)
+            val now = SystemClock.uptimeMillis()
+            if (now - p.lastProgress >= GLIDE_PROGRESS_MS) {
+                p.lastProgress = now
+                callbacks?.onGlideProgress(p.gx, p.gy, p.gn, glideGeo)
+            }
+            invalidate()
+            return
+        }
+        val k = p.key ?: return
+        if (k.kind != KeyKind.CHAR) return
+        if (canGlide(p)) {
+            addPoint(p, x, y)
+            if (Math.hypot((x - p.downX).toDouble(), (y - p.downY).toDouble()) > k.w * GLIDE_START_DISTANCE || p.pathLen > k.w * GLIDE_START_PATH) {
+                startGlide(p, k)
+                return
+            }
+        }
+        val nk = keyAt(x, y)
+        if (nk != null && nk !== k && nk.kind == KeyKind.CHAR) {
+            handler.removeCallbacks(p.longRun)
+            k.pressed = false
+            nk.pressed = true
+            p.key = nk
+            invalidate()
+            if (nk.alts.isNotEmpty()) handler.postDelayed(p.longRun, LONG_PRESS_MS)
+        }
+    }
+
+    private fun gridMove(p: Ptr, x: Float) {
+        val chars = p.alt
+        if (chars != null) {
+            val cell = ((x - p.altLeft) / p.altCell).toInt().coerceIn(0, chars.size - 1)
+            val idx = if (p.altRtl) chars.size - 1 - cell else cell
+            if (idx != p.altIndex) { p.altIndex = idx; invalidate() }
+            return
+        }
+        if (!p.dragging && Math.abs(x - p.downX) > touchSlop) {
+            p.dragging = true
+            handler.removeCallbacks(p.longRun)
+        }
+        if (p.dragging) {
+            grid.scrollBy(p.lastX - x)
+            p.lastX = x
+            invalidate()
+        }
+    }
+
+    private fun up(id: Int, x: Float, y: Float, cancel: Boolean) {
+        val p = ptrs.getOrNull(id) ?: return
+        if (!p.active) return
+        cancelTimers(p)
+        val k = p.key
+        when {
+            p.barTarget >= 0 -> barUp(p, x, y, cancel)
+            p.grid -> gridUp(p, id, cancel)
+            p.glide -> {
+                if (cancel) callbacks?.onGlideCancel()
+                else callbacks?.onGlideEnd(p.gx, p.gy, p.gn, glideGeo)
+                invalidate()
+            }
+            k != null -> keyUp(p, k, cancel)
+        }
+        p.reset()
+    }
+
+    private fun barUp(p: Ptr, x: Float, y: Float, cancel: Boolean) {
+        val target = p.barTarget
+        barPressed = -1
+        invalidate()
+        if (cancel || y >= m.barH || barTargetAt(x) != target) return
+        when {
+            target in 0..2 -> callbacks?.onSuggestion(target)
+            target == BAR_PILL -> callbacks?.onEmojiSearch(true)
+            target == BAR_CLOSE -> callbacks?.onEmojiSearch(false)
+            target >= BAR_RESULT0 -> callbacks?.onEmojiResult(target - BAR_RESULT0)
+        }
+    }
+
+    private fun gridUp(p: Ptr, id: Int, cancel: Boolean) {
+        val chars = p.alt
+        val e = p.emoji
+        when {
+            cancel -> {}
+            chars != null -> callbacks?.onEmoji(chars[p.altIndex])
+            p.dragging -> {
+                val vt = velocity
+                if (vt != null) {
+                    vt.computeCurrentVelocity(1000, maxFling)
+                    scroller.fling(grid.scrollX.toInt(), 0, (-vt.getXVelocity(id)).toInt(), 0, 0, grid.maxScroll().toInt(), 0, 0)
+                }
+            }
+            e != null -> callbacks?.onEmoji(e.char)
+        }
+        velocity?.clear()
+        invalidate()
+    }
+
+    private fun keyUp(p: Ptr, k: Key, cancel: Boolean) {
+        k.pressed = false
+        val wasCursor = p.cursorMode
+        val chars = p.alt
+        if (!cancel && !wasCursor) {
+            if (chars != null) callbacks?.onText(chars[p.altIndex])
+            else when (k.kind) {
+                KeyKind.CHAR -> callbacks?.onText(k.label)
+                KeyKind.SHIFT -> callbacks?.onShift()
+                KeyKind.SPACE -> if (!p.longFired) callbacks?.onSpace()
+                KeyKind.RETURN -> callbacks?.onReturn()
+                KeyKind.GLOBE -> if (!p.longFired) callbacks?.onGlobe()
+                KeyKind.EMOJI -> if (searchMode) callbacks?.onEmojiSearch(false) else setPage(Page.EMOJI)
+                KeyKind.TAB -> scrollToTab(k)
+                KeyKind.MODE_NUM -> setPage(Page.NUMBERS)
+                KeyKind.MODE_ABC -> setPage(Page.LETTERS)
+                KeyKind.MODE_SYM -> setPage(Page.SYMBOLS)
+                else -> {}
+            }
+        }
+        if (wasCursor) {
+            cursorActive = ptrs.any { it !== p && it.active && it.cursorMode }
+            layerDirty = true
+        }
+        invalidate()
+    }
+
+    private fun scrollToTab(k: Key) {
+        val tabs = rows.lastOrNull() ?: return
+        val section = tabs.indexOf(k) - 1
+        if (section !in 0 until EmojiGrid.SECTIONS) return
+        val target = grid.sectionStartX(section)
+        scroller.startScroll(grid.scrollX.toInt(), 0, (target - grid.scrollX).toInt(), 0, 260)
+        postInvalidateOnAnimation()
+    }
+
+    override fun computeScroll() {
+        if (scroller.computeScrollOffset()) {
+            grid.scrollX = scroller.currX.toFloat().coerceIn(0f, grid.maxScroll())
+            postInvalidateOnAnimation()
+        }
+    }
+
+    // ---- glide ----
+
+    private fun canGlide(p: Ptr) = !p.noGlide && page == Page.LETTERS && !searchMode && glideGeo.valid && callbacks != null
+
+    private fun addPoint(p: Ptr, x: Float, y: Float) {
+        if (p.gn > 0) {
+            val dx = x - p.gx[p.gn - 1]
+            val dy = y - p.gy[p.gn - 1]
+            val d = Math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+            if (d < dp(1.5f)) return
+            p.pathLen += d
+        }
+        if (p.gn == MAX_PATH) { // keep every second point so a long path still fits
+            for (i in 0 until MAX_PATH / 2) { p.gx[i] = p.gx[2 * i]; p.gy[i] = p.gy[2 * i] }
+            p.gn = MAX_PATH / 2
+        }
+        p.gx[p.gn] = x
+        p.gy[p.gn] = y
+        p.gn++
+    }
+
+    private fun startGlide(p: Ptr, k: Key) {
+        cancelTimers(p)
+        k.pressed = false
+        p.glide = true
+        p.lastProgress = SystemClock.uptimeMillis()
+        callbacks?.onGlideProgress(p.gx, p.gy, p.gn, glideGeo)
+        invalidate()
+    }
+
+    private fun cancelGlide(p: Ptr) {
+        p.glide = false
+        p.gn = 0
+        p.pathLen = 0f
+        p.noGlide = true
+        callbacks?.onGlideCancel()
+        invalidate()
+    }
+
+    // ---- timers ----
+
+    private fun cancelTimers(p: Ptr) {
+        handler.removeCallbacks(p.longRun)
+        handler.removeCallbacks(p.repeatRun)
+    }
+
+    private fun setupStrip(p: Ptr, chars: List<String>, cell: Float) {
+        val a = p.anchor
+        p.alt = chars
+        p.altIndex = 0
+        p.altCell = cell
+        p.altRtl = a.x + a.w / 2f > width / 2f
+        val stripW = chars.size * cell
+        val raw = if (p.altRtl) a.x + a.w + dp(4f) - stripW else a.x - dp(4f)
+        p.altLeft = raw.coerceIn(dp(6f), width - dp(6f) - stripW)
+        p.longFired = true
+        if (hapticsOn) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        invalidate()
+    }
+
+    private fun onLongPress(p: Ptr) {
+        if (!p.active) return
+        if (p.grid) {
+            val e = p.emoji ?: return
+            grid.cellRect(p.downX, p.downY, rect)
+            p.anchor.x = rect.left; p.anchor.y = rect.top; p.anchor.w = rect.width(); p.anchor.h = rect.height()
+            p.altEmoji = true
+            setupStrip(p, listOf(e.char) + e.variants, maxOf(dp(40f), rect.width()))
+            return
+        }
+        val k = p.key ?: return
+        when (k.kind) {
+            KeyKind.SPACE -> {
+                p.cursorMode = true
+                p.longFired = true
+                cursorActive = true
+                layerDirty = true
+                if (hapticsOn) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                invalidate()
+            }
+            KeyKind.GLOBE -> { p.longFired = true; callbacks?.onGlobeLong() }
+            KeyKind.CHAR -> {
+                if (p.glide) return
+                p.anchor.x = k.x; p.anchor.y = k.y; p.anchor.w = k.w; p.anchor.h = k.h
+                p.altEmoji = false
+                p.gn = 0 // an open accent strip means this is not a glide
+                p.noGlide = true
+                setupStrip(p, listOf(k.label) + k.alts, maxOf(dp(34f), k.w))
+            }
+            else -> {}
+        }
+    }
+
+    /** Held delete: repeats, speeding up, then deletes whole words. */
+    private fun onRepeat(p: Ptr) {
+        if (!p.active || p.key?.kind != KeyKind.DELETE) return
+        p.deleteCount++
+        callbacks?.onDelete(p.deleteCount > WORD_DELETE_AFTER)
+        val delay = if (p.deleteCount > WORD_DELETE_AFTER) 120L else maxOf(35L, 70L - p.deleteCount * 2L)
+        handler.postDelayed(p.repeatRun, delay)
+    }
+
+    private fun feedback(k: Key) {
+        if (hapticsOn) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        if (soundOn) {
+            val fx = when (k.kind) {
+                KeyKind.SPACE -> AudioManager.FX_KEYPRESS_SPACEBAR
+                KeyKind.DELETE -> AudioManager.FX_KEYPRESS_DELETE
+                KeyKind.RETURN -> AudioManager.FX_KEYPRESS_RETURN
+                else -> AudioManager.FX_KEYPRESS_STANDARD
+            }
+            audio.playSoundEffect(fx)
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        ptrs.forEach { cancelTimers(it); it.reset() }
+        rows.forEach { r -> r.forEach { it.pressed = false } }
+        cursorActive = false
+        velocity?.recycle()
+        velocity = null
+        layer?.recycle()
+        layer = null
+        layerCanvas = null
+    }
+
+    private companion object {
+        const val TAG = "KB"
+        const val MAX_POINTERS = 10
+        const val MAX_PATH = 256
+        const val TRAIL_POINTS = 60
+        const val LONG_PRESS_MS = 380L
+        const val REPEAT_START_MS = 400L
+        const val GLIDE_PROGRESS_MS = 70L
+        const val WORD_DELETE_AFTER = 14
+        const val GLIDE_START_DISTANCE = 0.95f
+        const val GLIDE_START_PATH = 1.4f
+        const val RESULT_SLOTS = 5
+        const val BAR_PILL = 10
+        const val BAR_CLOSE = 11
+        const val BAR_RESULT0 = 20
+    }
+}

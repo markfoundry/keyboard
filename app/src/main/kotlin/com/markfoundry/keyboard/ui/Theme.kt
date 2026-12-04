@@ -1,0 +1,51 @@
+package com.markfoundry.keyboard.ui
+
+import android.content.res.Configuration
+import android.graphics.Color
+
+/** Flat colour sets for the light and dark keyboard. Values are tuned by eye against a real iOS keyboard. */
+class Theme(
+    val background: Int,
+    val letterKey: Int,
+    val specialKey: Int,
+    val keyShadow: Int,
+    val text: Int,
+    val subtleText: Int,
+    val divider: Int,
+    val pressedBar: Int,
+    val accent: Int,
+    val accentPressed: Int,
+    val altHighlight: Int,
+) {
+    companion object {
+        val LIGHT = Theme(
+            background = Color.parseColor("#D1D4D9"),
+            letterKey = Color.parseColor("#FFFFFF"),
+            specialKey = Color.parseColor("#ACB1BA"),
+            keyShadow = Color.parseColor("#898A8D"),
+            text = Color.parseColor("#000000"),
+            subtleText = Color.parseColor("#60636B"),
+            divider = Color.parseColor("#B9BCC2"),
+            pressedBar = Color.parseColor("#C1C4CA"),
+            accent = Color.parseColor("#007AFF"),
+            accentPressed = Color.parseColor("#0062CC"),
+            altHighlight = Color.parseColor("#007AFF"),
+        )
+        val DARK = Theme(
+            background = Color.parseColor("#2A2A2C"),
+            letterKey = Color.parseColor("#6B6B6D"),
+            specialKey = Color.parseColor("#48484A"),
+            keyShadow = Color.parseColor("#161617"),
+            text = Color.parseColor("#FFFFFF"),
+            subtleText = Color.parseColor("#B0B0B5"),
+            divider = Color.parseColor("#454548"),
+            pressedBar = Color.parseColor("#3A3A3C"),
+            accent = Color.parseColor("#0A84FF"),
+            accentPressed = Color.parseColor("#0766CC"),
+            altHighlight = Color.parseColor("#0A84FF"),
+        )
+
+        fun forConfig(c: Configuration): Theme =
+            if ((c.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES) DARK else LIGHT
+    }
+}
