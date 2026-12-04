@@ -204,6 +204,13 @@ class InputControllerTest {
         assertEquals("teh ", editor.text.toString())
     }
 
+    @Test fun dotComIsTypedAsItIsEvenWithShiftOn() {
+        open(FieldConfig.PLAIN)
+        now += 1_000; controller.onShift()
+        controller.onText(".com")
+        assertEquals(".com", editor.text.toString())
+    }
+
     @Test fun deleteByWordRemovesTheWholeWord() {
         type("so big world")
         controller.onDelete(true)

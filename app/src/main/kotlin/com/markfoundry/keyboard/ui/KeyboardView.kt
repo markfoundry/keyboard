@@ -64,7 +64,8 @@ class KeyboardView(context: Context) : View(context) {
     private var page = Page.LETTERS
     private var showEmoji = true
     private var showGlobe = false
-    private var rows: List<List<Key>> = Layouts.build(page, showEmoji, showGlobe)
+    private var keySet = KeySet.TEXT
+    private var rows: List<List<Key>> = Layouts.build(page, showEmoji, showGlobe, keySet)
     private var shiftState = Shift.OFF
     private var returnLabel = "return"
     private var returnAccent = false
@@ -96,6 +97,7 @@ class KeyboardView(context: Context) : View(context) {
     private val queryText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.LEFT; textSize = dp(16f) }
     private val bubbleText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(34f) }
     private val altText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(25f) }
+    private val altSmallText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(18f) }
     private val tabText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(20f) }
     private val icon = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; strokeWidth = dp(1.7f); strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
@@ -140,6 +142,7 @@ class KeyboardView(context: Context) : View(context) {
         var altCell = 0f
         var altRtl = false
         var altEmoji = false
+        var altSmall = false
         val anchor = Key(KeyKind.CHAR, "", 1f)
 
         var noGlide = false
@@ -156,7 +159,7 @@ class KeyboardView(context: Context) : View(context) {
         fun reset() {
             active = false; key = null; barTarget = -1; grid = false; emoji = null; dragging = false
             cursorMode = false; cursorAcc = 0f; longFired = false; deleteCount = 0
-            alt = null; altIndex = 0; altEmoji = false
+            alt = null; altIndex = 0; altEmoji = false; altSmall = false
             noGlide = false; glide = false; pathLen = 0f; gn = 0
         }
     }
@@ -186,6 +189,13 @@ class KeyboardView(context: Context) : View(context) {
     fun setKeyConfig(emoji: Boolean, globe: Boolean) {
         if (emoji == showEmoji && globe == showGlobe) return
         showEmoji = emoji; showGlobe = globe
+        rebuild()
+    }
+
+    /** The keys this field gets: email and web addresses change the bottom row. */
+    fun setKeySet(keys: KeySet) {
+        if (keys == keySet) return
+        keySet = keys
         rebuild()
     }
 
@@ -244,7 +254,7 @@ class KeyboardView(context: Context) : View(context) {
         rows.forEach { r -> r.forEach { it.pressed = false } }
         cursorActive = false
         barPressed = -1
-        rows = Layouts.build(page, showEmoji, showGlobe)
+        rows = Layouts.build(page, showEmoji, showGlobe, keySet)
         layoutKeys(width)
         layerDirty = true
         invalidate()
@@ -334,7 +344,7 @@ class KeyboardView(context: Context) : View(context) {
             if (p.glide) { drawTrail(c, p); continue }
             val k = p.key
             if (p.alt != null) drawAltStrip(c, p)
-            else if (k != null && k.kind == KeyKind.CHAR) drawBubble(c, k)
+            else if (k != null && k.kind == KeyKind.CHAR && showsBubble(k)) drawBubble(c, k)
         }
     }
 
@@ -446,7 +456,7 @@ class KeyboardView(context: Context) : View(context) {
     private fun keyFill(k: Key, pressed: Boolean): Int = when {
         k.kind == KeyKind.RETURN && returnAccent -> if (pressed) theme.accentPressed else theme.accent
         k.kind == KeyKind.SHIFT && shiftState != Shift.OFF -> if (pressed) theme.specialKey else theme.letterKey
-        k.kind == KeyKind.CHAR -> theme.letterKey
+        k.kind == KeyKind.CHAR -> if (pressed && !showsBubble(k)) theme.specialKey else theme.letterKey
         k.kind == KeyKind.SPACE -> if (pressed) theme.specialKey else theme.letterKey
         else -> if (pressed) theme.letterKey else theme.specialKey
     }
@@ -465,9 +475,14 @@ class KeyboardView(context: Context) : View(context) {
         if (cursorActive) return // keys go blank while the space bar is a trackpad
         when (k.kind) {
             KeyKind.CHAR -> {
-                val upper = shiftState != Shift.OFF && k.label[0].isLetter()
-                letterText.color = theme.text
-                drawCentered(c, if (upper) k.labelUpper else k.label, cx, cy, letterText)
+                if (k.label.length > 1) {
+                    labelText.color = theme.text
+                    drawCentered(c, k.label, cx, cy, labelText)
+                } else {
+                    val upper = shiftState != Shift.OFF && k.label[0].isLetter()
+                    letterText.color = theme.text
+                    drawCentered(c, if (upper) k.labelUpper else k.label, cx, cy, letterText)
+                }
             }
             KeyKind.SHIFT -> drawShift(c, cx, cy)
             KeyKind.DELETE -> drawDelete(c, cx, cy)
@@ -480,6 +495,9 @@ class KeyboardView(context: Context) : View(context) {
             else -> {}
         }
     }
+
+    /** A key pops up a bubble when pressed; keys without one (".com") darken instead. */
+    private fun showsBubble(k: Key) = k.label.length == 1
 
     private fun drawTabHighlight(c: Canvas) {
         val tabs = rows.lastOrNull() ?: return
@@ -618,7 +636,8 @@ class KeyboardView(context: Context) : View(context) {
                 altText.color = 0xFFFFFFFF.toInt()
             } else altText.color = theme.text
             val s = chars[idx]
-            drawCentered(c, if (!p.altEmoji && shiftState != Shift.OFF) s.uppercase() else s, cx, top + h / 2f, altText)
+            val paint = if (p.altSmall) altSmallText.also { it.color = altText.color } else altText
+            drawCentered(c, if (!p.altEmoji && shiftState != Shift.OFF && s.length == 1) s.uppercase() else s, cx, top + h / 2f, paint)
         }
     }
 
@@ -964,7 +983,11 @@ class KeyboardView(context: Context) : View(context) {
                 p.altEmoji = false
                 p.gn = 0 // an open accent strip means this is not a glide
                 p.noGlide = true
-                setupStrip(p, listOf(k.label) + k.alts, maxOf(dp(34f), k.w))
+                val strip = listOf(k.label) + k.alts
+                // Endings like ".co.uk" get smaller text and cells sized to the longest one, so five fit across.
+                p.altSmall = strip.any { it.length > 1 }
+                val cell = if (p.altSmall) strip.maxOf { altSmallText.measureText(it) } + dp(14f) else maxOf(dp(34f), k.w)
+                setupStrip(p, strip, cell)
             }
             else -> {}
         }

@@ -145,6 +145,7 @@ class KeyboardService : InputMethodService() {
             v.glideOn = config.glide
             v.refreshTheme()
             v.setKeyConfig(emoji = true, globe = shouldOfferSwitchingToNextInputMethod())
+            v.setKeySet(FieldRules.keySet(info.inputType))
             // Apps restart input all the time. Only a genuinely new field resets the page, so someone typing numbers
             // is not thrown back to letters.
             if (!restarting) v.setPage(if (FieldRules.startsOnNumbers(info.inputType)) Page.NUMBERS else Page.LETTERS)

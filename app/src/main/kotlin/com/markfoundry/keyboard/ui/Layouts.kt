@@ -11,6 +11,16 @@ object Page {
     const val EMOJI = 3
 }
 
+/** What a text field is for, which decides the keys it gets. */
+enum class FieldKind { TEXT, EMAIL, URL, NUMBER, PHONE }
+
+/** The keys for one field. [decimal] and [signed] only matter on the number pad. */
+data class KeySet(val kind: FieldKind, val decimal: Boolean = false, val signed: Boolean = false) {
+    companion object {
+        val TEXT = KeySet(FieldKind.TEXT)
+    }
+}
+
 object Shift {
     const val OFF = 0
     const val ONCE = 1
@@ -54,6 +64,8 @@ object Layouts {
         "/" to "\\", "." to "…", "&" to "§", "%" to "‰",
     )
 
+    private val DOT_COM_ALTS = listOf(".net", ".org", ".edu", ".co.uk")
+
     /** One icon per emoji tab: Frequently Used, then the eight groups in order. */
     val EMOJI_TAB_ICONS = listOf("🕘", "😀", "🐻", "🍔", "⚽", "🚗", "💡", "🔣", "🏁")
 
@@ -62,31 +74,45 @@ object Layouts {
 
     private fun spacer(weight: Float) = Key(KeyKind.SPACER, "", weight)
 
-    /** mode key, optional emoji and globe keys, a space bar that takes whatever width is left, and return. */
-    private fun bottomRow(mode: KeyKind, modeLabel: String, showEmoji: Boolean, showGlobe: Boolean): List<Key> {
-        val row = ArrayList<Key>(5)
+    /**
+     * Mode key, optional emoji and globe keys, a space bar that takes whatever width is left, and return. Email
+     * addresses trade some of the space bar for @ and a full stop; web addresses drop it for . / and .com.
+     */
+    private fun bottomRow(mode: KeyKind, modeLabel: String, showEmoji: Boolean, showGlobe: Boolean, kind: FieldKind): List<Key> {
+        val row = ArrayList<Key>(6)
         var used = 2.5f
         val modeWeight = if (showEmoji || showGlobe) 1.25f else 1.5f
         row += Key(mode, modeLabel, modeWeight); used += modeWeight
         if (showEmoji) { row += Key(KeyKind.EMOJI, "", 1.25f); used += 1.25f }
         if (showGlobe) { row += Key(KeyKind.GLOBE, "", 1.25f); used += 1.25f }
-        row += Key(KeyKind.SPACE, "space", 10f - used)
+        val left = 10f - used
+        when (kind) {
+            FieldKind.EMAIL -> {
+                row += Key(KeyKind.SPACE, "space", left - 2f)
+                row += chars("@.")
+            }
+            FieldKind.URL -> {
+                row += chars("./", left * 0.3f)
+                row += Key(KeyKind.CHAR, ".com", left * 0.4f, DOT_COM_ALTS)
+            }
+            else -> row += Key(KeyKind.SPACE, "space", left)
+        }
         row += Key(KeyKind.RETURN, "return", 2.5f)
         return row
     }
 
-    fun build(page: Int, showEmoji: Boolean, showGlobe: Boolean): List<List<Key>> = when (page) {
+    fun build(page: Int, showEmoji: Boolean, showGlobe: Boolean, keys: KeySet = KeySet.TEXT): List<List<Key>> = when (page) {
         Page.NUMBERS -> listOf(
             chars("1234567890"),
             chars("-/:;()$&@\""),
             listOf(Key(KeyKind.MODE_SYM, "#+=", 1.5f)) + chars(".,?!'", 1.4f) + Key(KeyKind.DELETE, "", 1.5f),
-            bottomRow(KeyKind.MODE_ABC, "ABC", showEmoji, showGlobe),
+            bottomRow(KeyKind.MODE_ABC, "ABC", showEmoji, showGlobe, keys.kind),
         )
         Page.SYMBOLS -> listOf(
             chars("[]{}#%^*+="),
             chars("_\\|~<>€£¥•"),
             listOf(Key(KeyKind.MODE_NUM, "123", 1.5f)) + chars(".,?!'", 1.4f) + Key(KeyKind.DELETE, "", 1.5f),
-            bottomRow(KeyKind.MODE_ABC, "ABC", showEmoji, showGlobe),
+            bottomRow(KeyKind.MODE_ABC, "ABC", showEmoji, showGlobe, keys.kind),
         )
         // The emoji grid is drawn by the view; only the bottom row (ABC, the tabs, delete) is made of keys.
         Page.EMOJI -> listOf(
@@ -99,7 +125,7 @@ object Layouts {
             chars("qwertyuiop"),
             listOf(spacer(0.5f)) + chars("asdfghjkl") + spacer(0.5f),
             listOf(Key(KeyKind.SHIFT, "", 1.5f)) + chars("zxcvbnm") + Key(KeyKind.DELETE, "", 1.5f),
-            bottomRow(KeyKind.MODE_NUM, "123", showEmoji, showGlobe),
+            bottomRow(KeyKind.MODE_NUM, "123", showEmoji, showGlobe, keys.kind),
         )
     }
 

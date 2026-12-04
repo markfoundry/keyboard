@@ -143,7 +143,7 @@ class InputController(
         if (emojiSearch) { searchType(raw); return }
         val smart = spaceAfterPick
         spaceAfterPick = false
-        val text = if (shift != Shift.OFF) raw.uppercase() else raw
+        val text = if (shift != Shift.OFF && raw.length == 1) raw.uppercase() else raw // ".com" stays as it is
         lastKeyWasSpace = false
         if (!trackWord) {
             undo = null

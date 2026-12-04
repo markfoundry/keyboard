@@ -7,7 +7,10 @@ import android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
 import android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
 import android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
 import android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+import android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
 import android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+import android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_SUBJECT
+import android.text.InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
 import android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
 import android.text.InputType.TYPE_TEXT_VARIATION_URI
 import android.view.inputmethod.EditorInfo.IME_ACTION_DONE
@@ -17,6 +20,7 @@ import android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
 import com.markfoundry.keyboard.ime.FieldConfig
 import com.markfoundry.keyboard.ime.FieldRules
 import com.markfoundry.keyboard.ime.TypingPrefs
+import com.markfoundry.keyboard.ui.FieldKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -48,6 +52,23 @@ class FieldRulesTest {
             val c = config(TYPE_CLASS_TEXT or variation or TYPE_TEXT_FLAG_CAP_SENTENCES)
             assertFalse(c.suggest || c.autocorrect || c.autoCap || c.capSentences)
         }
+    }
+
+    @Test fun addressesHaveNoDoubleSpaceFullStop() {
+        assertFalse(config(TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_EMAIL_ADDRESS).doubleSpace)
+        assertFalse(config(TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_URI).doubleSpace)
+    }
+
+    @Test fun keySetFollowsTheFieldType() {
+        fun kind(type: Int) = FieldRules.keySet(type).kind
+        assertEquals(FieldKind.TEXT, kind(TYPE_CLASS_TEXT))
+        assertEquals(FieldKind.EMAIL, kind(TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_EMAIL_ADDRESS))
+        assertEquals(FieldKind.EMAIL, kind(TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS))
+        assertEquals(FieldKind.TEXT, kind(TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_EMAIL_SUBJECT))
+        assertEquals(FieldKind.URL, kind(TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_URI))
+        // A number password shares its variation bits with a web address.
+        assertFalse(kind(TYPE_CLASS_NUMBER or TYPE_NUMBER_VARIATION_PASSWORD) == FieldKind.URL)
+        assertFalse(kind(TYPE_CLASS_NUMBER or TYPE_NUMBER_FLAG_DECIMAL) == FieldKind.URL)
     }
 
     @Test fun numberAndPhoneFieldsGetNoTextRules() {

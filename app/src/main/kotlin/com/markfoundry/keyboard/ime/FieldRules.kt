@@ -2,6 +2,8 @@ package com.markfoundry.keyboard.ime
 
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
+import com.markfoundry.keyboard.ui.FieldKind
+import com.markfoundry.keyboard.ui.KeySet
 
 /** The user's typing switches, copied from Prefs when a field opens. A plain class so [FieldRules] stays testable. */
 class TypingPrefs(
@@ -39,11 +41,22 @@ object FieldRules {
             learn = smart && !noLearning,
             autoCap = autoCap,
             autocorrect = prefs.autocorrect && smart,
-            doubleSpace = prefs.doubleSpace && isText && !password,
+            doubleSpace = prefs.doubleSpace && isText && !password && !plainEntry,
             action = action,
             capSentences = autoCap && (inputType and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) != 0,
             glide = smart,
         )
+    }
+
+    /** Which keys the field gets. The class is checked first: text variations and number flags share bits. */
+    fun keySet(inputType: Int): KeySet {
+        val cls = inputType and InputType.TYPE_MASK_CLASS
+        if (cls != InputType.TYPE_CLASS_TEXT) return KeySet.TEXT
+        return when (inputType and InputType.TYPE_MASK_VARIATION) {
+            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS -> KeySet(FieldKind.EMAIL)
+            InputType.TYPE_TEXT_VARIATION_URI -> KeySet(FieldKind.URL)
+            else -> KeySet.TEXT
+        }
     }
 
     /** Fields that open on the numbers page of the full keyboard. */
