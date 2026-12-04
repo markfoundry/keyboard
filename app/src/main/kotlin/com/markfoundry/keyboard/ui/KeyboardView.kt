@@ -279,13 +279,21 @@ class KeyboardView(context: Context) : View(context) {
     /** One-handed typing is for a phone held upright. The pads keep their full width: their keys are large already. */
     private fun handAllowed() = !land && !keySet.pad && !searchMode
 
+    /**
+     * Called every time input starts, and apps restart input while the user is typing. Nothing is rebuilt unless the
+     * colours or the orientation really changed, so a finger that is down keeps its key and a held delete keeps going.
+     */
     fun refreshTheme() {
-        theme = Theme.forConfig(resources.configuration)
+        val now = Theme.forConfig(resources.configuration)
+        val wasLand = land
         updateMetrics()
+        if (now === theme && land == wasLand) return
+        theme = now
         rebuild()
     }
 
     private fun rebuild() {
+        if (ptrs.any { it.active && it.glide }) callbacks?.onGlideCancel() // the controller must not wait for its end
         ptrs.forEach { cancelTimers(it); it.reset() }
         rows.forEach { r -> r.forEach { it.pressed = false } }
         barReturn.pressed = false
