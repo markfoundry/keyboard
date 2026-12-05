@@ -14,6 +14,13 @@ val keystoreProps = Properties().apply {
 }
 val hasReleaseKey = !keystoreProps.isEmpty
 
+// -PlauncherIcon=false builds the app without an app-list icon (the manifest default of the LauncherAlias, which the
+// "Show in Apps" switch then turns on). It is for the author's own phone and is never set in gradle.properties; every
+// other build shows the icon. Only the two exact words are accepted, so a typo cannot silently change the default.
+val launcherIcon = (providers.gradleProperty("launcherIcon").orNull ?: "true").also {
+    if (it != "true" && it != "false") throw GradleException("launcherIcon must be true or false, not '$it'")
+}
+
 android {
     namespace = "com.markfoundry.keyboard"
     compileSdk = 36
@@ -26,6 +33,7 @@ android {
         targetSdk = 36
         versionCode = 2
         versionName = "0.2.0"
+        manifestPlaceholders["launcherIcon"] = launcherIcon
     }
 
     signingConfigs {
@@ -72,6 +80,9 @@ android {
         // Several tests read the shipped dictionary and font files straight from src/main/assets, so they must run
         // again when those change (Gradle would otherwise reuse a cached pass).
         unitTests.all { it.inputs.dir("src/main/assets").withPropertyName("shippedAssets") }
+        // The release hygiene test reads the backup rules and the manifest.
+        unitTests.all { it.inputs.dir("src/main/res/xml").withPropertyName("backupRules") }
+        unitTests.all { it.inputs.file("src/main/AndroidManifest.xml").withPropertyName("manifest") }
     }
 }
 
