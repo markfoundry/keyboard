@@ -872,22 +872,34 @@ class KeyboardView(context: Context) : View(context) {
         }
     }
 
+    /**
+     * The delete glyph in its own 800-unit box (stroke 50): a rounded tag pointing left with a cross. Built once; drawing
+     * scales the canvas, so the stroke follows. The outer box is 675 units wide, which is 24 dp.
+     */
+    private val deleteGlyph = Path().apply {
+        moveTo(285f, 190f); lineTo(635f, 190f); quadTo(700f, 190f, 700f, 255f)
+        lineTo(700f, 545f); quadTo(700f, 610f, 635f, 610f); lineTo(285f, 610f)
+        quadTo(240f, 610f, 205f, 565f); lineTo(90f, 425f); quadTo(65f, 400f, 90f, 375f)
+        lineTo(205f, 235f); quadTo(240f, 190f, 285f, 190f); close()
+    }
+
     /** An outline while resting; held down it fills in and the cross takes the key's colour. */
     private fun drawDelete(c: Canvas, cx: Float, cy: Float, pressed: Boolean) {
+        val s = dp(24f) / 675f
+        c.save()
+        c.translate(cx, cy)
+        c.scale(s, s)
+        c.translate(-387.5f, -400f)
         icon.color = theme.text
-        path.reset()
-        path.moveTo(cx - dp(10.5f), cy)
-        path.lineTo(cx - dp(3.5f), cy - dp(8f))
-        path.lineTo(cx + dp(10.5f), cy - dp(8f))
-        path.lineTo(cx + dp(10.5f), cy + dp(8f))
-        path.lineTo(cx - dp(3.5f), cy + dp(8f))
-        path.close()
+        icon.strokeWidth = 50f
         if (pressed) icon.style = Paint.Style.FILL_AND_STROKE
-        c.drawPath(path, icon)
+        c.drawPath(deleteGlyph, icon)
         icon.style = Paint.Style.STROKE
         if (pressed) icon.color = if (keySet.pad) theme.background else theme.letterKey
-        c.drawLine(cx, cy - dp(3.5f), cx + dp(7f), cy + dp(3.5f), icon)
-        c.drawLine(cx + dp(7f), cy - dp(3.5f), cx, cy + dp(3.5f), icon)
+        c.drawLine(366f, 296f, 566f, 498f, icon)
+        c.drawLine(566f, 296f, 366f, 498f, icon)
+        c.restore()
+        icon.strokeWidth = dp(1.7f)
     }
 
     private fun drawGlobe(c: Canvas, cx: Float, cy: Float, r: Float, color: Int = theme.text) {

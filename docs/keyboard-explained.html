@@ -87,7 +87,7 @@ input[type=range] { accent-color: var(--blue); width: 150px; }
 /* keyboard replica */
 .kbwrap { position: relative; width: 411px; overflow: hidden; background: var(--kbbg); border-radius: 0 0 24px 24px; user-select: none; -webkit-user-select: none; touch-action: none; }
 .kbwrap.light { --kbbg: #D1D4D9; --letter: #FFFFFF; --special: #ACB1BA; --shadow: #898A8D; --kt: #000; --sub: #60636B; --div: #B9BCC2; --pressedbar: #C1C4CA; --hi: rgba(255,255,255,.7); --accent: #007AFF; --shiftkey: #fff; --handle: #000; }
-.kbwrap.dark { --kbbg: #2A2A2C; --letter: #6B6B6D; --special: #48484A; --shadow: #161617; --kt: #fff; --sub: #B0B0B5; --div: #454548; --pressedbar: #3A3A3C; --hi: rgba(255,255,255,.2); --accent: #0A84FF; --shiftkey: #D9D9D9; --handle: #fff; }
+.kbwrap.dark { --kbbg: #2F2F2F; --letter: #6E6E6E; --special: #494949; --shadow: #161616; --kt: #fff; --sub: #B0B0B0; --div: #444444; --pressedbar: #3C3C3C; --hi: rgba(255,255,255,.2); --accent: #0A84FF; --shiftkey: #D5D5D5; --handle: #fff; }
 .kbwrap { color: var(--kt); }
 .kbl { position: absolute; inset: 0; }
 .key { position: absolute; display: flex; align-items: center; justify-content: center; background: var(--letter); border-radius: 5.5px; box-shadow: 0 1.1px 0 var(--shadow); font-size: 25px; font-weight: 400; color: var(--kt); transition: opacity .15s, background .06s; }
@@ -99,6 +99,7 @@ input[type=range] { accent-color: var(--blue); width: 150px; }
 .key.accent { background: var(--accent); color: #fff; }
 .key.accent.down { filter: brightness(.82); }
 .key svg { width: 26px; height: 26px; overflow: visible; }
+.key svg.del { width: 28.4px; height: 28.4px; }
 .key.emoji svg .cut { fill: var(--special); }
 .key.emoji svg .cutl { stroke: var(--special); }
 .key.emoji.down svg .cut { fill: var(--letter); }
@@ -525,7 +526,7 @@ function layout() {
 const kb = $('#kb'), kbw = $('#kbw');
 const ICON = {
   shift: on => `<svg viewBox="0 0 24 24"><path d="M12 3.5 21 13.2h-5.4V20H8.4v-6.8H3z" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>${on === 2 ? '<path d="M8.4 22.6h7.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>' : ''}</svg>`,
-  delete: () => `<svg viewBox="0 0 24 24"><path d="M9.2 5H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9.2L2.5 12z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m11.6 9.2 5.4 5.6m0-5.6-5.4 5.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`,
+  delete: () => `<svg class="del" viewBox="-12.5 0 800 800"><path d="M285 190H635Q700 190 700 255V545Q700 610 635 610H285Q240 610 205 565L90 425Q65 400 90 375L205 235Q240 190 285 190Z" fill="none" stroke="currentColor" stroke-width="50" stroke-linejoin="round"/><path d="M366 296 566 498M566 296 366 498" fill="none" stroke="currentColor" stroke-width="50" stroke-linecap="round"/></svg>`,
   emoji: () => `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.5" fill="currentColor"/><circle class="cut" cx="8.5" cy="9.4" r="1.4"/><circle class="cut" cx="15.5" cy="9.4" r="1.4"/><path class="cutl" d="M7 14.4q5 5.2 10 0" fill="none" stroke-width="1.7" stroke-linecap="round"/></svg>`,
   globe: () => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.4" ry="9.5"/><path d="M2.5 12h19M4.6 7.4h14.8M4.6 16.6h14.8"/></svg>`,
   hand: m => { const bw = m ? 15 : 22, x = m === 1 ? 2 : m === 2 ? 22 - bw : 12 - bw / 2; return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="${x}" y="6" width="${bw}" height="12" rx="2.4"/><path d="M${x + 4} 14.5h${bw - 8}" stroke-linecap="round"/><g fill="currentColor" stroke="none"><circle cx="${x + 4}" cy="9.3" r=".9"/><circle cx="${x + bw / 2}" cy="9.3" r=".9"/><circle cx="${x + bw - 4}" cy="9.3" r=".9"/></g>${m === 1 ? '<path d="m21 9-3 3 3 3"/>' : m === 2 ? '<path d="m3 9 3 3-3 3"/>' : ''}</svg>`; }
@@ -546,7 +547,7 @@ function renderKb() {
     if (['num', 'abc', 'sym'].includes(k.k)) cls.push('lbl', 'mode');
     if (k.k === 'return') { cls.push('lbl', 'ret'); if (k.accent) { cls.splice(cls.indexOf('sp'), 1); cls.push('accent'); } }
     if (k.k === 'shift') { inner = ICON.shift(S.shift); if (S.shift) cls.push('shifton'); }
-    if (k.k === 'delete') inner = ICON.delete();
+    if (k.k === 'delete') { inner = ICON.delete(); cls.push('del'); }
     if (k.k === 'emoji') { inner = ICON.emoji(); cls.push('emoji'); }
     if (k.k === 'tab') { cls.push('tabk'); inner = `<span style="font-size:15px;${S.tab === k.i ? '' : 'opacity:.55'}">${k.l}</span>`; }
     if (k.k === 'space') inner = S.label || 'space';
@@ -810,7 +811,7 @@ const PARTS = [
   { n: 'Top pad', c: 'Metrics.topPad = 9 dp', sel: null, band: 1, d: 'Breathing room between the bar and the first row. Key popups also borrow this space.', li: [] },
   { n: 'Letter keys', c: 'Key(KeyKind.CHAR)', sel: '.key.ch', d: 'The main keys. Each is a weight in a row of ten units, so the same row works at any phone width. Gaps are 6 dp across and 12 dp down, and a gap belongs to the nearest key so there are no dead spots.', li: ['Height is 42 dp times the height step (0.86 to 1.16)', 'Second row is inset by half a key on each side'] },
   { n: 'Shift key', c: 'KeyKind.SHIFT', sel: '.key:has(svg path[d^="M12 3.5"])', d: 'Three states: off, once and lock, drawn as an outline arrow, a solid arrow, and a solid arrow with a bar. It lights white when active.', li: ['Double tap for caps lock', 'Hold it with one finger and type a capital with another (a chord)'] },
-  { n: 'Delete key', c: 'KeyKind.DELETE', sel: '.key:has(svg path[d^="M9.2 5"])', d: 'Deletes on touch down, repeats while held, speeds up, then removes whole words. Straight after an autocorrect it undoes the correction instead.', li: [] },
+  { n: 'Delete key', c: 'KeyKind.DELETE', sel: '.key.del', d: 'Deletes on touch down, repeats while held, speeds up, then removes whole words. Straight after an autocorrect it undoes the correction instead.', li: [] },
   { n: 'Mode key', c: 'MODE_NUM / MODE_ABC / MODE_SYM', sel: '.key.mode', d: 'Switches between letters, numbers (123) and symbols (#+=). Slide from it to a key and let go to type that key and return to letters.', li: [] },
   { n: 'Emoji key', c: 'KeyKind.EMOJI', sel: '.key.emoji', d: 'A tap opens the emoji page. A hold opens a strip with the globe (let go straight away to switch language) and the one-handed choices.', li: ['No separate globe key, which keeps the row clean and the bottom margin small'], demo: () => runDemo('hold') },
   { n: 'Space bar', c: 'KeyKind.SPACE', sel: '.key.space', d: 'Types a space, makes a period on a double tap, and becomes a trackpad when held. After a language switch it shows the language name for a moment.', li: ['Web address fields keep a full one beside a dot key; hold the dot for .com and other endings'], demo: () => runDemo('track') },
