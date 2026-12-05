@@ -47,23 +47,21 @@ class FieldRulesTest {
         assertTrue(c.suggest && c.learn && c.autoCap && c.autocorrect && c.doubleSpace && c.capSentences)
     }
 
-    @Test fun passwordsAndNoSuggestionFieldsGetNoSuggestionsLearningOrCorrection() {
-        for (type in listOf(
-            TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_PASSWORD,
-            TYPE_CLASS_TEXT or TYPE_TEXT_FLAG_NO_SUGGESTIONS,
-            TYPE_CLASS_NUMBER or TYPE_NUMBER_VARIATION_PASSWORD,
-        )) {
+    @Test fun passwordsGetNoSuggestionsLearningOrCorrection() {
+        for (type in listOf(TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_PASSWORD, TYPE_CLASS_NUMBER or TYPE_NUMBER_VARIATION_PASSWORD)) {
             val c = config(type)
             assertFalse(c.suggest || c.learn || c.autocorrect)
         }
         assertFalse(config(TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_PASSWORD).autoCap)
     }
 
-    @Test fun emailAndUrlFieldsAreNeitherCorrectedNorCapitalised() {
+    @Test fun emailFieldsGetNoSuggestionsAndUrlFieldsOnlyTheBar() {
         for (variation in listOf(TYPE_TEXT_VARIATION_EMAIL_ADDRESS, TYPE_TEXT_VARIATION_URI)) {
             val c = config(TYPE_CLASS_TEXT or variation or TYPE_TEXT_FLAG_CAP_SENTENCES)
-            assertFalse(c.suggest || c.autocorrect || c.autoCap || c.capSentences)
+            assertFalse(c.autocorrect || c.autoCap || c.capSentences || c.learn)
         }
+        assertFalse(config(TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_EMAIL_ADDRESS).suggest)
+        assertTrue(config(TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_URI).suggest)
     }
 
     @Test fun addressesHaveNoDoubleSpaceFullStop() {
@@ -148,10 +146,34 @@ class FieldRulesTest {
         }
     }
 
-    @Test fun glidingInAFieldThatAsksForNoSuggestionsStillLearnsNothing() {
-        val c = config(noSuggestionsInput)
-        assertFalse(c.suggest || c.learn || c.autocorrect)
-        assertTrue(c.glide)
+    /** Instagram's message box: plain text, several lines, capitals, auto-correct and no suggestions all asked for. */
+    private val instagramMessage = 0x2ac001
+
+    @Test fun fieldsThatAskForNoSuggestionsStillGetTheBarButNothingIsChangedOrLearned() {
+        for (type in listOf(
+            addressBar, urlBox, noSuggestionsInput, instagramMessage,
+            TYPE_CLASS_TEXT or TYPE_TEXT_FLAG_NO_SUGGESTIONS, TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_FILTER,
+        )) {
+            val c = config(type)
+            assertTrue("bar in 0x${type.toString(16)}", c.suggest)
+            assertFalse("no correction in 0x${type.toString(16)}", c.autocorrect || c.textReplace || c.smartPunct)
+            assertFalse("nothing learned in 0x${type.toString(16)}", c.learn || c.emojiSuggest)
+            assertTrue(c.glide)
+        }
+    }
+
+    @Test fun noBarWhereTheTypedTextIsNotWords() {
+        for (type in listOf(webEmailBox, TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_EMAIL_ADDRESS, 0xe1, 0x81, 0x91, TYPE_CLASS_NUMBER, TYPE_CLASS_PHONE, 0)) {
+            assertFalse("no bar in 0x${type.toString(16)}", config(type).suggest)
+        }
+        assertFalse("the setting still wins", config(instagramMessage, p = TypingPrefs(suggestions = false)).suggest)
+    }
+
+    @Test fun onlyAddressFieldsTakeASlashOrDotComBackToTheGlidedWord() {
+        assertTrue(config(addressBar).attachAfterGlide)
+        assertTrue(config(urlBox).attachAfterGlide)
+        assertFalse(config(instagramMessage).attachAfterGlide)
+        assertFalse(config(TYPE_CLASS_TEXT).attachAfterGlide)
     }
 
     @Test fun appsCanOptOutOfLearning() {

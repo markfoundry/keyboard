@@ -54,6 +54,8 @@ data class FieldConfig(
     val glide: Boolean = true,
     /** A glided word is followed by a space. Off in email fields, where no space is ever valid. */
     val glideSpaces: Boolean = true,
+    /** A "/" or ".com" after a glided word takes its space back: address fields. Full stops and commas always do. */
+    val attachAfterGlide: Boolean = false,
     /** Curly quotes, em dash and ellipsis. Off where exact characters matter (addresses, passwords, numbers). */
     val smartPunct: Boolean = false,
     /** Double-tapping shift locks capitals. */

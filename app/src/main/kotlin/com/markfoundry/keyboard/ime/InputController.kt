@@ -530,9 +530,7 @@ class InputController(
      * smart punctuation turns it into ([edit]).
      */
     private fun boundary(text: String, smartSpace: Boolean = false, edit: SmartPunctuation.Edit? = null) {
-        if (smartSpace && text.length == 1 && text[0] in SMART_SPACE_CHARS && word.isEmpty() && before(1) == " ") {
-            deleteBefore(1)
-        }
+        if (smartSpace && attachesToGlide(text) && word.isEmpty() && before(1) == " ") deleteBefore(1)
         if (edit != null && edit.delete > 0) deleteBefore(edit.delete) // "--" and "..." follow no word, so none is pending
         val finished = finishWord(edit?.text ?: text)
         // Undoing an autocorrect wins; otherwise Delete takes the punctuation back to what was typed.
@@ -548,6 +546,9 @@ class InputController(
         refreshShift()
         updateSuggestions()
     }
+
+    private fun attachesToGlide(text: String) =
+        text.isNotEmpty() && (text.length == 1 && text[0] in SMART_SPACE_CHARS || field.attachAfterGlide && (text[0] == '/' || text[0] == '.'))
 
     /** What comes before the cursor once [committed] and a space are in: its last word, or a new sentence ("On my way! "). */
     private fun contextAfter(committed: String) {

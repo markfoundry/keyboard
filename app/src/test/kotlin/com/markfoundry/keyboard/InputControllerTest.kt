@@ -616,7 +616,7 @@ class InputControllerTest {
         assertEquals("best pizza ", editor.text.toString())
     }
 
-    @Test fun whatAttachesToAGlidedWordTakesItsSpaceBackWhereWordsAreNotTracked() {
+    @Test fun whatAttachesToAGlidedWordTakesItsSpaceBackInTheAddressBar() {
         open(realField(0x80011))
         glide("hello")
         type(".")
@@ -634,11 +634,83 @@ class InputControllerTest {
         assertEquals("hello/world ", editor.text.toString())
     }
 
-    @Test fun aLetterTypedAfterAGlideInAnUntrackedFieldKeepsItsSpace() {
+    @Test fun aPickedSuggestionLosesItsSpaceToASlashInTheAddressBar() {
         open(realField(0x80011))
+        type("hel")
+        val shown = ui.bar[1]!!
+        controller.onSuggestion(1)
+        controller.onUpdateSelection(editor.cursor, editor.cursor)
+        type("/")
+        assertEquals("$shown/", editor.text.toString())
+    }
+
+    @Test fun whatAttachesToAGlidedWordTakesItsSpaceBackWhereWordsAreNotTracked() {
+        open(FieldConfig(suggest = false, learn = false, autoCap = false, autocorrect = false, doubleSpace = false, action = 0))
+        glide("hello")
+        type(".")
+        type("com")
+        assertEquals("hello.com", editor.text.toString())
+        open(FieldConfig(suggest = false, learn = false, autoCap = false, autocorrect = false, doubleSpace = false, action = 0))
+        glide("hello")
+        controller.onText(".com")
+        controller.onUpdateSelection(editor.cursor, editor.cursor)
+        assertEquals("hello.com", editor.text.toString())
+        open(FieldConfig(suggest = false, learn = false, autoCap = false, autocorrect = false, doubleSpace = false, action = 0))
+        glide("hello")
+        type("/")
+        glide("world")
+        assertEquals("hello/world ", editor.text.toString())
+    }
+
+    @Test fun aLetterTypedAfterAGlideInAnUntrackedFieldKeepsItsSpace() {
+        open(FieldConfig(suggest = false, learn = false, autoCap = false, autocorrect = false, doubleSpace = false, action = 0))
         glide("hello")
         type("x")
         assertEquals("hello x", editor.text.toString())
+    }
+
+    @Test fun theBarOffersCompletionsAndNextWordsInFieldsThatAskForNoSuggestions() {
+        for (type in listOf(0x2ac001, 0x840a1, 0x80011)) { // an Instagram message, a page input with autocomplete off, the address bar
+            open(realField(type))
+            type("so hel")
+            val shown = ui.bar[1]
+            assertNotNull("completion in 0x${type.toString(16)}", shown)
+            assertTrue(shown!!.lowercase().startsWith("hel"))
+            controller.onSuggestion(1)
+            controller.onUpdateSelection(editor.cursor, editor.cursor)
+            assertEquals("0x${type.toString(16)}", "so ${shown.lowercase()} ", editor.text.toString().lowercase())
+            open(realField(type))
+            type("thank ")
+            assertTrue("next word in 0x${type.toString(16)}: ${ui.bar}", ui.bar.contains("you"))
+        }
+    }
+
+    @Test fun theBarNeverChangesOrLearnsWhatIsTypedWhereTheFieldAskedForNoSuggestions() {
+        for (type in listOf(0x2ac001, 0x840a1, 0x80011)) {
+            open(realField(type))
+            type("so teh omw xqzvkw ")
+            assertEquals("0x${type.toString(16)}", "so teh omw xqzvkw ", editor.text.toString().lowercase())
+            assertEquals(0, user.count("xqzvkw"))
+            assertEquals(0, user.pairCount("so", "teh"))
+        }
+    }
+
+    @Test fun theOtherReadingsOfAGlideAreOfferedInAFieldThatAsksForNoSuggestions() {
+        open(realField(0x80011))
+        type("so ")
+        glide("hello")
+        val shown = ui.bar[0] ?: ui.bar[2]
+        assertNotNull("the glide offers another reading", shown)
+        controller.onSuggestion(if (ui.bar[0] != null) 0 else 2)
+        controller.onUpdateSelection(editor.cursor, editor.cursor)
+        assertEquals("so " + shown!!.lowercase(), editor.text.toString().trimEnd().lowercase())
+    }
+
+    @Test fun noBarInAnEmailField() {
+        open(realField(0xd1))
+        type("hel")
+        assertEquals(null, ui.bar[1])
+        assertEquals(null, ui.bar[0])
     }
 
     @Test fun glideInAnEmailFieldTypesNoSpacesAndDeleteTakesBackExactlyTheWord() {

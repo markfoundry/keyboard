@@ -32,6 +32,10 @@ object FieldRules {
         val noSuggestions = (inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
         val smart = isText && !password && !plainEntry && !noSuggestions
         val noLearning = (imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+        // The bar only offers words, it never changes the text. Apps ask for "no suggestions" out of habit (Instagram, the
+        // browser address bar, every autocomplete=off box), so that request does not hide it; it still keeps correction,
+        // shortcuts and learning out of the field.
+        val offersWords = isText && !password && variation !in EMAIL_VARIATIONS
 
         val multiLine = isText && (inputType and InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0
         val imeAction = imeOptions and EditorInfo.IME_MASK_ACTION
@@ -48,7 +52,7 @@ object FieldRules {
         val name = isText && variation == InputType.TYPE_TEXT_VARIATION_PERSON_NAME
         val completesItself = isText && (inputType and InputType.TYPE_TEXT_FLAG_AUTO_COMPLETE) != 0
         return FieldConfig(
-            suggest = prefs.suggestions && smart,
+            suggest = prefs.suggestions && offersWords,
             learn = smart && !noLearning,
             autoCap = autoCap,
             autocorrect = prefs.autocorrect && smart && !name && !completesItself,
@@ -59,6 +63,7 @@ object FieldRules {
             // on the address bar and on most search and login boxes, and none of that says the user may not glide.
             glide = prefs.glide && !password && !pad,
             glideSpaces = !(isText && variation in EMAIL_VARIATIONS),
+            attachAfterGlide = isText && variation == InputType.TYPE_TEXT_VARIATION_URI,
             smartPunct = prefs.smartPunct && smart,
             capsLock = prefs.capsLock,
             glideDeleteByWord = prefs.glideDeleteByWord,
