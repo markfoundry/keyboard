@@ -255,12 +255,12 @@ footer { border-top: 1px solid var(--line); padding: 30px 0 60px; color: var(--d
 <div class="wrap hero">
   <div class="kicker">A personal Android keyboard</div>
   <h1>Types fast. Corrects well. <em>Never phones home.</em></h1>
-  <p class="lede">This is a from-scratch Android keyboard with English and Hinglish, glide typing, next-word prediction and a quiet, clean look. Everything runs on the phone, and the app asks for no internet permission at all. The keyboard on the right is a working replica: tap it, hold keys, change the field, and use the guide on the left to see what every piece is called and how it is made.</p>
+  <p class="lede">This is a from-scratch Android keyboard with 16 languages (English, Hinglish and 14 European ones), glide typing, next-word prediction and a quiet, clean look. Everything runs on the phone, and the app asks for no internet permission at all. The keyboard on the right is a working replica: tap it, hold keys, change the field, and use the guide on the left to see what every piece is called and how it is made.</p>
   <div class="chips">
     <span class="chip"><b>0</b> internet permissions</span>
-    <span class="chip"><b>1.6 MB</b> release app</span>
-    <span class="chip"><b>2</b> languages</span>
-    <span class="chip"><b>358</b> unit tests</span>
+    <span class="chip"><b>7.1 MB</b> release app</span>
+    <span class="chip"><b>16</b> languages</span>
+    <span class="chip"><b>541</b> unit tests</span>
     <span class="chip">Kotlin only, no libraries</span>
   </div>
 </div>
@@ -272,10 +272,10 @@ footer { border-top: 1px solid var(--line); padding: 30px 0 60px; color: var(--d
   <h2><small>01 What it is</small>A keyboard you fully own</h2>
   <p>Keyboard is an <b>Android input method</b>: once you select it, every app uses it to type. Its package is <code>com.markfoundry.keyboard</code>. It was built to feel quick and calm on a phone: big, even keys, a three-slot suggestion bar, popups that follow your thumb, and settings that apply the moment you change them.</p>
   <div class="grid2">
-    <div class="card"><h3>Private by construction</h3><p>No internet permission means the app cannot send anything anywhere. Words you teach it stay in a private file that is also excluded from phone backup.</p></div>
-    <div class="card"><h3>Small and plain</h3><p>One custom drawing view, the Kotlin standard library, and nothing else. No UI toolkit, no support libraries. That is why the release build is about 1.6 MB.</p></div>
-    <div class="card"><h3>English and Hinglish</h3><p>Hinglish is Hindi typed in Roman letters (kya, bahut, nahi). Each language has its own word list and next-word table, and you switch with the globe on the emoji key.</p></div>
-    <div class="card"><h3>Tuned by hand</h3><p>Colour, key size, gaps and fonts are measured and tuned by eye against real phones. Height has five steps and the theme follows the phone or stays light or dark.</p></div>
+    <div class="card"><h3>Private by construction</h3><p>No internet permission means the app cannot send anything anywhere. Words you teach it, your text shortcuts and any clip you pin stay in private files that are also excluded from phone backup.</p></div>
+    <div class="card"><h3>Small and plain</h3><p>One custom drawing view, the Kotlin standard library, and nothing else. No UI toolkit, no support libraries. The release build is about 7.1 MB; the growth from the first 1.6 MB is data, the word lists and next-word tables of 14 more languages.</p></div>
+    <div class="card"><h3>Sixteen languages</h3><p>English, Hinglish (Hindi typed in Roman letters: kya, bahut, nahi) and 14 European languages. Each has its own word list, next-word table, key layout and learned words, and you switch with the globe on the emoji key.</p></div>
+    <div class="card"><h3>Tuned by hand</h3><p>Colour, key size, gaps and fonts are measured and tuned by eye against real phones. Height has five steps. There are four looks (Classic, Midnight, Paper, High contrast) in six accent colours, and the contrast of every one is tested.</p></div>
   </div>
 </section>
 
@@ -312,21 +312,22 @@ footer { border-top: 1px solid var(--line); padding: 30px 0 60px; color: var(--d
   <div class="dec" id="dec"></div>
 
   <h2 style="margin-top:44px"><small>Data</small>Where the words come from</h2>
-  <p>The word lists are built offline by small Python tools in the repository and shipped as compact binary files. Credits live in the app's Licences card and in the <code>NOTICE</code> file.</p>
+  <p>The word lists are built offline by small Python tools in the repository and shipped as compact binary files. Credits live in the About card in Settings and in the <code>NOTICE</code> file; the sources, sizes and known limits of the 14 added languages are in <code>tools/LANGUAGES.md</code>.</p>
   <table>
     <tr><th>Source</th><th>Used for</th><th>Licence</th></tr>
-    <tr><td>AOSP word list</td><td><span>English words and frequencies</span></td><td>Apache 2.0</td></tr>
-    <tr><td>Tatoeba sentences</td><td><span>English next-word table</span></td><td>CC BY 2.0 FR</td></tr>
-    <tr><td>COMI-LINGUA</td><td><span>Hinglish words</span></td><td>CC BY 4.0</td></tr>
+    <tr><td>AOSP word lists</td><td><span>Words and frequencies for English and 14 more languages; the autocorrect edit costs are adapted from its scoring</span></td><td>Apache 2.0</td></tr>
+    <tr><td>Tatoeba sentences</td><td><span>Next-word tables for English and the 14 languages (and the English pairs in Hinglish), and everyday words their lists lacked</span></td><td>CC BY 2.0 FR</td></tr>
+    <tr><td>COMI-LINGUA</td><td><span>Hinglish words and next-word table, merged with the English list</span></td><td>CC BY 4.0</td></tr>
     <tr><td>Unicode emoji data</td><td><span>Emoji names for search</span></td><td>Unicode terms</td></tr>
     <tr><td>Inter (subset)</td><td><span>The key and bar font, 173 KB</span></td><td>SIL OFL 1.1</td></tr>
+    <tr><td>How We Swipe dataset</td><td><span>Tuning and measuring glide typing only; not in the app</span></td><td>MIT</td></tr>
   </table>
 </section>
 
 <section id="numbers">
   <h2><small>06 Numbers</small>What was measured</h2>
   <div class="nums" id="nums"></div>
-  <p class="note">Autocorrect rates come from fixed typo samples (English 86.8%, Hinglish 84.9%). Glide figures use generated finger paths, so they are an upper bound; the held-out run on real swipe traces scored 84.3% top-1 and 93.6% in the top three.</p>
+  <p class="note">Autocorrect rates come from a fixed sample of 106 typos run by the test suite (CorrectionsBenchmark). The keyboard now fixes 94.3% of them on space (86.8% before the latest retune) with the right word in the top three every time, and the same sample typed in Hinglish mode goes from 84.9% to 92.5% (top three 99.1%). The weights were tuned on two thirds of the sample, so the held-out third (35 typos, 91.4%) is the fairer figure. Valid words wrongly changed, out of 573: 19 (23 when capitalised at a sentence start), down from 35. This is a precision-for-recall trade-off, not a net gain in every class: a word of up to six letters now needs a surer fix, so short rare Hinglish words are fixed a little less often, and omissions and neighbour-key insertions are net negative as classes. The sample is small and hand-written, so one typo is about one point. A second trade-off: in a field that capitalises every word (not a person-name field) the automatic capital is read like a sentence start, so a rare name typed there can be changed into a common word; a probe of 30 names changed 4 (Sagar to Sugar, Meera to Meets, Bjorn to Born, Karan to Karen), and person-name fields have autocorrect off. Glide figures use generated finger paths, so they are an upper bound; the held-out run on real swipe traces scored 84.3% top-1 and 93.6% in the top three.</p>
 </section>
 
 </div>
@@ -842,31 +843,34 @@ async function runDemo(name) { if (S.busy) return; try { await DEMOS[name](); } 
 const FEATS = [
   ['Autocorrect', 'Fixes a likely typo when you press space, and shows the fix in bold first so nothing surprises you.', 'fix', 'Type teh'],
   ['Undo a correction', 'Backspace straight after a correction puts back exactly what you typed.', 'undo', 'Show undo'],
-  ['Next word', 'Predicts what comes next from a table built on sentences, and learns your own word pairs.', 'next', 'Type thank'],
+  ['Next word', 'Predicts what comes next from a table built on sentences (one for each of the 16 languages), and learns your own word pairs.', 'next', 'Type thank'],
   ['Hinglish', 'Hindi in Roman letters, with its own words, fixes and next-word table.', 'hi', 'Type bahtu'],
-  ['Globe on the emoji key', 'Hold the smiley: the globe switches language, and the one-handed choices sit beside it.', 'hold', 'Hold the smiley'],
+  ['Globe on the emoji key', 'Hold the smiley and let go on the globe to go to the next language you switched on. The one-handed choices, the clipboard and the settings gear sit beside it. This replica only has English and Hinglish.', 'hold', 'Hold the smiley'],
   ['Trackpad', 'Hold space and slide to move the cursor, a character per 9 dp.', 'track', 'Hold space'],
   ['Shift and caps lock', 'Once, lock, and a chord: hold shift with one finger while another types a capital.', 'shiftlock', 'Try shift'],
   ['Layout follows the field', 'Email, web address, number and phone fields each get their own keys.', 'fields', 'Cycle fields'],
 ];
 $('#featgrid').innerHTML = FEATS.map(f => `<div class="card"><h3>${f[0]}</h3><p>${f[1]}</p><button class="try" data-demo="${f[2]}">${f[3]}</button></div>`).join('') +
+  `<div class="card"><h3>Sixteen languages</h3><p>English, Hinglish, Spanish, French, German, Portuguese (Brazil), Italian, Dutch, Turkish, Polish, Swedish, Romanian, Czech, Danish, Norwegian Bokmål and Finnish. A language is offered in Settings only when its word list is in the app. The keys follow the language: QWERTZ for German and Czech, AZERTY for French, a Turkish Q layout, Nordic rows with å ö ä or æ ø, and ñ for Spanish. Each language has its own learned words (Hinglish shares English's). Switch on as many as you like and go round them with the globe. A word from another language you switched on is never marked wrong or corrected, but suggestions come from the one you are typing in, so there is no mixed typing without switching. On a seeded typo test, with the engine built as it ships, the first suggestion is right 86.4% (Norwegian) to 91.7% (Polish) of the time for the 14 added languages, against 88.0% for English; Czech, Danish, Norwegian, Finnish and Romanian carry no offensive-word marks, so nothing is filtered there. Sources and limits: tools/LANGUAGES.md. Not in this replica, which has English and Hinglish.</p></div>` +
+  `<div class="card"><h3>Clipboard history</h3><p>Hold the emoji key, slide to the clipboard cell and let go: your last copies, up to 30 for an hour, newest first, with up to 20 pinned clips on top that stay. Tap a row to paste it, tap its pin to keep it, swipe it left to drop it. TalkBack gets a Clipboard action on the emoji key. History is on by default and kept in memory. Nothing is recorded from a copy an app marks as sensitive or while a password or incognito field is open, a pin is saved only when you tap it (a private file, excluded from backup), nothing is recorded while the phone is locked, and the list is hidden then too. Limits: anyone holding the unlocked phone can open the last hour of copies; an app that does not set the sensitive flag is still recorded; a copy made outside a text field (an incognito web page, say) is recorded; unpinned history ends whenever the keyboard service is destroyed, for example when the mic key hands over to voice typing. A number, the time of the last copy, is also kept, even with History off, so a copy made while the switch is off never turns up when it is switched on and a cleared clip does not return. Settings has a switch and a Clear button. Not in this replica.</p></div>` +
+  `<div class="card"><h3>Looks and accents</h3><p>Settings &gt; Look &gt; Theme has four looks: Classic (keeps Automatic, Light and Dark), Midnight (true black), Paper, and High contrast (follows the phone, outlined keys, held to a 7:1 contrast bar; its light variant marks the word the space bar will commit with a solid grey patch, not an outline). Six accent colours tint the return key, a locked shift, a pinned clip and the glide trail, and the keyboard height has five steps. A unit test checks the contrast of every look in every accent. There are no photo backgrounds or custom themes. The Theme switch above this replica only shows Classic light and dark.</p></div>` +
   `<div class="card"><h3>Glide typing</h3><p>Slide across letters without lifting. The path is matched against word shapes (the SHARK2 idea) and the best word is typed. Not in this replica, but it is in the app.</p></div>` +
   `<div class="card"><h3>Emoji</h3><p>A grid of large emoji, four rows tall on most phones, with recents, skin tones and search by name. The search field, the tab row and the grid are styled like the rest of the keyboard. The pictures come from the phone's own font, so no image files are bundled. Slide your thumb along the category icons and the grid follows. Search shows your recents first, then a row of matches you can slide through; plurals work (cats finds the cat).</p></div>` +
   `<div class="card"><h3>Delete by swipe</h3><p>Swipe left on delete and words highlight one by one, each with a small tick. Slide back and they un-highlight; lift and they are gone. Swipe, then hold still: it keeps reaching word by word, then line by line. Not in this replica, but it is in the app.</p></div>` +
-  `<div class="card"><h3>Emoji suggestions</h3><p>Type love, pizza, lol or a country name and the right slot of the bar offers the emoji. Tap it and it replaces the word. Plain English words that happen to be emoji names (pick, link, back, new) are never offered. Settings has a switch.</p></div>` +
+  `<div class="card"><h3>Emoji suggestions</h3><p>Type love, pizza, lol or a country name and the right slot of the bar offers the emoji. Tap it and it replaces the word. Plain English words that happen to be emoji names (pick, link, back, new) are never offered. Suggestions work in English and Hinglish only, and emoji search matches English names in every language. Settings has a switch.</p></div>` +
   `<div class="card"><h3>Clipboard pill</h3><p>Copy something and a pill with its first line appears at the right end of the bar for two minutes, so the guesses keep their places. Tap to paste, hold to put it away. A copied screenshot shows as an image pill where the app takes images. Passwords, anything an app marks as sensitive, and password fields never show it. Settings has a switch.</p></div>` +
   `<div class="card"><h3>Voice key</h3><p>A mic at the right end of the suggestion bar (away from the space bar, so a slipped thumb cannot hit it) hands over to the phone's own voice typing keyboard, so this app never records anything and needs no microphone permission. It only shows if such a keyboard is turned on. Settings has a switch.</p></div>` +
-  `<div class="card"><h3>Settings from the keyboard</h3><p>Hold the emoji key and slide to the gear to open settings. The app has no icon in the app list by default; Settings has a Show in Apps switch that puts one there. (Android 10 and later bring back a plain App Info icon for any app that asks for a permission and ships an icon that is on by default, so the icon is off from the start rather than switched off later.) The gear and the phone's keyboard settings always reach Settings.</p></div>`;
+  `<div class="card"><h3>Settings from the keyboard</h3><p>Hold the emoji key and slide to the gear to open settings. Settings opens on a three-step set-up card (turn it on, choose it, try it) that shrinks to Keyboard is ready once you have typed, then a field to try the keyboard and a Tips card. The app icon is in the app list by default, so a new user can find the app. A build made with -PlauncherIcon=false has no icon until Settings has its Show in Apps switch on; that switch is offered only in such a build, because since Android 10 an app that asks for a permission and ships a launcher icon that is on by default keeps a plain App Info icon even when it is switched off later. The gear and the phone's keyboard settings always reach Settings. The screen is plain framework views with screen reader descriptions, 48 dp touch targets and text that wraps at large font sizes.</p></div>`;
 $('#featgrid').addEventListener('click', e => { const b = e.target.closest('[data-demo]'); if (b) runDemo(b.dataset.demo); });
 
 const PARTS = [
   { n: 'Suggestion bar', c: 'Metrics.barH = 50 dp', sel: '#bar', d: 'The strip above the keys with three slots. On the emoji page it holds the search pill, and on number pads the return key moves up into it.', li: ['Left slot: your typed word in quotes when it is not a word', 'Middle slot: the best guess, bold when space will apply it', 'Right slot: another option'], demo: () => { S.busy = true; typeWord('teh').then(() => S.busy = false); } },
   { n: 'Top pad', c: 'Metrics.topPad = 9 dp', sel: null, band: 1, d: 'Breathing room between the bar and the first row. Key popups also borrow this space.', li: [] },
-  { n: 'Letter keys', c: 'Key(KeyKind.CHAR)', sel: '.key.ch', d: 'The main keys. Each is a weight in a row of ten units, so the same row works at any phone width. Gaps are 6 dp across and 12 dp down, and a gap belongs to the nearest key so there are no dead spots.', li: ['Height is 42 dp times the height step (0.86 to 1.16)', 'Second row is inset by half a key on each side'] },
+  { n: 'Letter keys', c: 'Key(KeyKind.CHAR)', sel: '.key.ch', d: 'The main keys. Each is a weight in a row of ten units, so the same row works at any phone width. Gaps are 6 dp across and 12 dp down, and a gap belongs to the nearest key so there are no dead spots.', li: ['Height is 42 dp times the height step (0.86 to 1.16)', 'Second row is inset by half a key on each side', 'The letters follow the language: QWERTZ, AZERTY, Turkish Q, Nordic rows and Spanish with n-tilde have their own rows, and a longer row narrows its keys (this replica draws the English one)'] },
   { n: 'Shift key', c: 'KeyKind.SHIFT', sel: '.key:has(svg path[d^="M12 3.5"])', d: 'Three states: off, once and lock, drawn as an outline arrow, a solid arrow, and a solid arrow with a bar. It lights white when active.', li: ['Double tap for caps lock', 'Hold it with one finger and type a capital with another (a chord)'] },
   { n: 'Delete key', c: 'KeyKind.DELETE', sel: '.key.del', d: 'Deletes on touch down, repeats while held, speeds up, then removes whole words. Straight after an autocorrect it undoes the correction instead.', li: [] },
   { n: 'Mode key', c: 'MODE_NUM / MODE_ABC / MODE_SYM', sel: '.key.mode', d: 'Switches between letters, numbers (123) and symbols (#+=). Slide from it to a key and let go to type that key and return to letters.', li: [] },
-  { n: 'Emoji key', c: 'KeyKind.EMOJI', sel: '.key.emoji', d: 'A tap opens the emoji page. A hold opens a strip with the globe (let go straight away to switch language) and the one-handed choices.', li: ['No separate globe key, which keeps the row clean and the bottom margin small'], demo: () => runDemo('hold') },
+  { n: 'Emoji key', c: 'KeyKind.EMOJI', sel: '.key.emoji', d: 'A tap opens the emoji page. A hold opens a strip: the globe first (let go straight away to go to the next language), then the one-handed choices, the clipboard history and the settings gear.', li: ['No separate globe key, which keeps the row clean and the bottom margin small', 'The clipboard cell is left out while the phone is locked or in a password field'], demo: () => runDemo('hold') },
   { n: 'Space bar', c: 'KeyKind.SPACE', sel: '.key.space', d: 'Types a space, makes a period on a double tap, and becomes a trackpad when held. After a language switch it shows the language name for a moment.', li: ['Web address fields keep a full one beside a dot key; hold the dot for .com and other endings'], demo: () => runDemo('track') },
   { n: 'Return key', c: 'KeyKind.RETURN', sel: '.key.ret, #padret', d: 'The label follows the field: return, go, search, send, next or done. It turns blue when it finishes something.', li: [] },
   { n: 'Key popup', c: 'drawBubble()', sel: null, d: 'The bubble that grows above the key under your thumb, so your finger does not hide what you typed. It narrows into the key like a speech bubble and is drawn from one path.', li: ['Width 1.62 keys, height 1.2 keys'], demo: () => { const k = L.keys.find(k => k.l === 'g'); if (k) { bubble(k, true); setTimeout(() => bubble(null, false), 1800); } } },
@@ -924,46 +928,56 @@ showStep(0, false);
 /* architecture */
 const LANES = [
   ['Android shell', 'talks to the phone', [
-    ['KeyboardService', 339, 'The Android entry point (an InputMethodService). Creates the view, receives what the field says about itself, owns the connection to the text box, builds each language engine on a second thread, and listens to settings so changes apply live.', ['InputController', 'KeyboardView', 'FieldRules', 'LanguageEngines', 'Prefs']],
-    ['FieldRules', 113, 'Reads the field (email, web address, number, password, "no suggestions") and decides which keys it gets and which typing rules apply. Pure functions, so they are easy to test.', ['KeyboardService', 'Layouts']],
-    ['Prefs', 130, 'The settings store, read live. Theme, height step, sounds, typing switches and Hinglish.', ['KeyboardService', 'SettingsActivity']],
-    ['SettingsActivity', 541, 'The settings screen, built in code: languages, look, feel, your words, and a Licences card.', ['Prefs']],
+    ['KeyboardService', 558, 'The Android entry point (an InputMethodService). Creates the view, receives what the field says about itself, owns the connection to the text box, builds each language engine on a second thread, records copies for the clipboard history and listens to settings so changes apply live.', ['InputController', 'KeyboardView', 'FieldRules', 'LanguageEngines', 'OtherWords', 'ClipboardCoordinator', 'Prefs']],
+    ['FieldRules', 118, 'Reads the field (email, web address, number, password, "no suggestions") and decides which keys it gets and which typing rules apply, and whether anything may be remembered there: a password or incognito field leaves no trace. Pure functions, so they are easy to test.', ['KeyboardService', 'Layouts', 'ClipboardCoordinator']],
+    ['Prefs', 238, 'The settings store, read live. The languages switched on and the one in use, look and accent, height step, sounds, and the typing and clipboard switches.', ['KeyboardService', 'SettingsActivity']],
+    ['SettingsActivity', 820, 'The settings screen, built in code: the set-up card, tips, languages, look, feel, typing, clipboard, your words, and an About card with the licences.', ['Prefs', 'SetupSteps', 'Swatches']],
+    ['SetupSteps', 47, 'The set-up card as plain functions of what the phone says: the three steps (turn on, choose it, try it), when text counts as typed on this keyboard, and what a screen reader says for each step. SettingsInfo.kt beside it holds the tips, the version line and the rule for the Show in Apps switch.', ['SettingsActivity']],
   ]],
   ['Typing rules', 'plain Kotlin, no Android calls', [
-    ['InputController', 1037, 'The brain. Composes the word being typed, autocorrects on space or punctuation, undoes on backspace, makes the double-space period, decides capitals, applies glide results and decides what to learn. It talks to the text box only through Editor.', ['Editor', 'Suggester', 'UserWords', 'GlideMatcher', 'SmartPunctuation', 'TextReplacements']],
-    ['Editor', 63, 'A thin interface over the real input connection, so the controller can be tested with a fake text box.', ['InputController']],
-    ['SmartPunctuation', 39, 'Curly quotes and apostrophes, and fixes spaces around punctuation.', ['InputController']],
+    ['InputController', 1284, 'The brain. Composes the word being typed, autocorrects on space or punctuation, undoes on backspace, makes the double-space period, decides capitals, applies glide results and decides what to learn, all in the rules of the language being typed. It talks to the text box only through Editor.', ['Editor', 'Suggester', 'UserWords', 'GlideMatcher', 'SmartPunctuation', 'TextReplacements']],
+    ['Editor', 75, 'A thin interface over the real input connection, so the controller can be tested with a fake text box.', ['InputController']],
+    ['SmartPunctuation', 63, 'The language’s quotes (curly, German, French, or left straight) and a curly apostrophe, the long dash and the ellipsis, and fixes spaces around punctuation.', ['InputController']],
     ['TextReplacements', 71, 'Your own shortcuts: type a short code and it expands to a phrase.', ['InputController']],
-    ['LanguageEngines', 102, 'Keeps one engine per language, built once in the background, so switching between English and Hinglish is instant afterwards.', ['KeyboardService', 'Suggester', 'NextWords']],
+    ['LanguageEngines', 128, 'Builds the word engine of a language the first time it is asked for, in the background, and keeps at most two: the one answering and the one before it. Switching between two languages is instant; a third is built again when you choose it. A language that cannot be loaded falls back to English.', ['KeyboardService', 'Suggester', 'NextWords']],
+    ['OtherWords', 47, 'The word lists of the other languages you switched on, so a word of one is not corrected or flagged while you type another. Only the lists are held (about a megabyte each), never whole engines.', ['KeyboardService', 'Suggester', 'Dictionary']],
+    ['ClipboardCoordinator', 81, 'Decides which copies the clipboard history records and what its page may show and do: never while the phone is locked, in a password field, or for a copy marked sensitive. Plain Kotlin, so the rules are tested without a phone.', ['ClipboardHistory', 'KeyboardService', 'ClipboardPage']],
   ]],
   ['Word engine', 'plain Kotlin, tested on a laptop', [
-    ['Suggester', 290, 'Candidate search and ranking for autocorrect, completion and proper-noun capitals. Decides what is safe to correct.', ['DeleteIndex', 'TypingCost', 'Dictionary', 'NextWords', 'UserWords']],
-    ['TypingCost', 201, 'What a mistake costs, from the key layout: neighbouring keys and swapped letters are cheap, far keys are expensive.', ['Suggester', 'GlideMatcher']],
-    ['DeleteIndex', 170, 'Every word with letters deleted, precomputed, so near-miss lookup is a hash hit.', ['Suggester']],
-    ['Dictionary', 100, 'Reads the binary word list and checks a checksum so a word list and its next-word table can never drift apart.', ['Suggester', 'NextWords']],
+    ['Suggester', 387, 'Candidate search and ranking for autocorrect, completion and proper-noun capitals, for one language. Decides what is safe to correct.', ['DeleteIndex', 'TypingCost', 'Dictionary', 'NextWords', 'UserWords']],
+    ['TypingCost', 210, 'What a mistake costs, from the key layout of the language: neighbouring keys and swapped letters are cheap, far keys are expensive, and the same letter under another accent is the cheapest slip.', ['Suggester', 'GlideMatcher', 'LetterLayout']],
+    ['DeleteIndex', 177, 'Every word with letters deleted, precomputed, so near-miss lookup is a hash hit.', ['Suggester']],
+    ['Dictionary', 112, 'Reads the binary word list and checks a checksum so a word list and its next-word table can never drift apart.', ['Suggester', 'NextWords']],
     ['NextWords', 102, 'For each word, the few words most likely to follow, stored as numbers plus a bit for proper nouns.', ['Suggester', 'Dictionary']],
-    ['UserWords', 233, 'What you teach it: new words and word pairs. Entries fade if unused, are stored privately and are never backed up.', ['Suggester', 'InputController']],
-    ['GlideMatcher', 326, 'Glide typing: compares your finger path with the shape each word would trace and picks the closest, including words with apostrophes and your own words.', ['TypingCost', 'InputController', 'Layouts']],
-    ['EmojiIndex', 66, 'Emoji search by name.', ['KeyboardView']],
-    ['Language', 13, 'The two languages: English (en_US) and Hinglish (hi_Latn).', ['LanguageEngines']],
+    ['UserWords', 333, 'What you teach it: new words and word pairs, kept per language (Hinglish shares English’s). Entries fade if unused, are stored privately and are never backed up.', ['Suggester', 'InputController']],
+    ['GlideMatcher', 356, 'Glide typing: compares your finger path with the shape each word would trace on the language’s own keys and picks the closest, including words with apostrophes and your own words.', ['TypingCost', 'InputController', 'Layouts', 'LetterLayout']],
+    ['EmojiIndex', 115, 'Emoji search by name (English names).', ['KeyboardView']],
+    ['Language', 217, 'The 16 languages: id, name, key layout, held letters, padding words, elisions and quote style. A language is offered only when its word list is shipped. Also the rules for which are on at first run and what the globe does next.', ['LanguageEngines', 'LetterLayout', 'Prefs']],
+    ['LetterLayout', 80, 'The letter keys of one layout (QWERTY, QWERTZ, AZERTY, Spanish, Turkish Q, Nordic) and where each sits, so typing costs and glide read their positions from here.', ['Language', 'TypingCost', 'GlideMatcher', 'Layouts']],
+    ['ClipboardHistory', 226, 'What you copied, newest first: up to 30 clips that expire after an hour, plus up to 20 pins that do not. Only pins reach disk, in a private file. The time of the last copy seen is kept as a number, so a cleared clip does not return. Times come from a monotonic clock, so changing the phone clock changes nothing.', ['ClipboardCoordinator']],
   ]],
   ['Screen', 'one custom drawing view', [
-    ['KeyboardView', 1807, 'The whole keyboard as one View. Static keys are drawn once into a cached bitmap; touches, popups and trails are drawn over it. It handles several fingers, long-press strips, the trackpad, the glide trail, one-handed mode and screen-reader support. No UI toolkit.', ['Layouts', 'Theme', 'Fonts', 'KeyClicks', 'Trackpad', 'ShiftChord', 'EmojiGrid', 'KeyA11y', 'InputController']],
-    ['Layouts', 318, 'Rows and key weights per field, the Metrics (all sizes in dp) and the Strip rules for the system inset. Plain numbers, so they are unit tested.', ['KeyboardView', 'FieldRules']],
-    ['Theme', 68, 'Two flat colour sets, light and dark, tuned by eye.', ['KeyboardView']],
+    ['KeyboardView', 2405, 'The whole keyboard as one View. Static keys are drawn once into a cached bitmap; touches, popups and trails are drawn over it. It handles several fingers, long-press strips, the trackpad, the glide trail, one-handed mode, the clipboard page and screen-reader support. No UI toolkit.', ['Layouts', 'Theme', 'Fonts', 'KeyClicks', 'Trackpad', 'ShiftChord', 'EmojiGrid', 'ClipboardPage', 'KeyA11y', 'InputController']],
+    ['Layouts', 409, 'Rows and key weights per field and language, the Metrics (all sizes in dp) and the Strip rules for the system inset. Plain numbers, so they are unit tested.', ['KeyboardView', 'FieldRules', 'LetterLayout']],
+    ['Theme', 157, 'Four looks (Classic, Midnight, Paper, High contrast), each in six accents, as plain colour numbers so a unit test can check the contrast of every pair. Classic is light, dark or follows the phone.', ['KeyboardView', 'Swatches']],
+    ['Swatches', 157, 'The theme picker in Settings: preview tiles for each look, accent dots, and a strip that wraps its tiles into even rows, also at large text sizes.', ['SettingsActivity', 'Theme']],
+    ['ClipboardPage', 205, 'The clipboard page’s geometry and finger handling in plain numbers: a header with Clear, then rows with a paste body, a pin and a delete button of at least 48 dp, and a swipe left to delete. The view draws it, so it can be unit tested.', ['KeyboardView', 'ClipboardCoordinator']],
     ['Fonts', 22, 'Loads the Inter font (a 173 KB subset) at the right weight.', ['KeyboardView']],
     ['KeyClicks', 152, 'ClickSynth builds the key click from two quick fading tones and a noise tick at three pitches. It plays through a sound pool, so there are no audio files.', ['KeyboardView']],
     ['Trackpad', 36, 'Turns finger movement on the space bar into cursor steps.', ['KeyboardView']],
     ['ShiftChord', 53, 'Hold shift with one finger, type a capital with another.', ['KeyboardView']],
-    ['EmojiGrid', 153, 'The scrolling emoji grid with recents and skin tones.', ['KeyboardView']],
-    ['KeyA11y', 55, 'Names and ids that let a screen reader announce keys and suggestions.', ['KeyboardView']],
+    ['EmojiGrid', 149, 'The scrolling emoji grid with recents and skin tones.', ['KeyboardView']],
+    ['KeyA11y', 105, 'Names, ids and actions that let a screen reader announce keys, suggestions and the clipboard page, and open the clipboard from the emoji key.', ['KeyboardView']],
   ]],
   ['Offline tools', 'Python, run on a laptop', [
-    ['build_dict.py', 0, 'Turns the AOSP word list into the compact English dictionary.', ['Dictionary']],
-    ['build_next.py', 0, 'Builds the next-word tables from Tatoeba sentences.', ['NextWords']],
+    ['build_dict.py', 0, 'Turns an AOSP word list into the compact dictionary: English, and with --lang the 14 other languages, each with its own alphabet, casing and cut-off, plus everyday words that Tatoeba sentences show the list lacked.', ['Dictionary', 'langs.py', 'corpus.py']],
+    ['build_next.py', 0, 'Builds the next-word tables from Tatoeba sentences, one per language, leaving one sentence in twenty out so the table can be measured on it.', ['NextWords', 'langs.py', 'corpus.py']],
     ['build_hinglish.py', 0, 'Builds the Hinglish list from COMI-LINGUA plus the English words, filtering out the English typos that annotators had rewritten.', ['Dictionary']],
     ['build_emoji.py', 0, 'Builds the emoji search index from Unicode data.', ['EmojiIndex']],
     ['glide_dataset.py', 0, 'Prepares real swipe traces to measure glide accuracy.', ['GlideMatcher']],
+    ['langs.py', 0, 'Per-language settings that the dictionary and table tools share: letters, casing, cut-off, apostrophes and the offensive-word lists.', ['build_dict.py', 'build_next.py']],
+    ['corpus.py', 0, 'Counts how each word is written in a Tatoeba export. Only counts leave it.', ['build_dict.py', 'build_next.py']],
+    ['language_report.py', 0, 'Measures every shipped language and rewrites the tables in tools/LANGUAGES.md.', ['Dictionary', 'NextWords']],
   ]],
 ];
 const NODES = {}; LANES.forEach(l => l[2].forEach(n => NODES[n[0]] = { name: n[0], loc: n[1], d: n[2], links: n[3], lane: l[0] }));
@@ -977,16 +991,18 @@ showNode('InputController');
 
 $('#dec').innerHTML = [
   ['No internet permission', 'The manifest simply does not ask for it, so a bug or a library cannot send what you type. Cloud features, if ever added, would be opt-in and separate.'],
-  ['One drawing view', 'A single custom View draws every key. It means fewer layers between a touch and a pixel, full control of popups and multi-touch, and a 1.6 MB app.'],
+  ['One drawing view', 'A single custom View draws every key. It means fewer layers between a touch and a pixel, and full control of popups and multi-touch, with no UI toolkit to ship. What makes the app 7.1 MB is data: 16 word lists and next-word tables.'],
   ['Word lists are frozen together', 'The dictionary and next-word table store word numbers, so they must be built as a pair. A checksum is checked at load; a mismatch fails loudly instead of suggesting nonsense.'],
   ['Inter instead of the system font', 'A subset of Inter (open licence, 173 KB) gives the same clean letters on every phone, with no restricted fonts in the repository.'],
   ['A synthesized click', 'The click is generated from two tones and a noise tick, then played through a sound pool. No audio files to license or ship.'],
   ['Learning that forgets', 'Words you teach it fade when unused, and a word you were just corrected on is not learned. The file is private and excluded from backup.'],
-  ['Settings apply live', 'The service listens for preference changes, so theme, height, sounds and typing switches change on the open keyboard without restarting it.'],
-  ['Tested without a phone', 'The typing rules and engine have no Android calls, so 358 unit tests run in seconds on a laptop, including fake text boxes and race conditions.'],
+  ['Settings apply live', 'The service listens for preference changes, so look, height, languages, sounds and typing switches change on the open keyboard without restarting it.'],
+  ['Tested without a phone', 'The typing rules and engine have no Android calls, so 541 unit tests run on a laptop, including fake text boxes, race conditions, the layouts of every language and the contrast of every look.'],
+  ['A language is data', 'A language is an entry in Language plus a word list and a next-word table in the app. Settings offers only the languages whose list is shipped, so a build can leave some out, and a new language needs no new typing rules.'],
+  ['Clipboard history stays in memory', 'Only pins ever reach disk, so a restart forgets the rest. That is a limit and a privacy choice, and the page is hidden while the phone is locked or a password field is open.'],
 ].map(d => `<div class="card"><h3>${d[0]}</h3><p style="margin:0">${d[1]}</p></div>`).join('');
 
-const NUMS = [[7600, 'lines of app code (Kotlin)'], [4400, 'lines of tests'], [358, 'unit tests, none failing'], [1.6, 'MB release app'], [5, 'height steps'], [2, 'languages'], [0, 'internet permissions'], [173, 'KB font subset']];
+const NUMS = [[10042, 'lines of app code (Kotlin)'], [7113, 'lines of tests'], [541, 'unit tests (3 opt-in benchmarks skip)'], [7.1, 'MB release app'], [5, 'height steps'], [16, 'languages'], [0, 'internet permissions'], [173, 'KB font subset']];
 $('#nums').innerHTML = NUMS.map((n, i) => `<div class="num"><b data-to="${n[0]}">0</b><span>${n[1]}</span></div>`).join('');
 const io = new IntersectionObserver(es => es.forEach(en => { if (!en.isIntersecting) return; io.unobserve(en.target); const b = en.target, to = +b.dataset.to, dec = to % 1 ? 1 : 0, t0 = performance.now();
   (function f(t) { const k = clamp((t - t0) / 900, 0, 1), v = to * (1 - Math.pow(1 - k, 3)); b.textContent = (dec ? v.toFixed(1) : Math.round(v).toLocaleString()); if (k < 1) requestAnimationFrame(f); })(t0); }), { threshold: .4 });
@@ -999,24 +1015,24 @@ const CMP = [
   ['At a glance', [
     ['Play installs', cTxt('Not published'), cTxt('10B+'), cTxt('1B+'), cTxt('No public Play listing; it ships on Galaxy phones'), cTxt('100M+'), cTxt("Not a Play app: built into iPhone")],
     ['Play rating', cTxt('Not published'), cTxt('4.5, about 19M ratings'), cTxt('4.3, about 4.6M ratings'), cTxt('Not found'), cTxt('4.5, about 2.5M ratings'), cTxt("Not applicable")],
-    ['App size', cTxt('1.6 MB'), cTxt('About 88 MB (3rd party)'), cTxt('About 45 MB (3rd party)'), cTxt('Not found'), cTxt('About 148 MB (3rd party)'), cTxt("Part of iOS")],
+    ['App size', cTxt('7.1 MB, with 16 languages'), cTxt('About 88 MB (3rd party)'), cTxt('About 45 MB (3rd party)'), cTxt('Not found'), cTxt('About 148 MB (3rd party)'), cTxt("Part of iOS")],
     ['Data collected, as declared', cTxt('None. The app has no internet permission, so there is nothing to send.'), cTxt('Device IDs, crash logs, diagnostics, app interactions, installed apps, voice or sound recordings and more, many optional. Not shared with third parties. No way to request deletion.'), cTxt('App interactions, user and device IDs, email, location, photos and more, many optional. Not shared. Deletion can be requested.'), cTxt('No Play label to read'), cTxt('Device IDs and app interactions, both shared with other companies. No way to request deletion.'), cTxt("Typing predictions run on the device. Dictation is processed on the device in many languages, otherwise sent to Apple; audio is not stored unless you opt in.")],
     ['Network use in help pages', cTxt('None'), cTxt('AI writing tools need a stable internet connection'), cTxt('Backup and sync go to your own Microsoft OneDrive'), cTxt('Not found'), cTxt('Not found'), cTxt("Dictation in some languages, and heavier Apple Intelligence writing tasks, may go to Apple")],
-    ['Weak point found', cTxt("Two languages, no GIFs or AI, tried on one Galaxy S24 and an emulator"), cTxt('Data safety offers no deletion request; users ask to stop the clipboard clearing itself'), cTxt('Sync moved to a Microsoft account and OneDrive; the Play listing and Microsoft FAQ disagree about Copilot'), cTxt('Cannot be installed from Play outside Samsung phones; one Dec 2025 report of broken predictions after One UI 8'), cTxt('The listing says it never collects personal info, while Data safety lists device IDs as shared'), cTxt("Keys dropped when typing fast in iOS 26; Apple's 26.4 notes list a fix (MacRumors, Mar 2026)")],
+    ['Weak point found', cTxt("No GIFs or AI writing help, no learned-word sync, no mixed-language typing without switching, voice typing only by hand-off to the phone's own voice keyboard; tried on one Galaxy S24 plus emulators"), cTxt('Data safety offers no deletion request; users ask to stop the clipboard clearing itself'), cTxt('Sync moved to a Microsoft account and OneDrive; the Play listing and Microsoft FAQ disagree about Copilot'), cTxt('Cannot be installed from Play outside Samsung phones; one Dec 2025 report of broken predictions after One UI 8'), cTxt('The listing says it never collects personal info, while Data safety lists device IDs as shared'), cTxt("Keys dropped when typing fast in iOS 26; Apple's 26.4 notes list a fix (MacRumors, Mar 2026)")],
   ]],
   ['Typing', [
-    ['Glide typing', cYes('Matched to word shapes'), cYes(), cYes(), cYes(), cYes(), cYes("QuickPath; not all languages")],
-    ['Next-word prediction', cYes('Learns your own pairs'), cYes(), cYes(), cYes(), cYes(), cYes("QuickType, runs on the device")],
-    ['Emoji suggestions in the bar', cYes('A curated list; plain words are never offered'), cYes(), cYes('Emoji prediction'), cYes(), cNf(), cYes()],
-    ['Emoji search', cYes('Recents first, plurals work'), cYes(), cYes(), cNf(), cNf(), cYes()],
+    ['Glide typing', cYes("Matched to word shapes, on each language's own keys"), cYes(), cYes(), cYes(), cYes(), cYes("QuickPath; not all languages")],
+    ['Next-word prediction', cYes('Learns your own pairs; a table for each of the 16 languages, thin for Norwegian, Romanian and Swedish'), cYes(), cYes(), cYes(), cYes(), cYes("QuickType, runs on the device")],
+    ['Emoji suggestions in the bar', cPart('English and Hinglish only; a curated list, plain words are never offered'), cYes(), cYes('Emoji prediction'), cYes(), cNf(), cYes()],
+    ['Emoji search', cPart('Matches English names in every language; recents first, plurals work'), cYes(), cYes(), cNf(), cNf(), cYes()],
     ['Text shortcuts', cYes('A text replacement list'), cYes('Personal dictionary (3rd party guides)'), cPart('Clipboard shortcuts only'), cYes(), cNf(), cYes("Text Replacement")],
-    ['Languages', cTxt('Two: English and Hinglish'), cTxt('Hundreds; 500+ in a 2019 Google post'), cTxt('700+'), cTxt('370+ (3rd party)'), cTxt('150+'), cTxt("About 245 entries in Apple's QuickType list (counted; Apple states no number)")],
-    ['Several languages at once', cNo('Switch with the globe'), cYes(), cPart('Up to 5 at once'), cNf(), cNf(), cPart("Two languages without switching; not all languages")],
+    ['Languages', cTxt('16: English, Hinglish and 14 European languages'), cTxt('Hundreds; 500+ in a 2019 Google post'), cTxt('700+'), cTxt('370+ (3rd party)'), cTxt('150+'), cTxt("About 245 entries in Apple's QuickType list (counted; Apple states no number)")],
+    ['Several languages at once', cPart("Switch on any number and go round them with the globe. A word of another switched-on language is never flagged or corrected, but suggestions come from the language in use, so no mixed typing without switching"), cYes(), cPart('Up to 5 at once'), cNf(), cNf(), cPart("Two languages without switching; not all languages")],
   ]],
   ['Editing', [
     ['Swipe on delete', cYes('Words, then lines if you hold; slide back to undo'), cYes(), cYes('Seen in a help page title'), cNf(), cNf(), cNf("Not documented; delete after a slid word removes it all")],
     ['Cursor control from the space bar', cYes('Hold space; a vertical trackpad too'), cYes(), cYes(), cNf(), cNf(), cYes("Touch and hold the space bar")],
-    ['Clipboard', cPart('Latest copy as a pill, no history'), cYes('History and pinning'), cYes(), cYes(), cNf(), cPart("No history or pinning found; a paste suggestion arrives in iOS 27 (3rd party)")],
+    ['Clipboard', cYes('History and pinning: 30 clips for an hour and 20 pins, under the emoji key; the latest copy also shows as a pill'), cYes('History and pinning'), cYes(), cYes(), cNf(), cPart("No history or pinning found; a paste suggestion arrives in iOS 27 (3rd party)")],
     ['Paste a copied image', cPart('Built, not tested end to end yet'), cNf('Help page covers text only'), cYes('3rd party'), cNf('Only a mirror snippet says so'), cNf(), cYes("Images paste into text fields; screenshots not confirmed")],
   ]],
   ['Input', [
@@ -1025,12 +1041,12 @@ const CMP = [
     ['AI writing help', cNo(), cYes('Proofread and rephrase, supported devices'), cPart('Listing and Microsoft FAQ disagree'), cYes('Galaxy AI, varies by device and country'), cNf(), cYes("Writing Tools on iPhone 15 Pro and later, mostly on the device")],
   ]],
   ['Look and feel', [
-    ['Themes', cPart('Light, dark, or follow the phone'), cYes('Some with a photo background'), cYes('100+, photo background'), cYes(), cYes('1000+, photo backgrounds'), cNf()],
+    ['Themes', cPart('Four looks (Classic, Midnight, Paper, High contrast) in six accents, contrast-tested; no photo backgrounds or custom themes'), cYes('Some with a photo background'), cYes('100+, photo background'), cYes(), cYes('1000+, photo backgrounds'), cNf()],
     ['Height and one-handed', cYes('5 heights, one-handed left or right'), cYes('One-handed; height resize partly'), cYes('Floating, split and resize'), cYes('Resize by dragging handles'), cYes('One-handed, split, resize'), cPart("One-handed layouts; no height resize found")],
     ['Haptic strength', cYes('5 steps with a preview'), cPart('A vibration strength setting'), cNf(), cPart('On or off only'), cNf(), cPart("Haptics on or off; strength levels not found")],
   ]],
   ['Privacy and control', [
-    ['No icon in the app list', cYes('Off by default; a Settings switch adds one'), cNf(), cNf(), cNf(), cNf(), cTxt("Built in, so there is no app icon")],
+    ['App icon in the app list', cYes('On by default so a new user can find the app; a build flag hides it, and Settings then offers Show in Apps'), cNf(), cNf(), cNf(), cNf(), cTxt("Built in, so there is no app icon")],
     ['Learned words sync between devices', cNo('On purpose: nothing leaves the phone'), cNf('Help says learned data stays on the device'), cPart('To your own OneDrive; needs a Microsoft account'), cNf(), cNf(), cYes("Personal dictionary through iCloud Drive")],
   ]],
 ];
@@ -1039,8 +1055,8 @@ const cmpCell = (c, i) => `<td${i === 0 ? ' class="us"' : ''}>${c[0] === 't' ? `
 $('#cmpTable').innerHTML = `<thead><tr><th>Feature</th>${CMP_COLS.map((c, i) => `<th${i === 0 ? ' class="us"' : ''}>${c}</th>`).join('')}</tr></thead>` +
   CMP.map(g => `<tbody><tr class="grp"><td colspan="7">${g[0]}</td></tr>${g[1].map(r => `<tr><td>${r[0]}</td>${r.slice(1).map(cmpCell).join('')}</tr>`).join('')}</tbody>`).join('');
 $('#cmpCards').innerHTML = [
-  ['Where this one is different', ['Small: 1.6 MB, where the others are tens of megabytes.', 'No internet permission, so nothing typed can leave the phone. That is built in, not a promise in a policy.', 'Every colour, gap, font weight and buzz was tuned by hand on real phones, with strength and height settings you control.']],
-  ['What it lacks, so far', ['Only two languages, and no typing in two at once.', 'No GIFs, stickers or AI writing help.', 'The clipboard keeps only the latest copy: no history, no pinning.', 'Themes are light, dark or follow the phone, with no photo backgrounds.', "Voice typing is the phone's own keyboard, not built in.", 'No sync, which is a choice but a gap if you change phones.', 'Tried on one Galaxy S24 and an emulator; the big four have years of testing on thousands of devices.']],
+  ['Where this one is different', ['Small: 7.1 MB with 16 languages, where the others are tens of megabytes.', 'No internet permission, so nothing typed can leave the phone. That is built in, not a promise in a policy.', 'Every colour, gap, font weight and buzz was tuned by hand on real phones, with strength and height settings you control.']],
+  ['What it lacks, so far', ['Several languages can be switched on, but not mixed: you go round them with the globe. A word of another switched-on language is left alone, yet suggestions come from the one in use, emoji suggestions work in English and Hinglish only, and emoji search matches English names.', 'No GIFs, stickers or AI writing help.', 'Clipboard history lives in memory: unpinned clips are gone when the keyboard service is destroyed, and a copy from an app that does not mark it sensitive is still recorded.', 'Four looks and six accents, but no photo backgrounds or custom themes.', "Voice typing is the phone's own keyboard, not built in.", 'No sync, which is a choice but a gap if you change phones.', 'Tried on one Galaxy S24 and emulators; the big four have years of testing on thousands of devices.']],
   ['How the five were picked', ['Gboard (10B+ installs) and SwiftKey (1B+) lead the Play Store.', 'Samsung Keyboard has no public Play listing, but it is what ships on this phone, so it is the one you will really compare against.', 'Fourth place is a three-way tie at 100M+ (Emoji keyboard, Facemoji, Fonts Keyboard). Emoji keyboard has the most ratings of the three, about 2.5M, so it is here. Grammarly and Bobble (50M+) just miss.', "Apple's built-in iPhone keyboard is not on Play and has no install count; it is here as the one many people compare against. Its facts come from Apple's iOS 26 guide pages, and anything that only arrives in iOS 27 is marked."]],
   ['How to read the table', ['Yes, Partly and No come from the Play listing, the Data safety label or the maker\'s own help page.', 'Not found means those pages did not mention it. It is not the same as No.', '3rd party marks sizes and a few claims taken from trackers and mirrors. Treat them as soft.', 'The internet permission of the four apps was not checked; network use above comes from their help pages. Store pages change.']],
 ].map(c => `<div class="card"><h3>${c[0]}</h3><ul>${c[1].map(x => `<li>${x}</li>`).join('')}</ul></div>`).join('');
