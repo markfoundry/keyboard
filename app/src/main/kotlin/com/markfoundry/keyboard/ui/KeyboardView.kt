@@ -2073,6 +2073,8 @@ class KeyboardView(context: Context) : View(context) {
     private fun clipNodeText(id: Int): String? {
         if (page != Page.CLIPBOARD) return null
         if (id == KeyA11y.CLIP_CLEAR) return "clear unpinned clips"
+        if (id == KeyA11y.CLIP_TITLE) return ClipboardPage.TITLE
+        if (id == KeyA11y.CLIP_EMPTY) return if (clips.isEmpty()) ClipboardPage.EMPTY else null
         val clip = clips.getOrNull(KeyA11y.clipRowOf(id)) ?: return null
         return KeyA11y.describeClip(KeyA11y.clipPartOf(id), clip.text, clip.pinned)
     }
@@ -2082,6 +2084,8 @@ class KeyboardView(context: Context) : View(context) {
         if (page != Page.CLIPBOARD) return null
         val l = kbLeft
         if (id == KeyA11y.CLIP_CLEAR) return Rect((l + clipPage.clearLeft).toInt(), 0, (l + kbW).toInt(), clipPage.headerH.toInt())
+        if (id == KeyA11y.CLIP_TITLE) return Rect(l.toInt(), 0, (l + clipPage.clearLeft).toInt(), clipPage.headerH.toInt())
+        if (id == KeyA11y.CLIP_EMPTY) return Rect(l.toInt(), clipPage.headerH.toInt(), (l + kbW).toInt(), (clipPage.headerH + clipPage.listH).toInt())
         val i = KeyA11y.clipRowOf(id)
         if (i !in clips.indices || !clipPage.visible(i)) return null
         val from = when (KeyA11y.clipPartOf(id)) { ClipboardPage.PIN -> clipPage.pinLeft; ClipboardPage.DELETE -> clipPage.deleteLeft; else -> 0f }
@@ -2106,7 +2110,8 @@ class KeyboardView(context: Context) : View(context) {
     /** The node at (x, y) in the keys' frame, or [View.NO_ID]. */
     private fun nodeAt(x: Float, y: Float): Int {
         if (page == Page.CLIPBOARD && y < gridBottom) {
-            if (y < clipPage.headerH) return if (x >= clipPage.clearLeft) KeyA11y.CLIP_CLEAR else View.NO_ID
+            if (y < clipPage.headerH) return if (x >= clipPage.clearLeft) KeyA11y.CLIP_CLEAR else KeyA11y.CLIP_TITLE
+            if (clips.isEmpty()) return KeyA11y.CLIP_EMPTY
             val row = clipPage.rowAt(y)
             return if (row < 0) View.NO_ID else KeyA11y.clipNodeId(row, clipPage.partAt(x))
         }
@@ -2187,17 +2192,19 @@ class KeyboardView(context: Context) : View(context) {
         val bounds = nodeBounds(id) ?: return null
         getLocationOnScreen(screenLoc)
         bounds.offset(screenLoc[0], screenLoc[1])
+        val words = KeyA11y.isClipText(id) // the clipboard page's title and empty message are read, not pressed
         return AccessibilityNodeInfo(this, id).apply {
             packageName = context.packageName
-            className = KeyA11y.KEY_CLASS
+            className = KeyA11y.nodeClass(id)
             contentDescription = desc
             setParent(this@KeyboardView)
             setBoundsInScreen(bounds)
             isVisibleToUser = true
             isEnabled = true
-            isClickable = true
+            isClickable = !words
+            isHeading = id == KeyA11y.CLIP_TITLE
             isAccessibilityFocused = id == a11yFocus
-            addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
+            if (!words) addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
             for (a in KeyA11y.keyActions(keyOf(id)?.kind, showGlobe, clipboardOffered())) addAction(AccessibilityNodeInfo.AccessibilityAction(a.id, a.label))
             addAction(
                 if (id == a11yFocus) AccessibilityNodeInfo.AccessibilityAction.ACTION_CLEAR_ACCESSIBILITY_FOCUS
@@ -2214,7 +2221,9 @@ class KeyboardView(context: Context) : View(context) {
         }
         if (page == Page.EMOJI && !searchMode && !keySet.pad) add(KeyA11y.SEARCH_PILL)
         if (page == Page.CLIPBOARD) {
+            add(KeyA11y.CLIP_TITLE)
             add(KeyA11y.CLIP_CLEAR)
+            if (clips.isEmpty()) add(KeyA11y.CLIP_EMPTY)
             for (i in clipPage.firstVisible()..minOf(clipPage.lastVisible(), clips.size - 1))
                 for (part in ClipboardPage.BODY..ClipboardPage.DELETE) add(KeyA11y.clipNodeId(i, part))
         }
@@ -2269,7 +2278,7 @@ class KeyboardView(context: Context) : View(context) {
                 callbacks?.onPaste()
             }
             id == KeyA11y.SEARCH_PILL && page == Page.EMOJI && !searchMode -> callbacks?.onEmojiSearch(true)
-            KeyA11y.isClipNode(id) && page == Page.CLIPBOARD ->
+            KeyA11y.isClipNode(id) && !KeyA11y.isClipText(id) && page == Page.CLIPBOARD ->
                 return if (id == KeyA11y.CLIP_CLEAR) clipAct(ClipboardPage.CLEAR, -1) else clipAct(KeyA11y.clipPartOf(id), KeyA11y.clipRowOf(id))
             else -> return false
         }
@@ -2281,7 +2290,7 @@ class KeyboardView(context: Context) : View(context) {
         val parent = parent ?: return
         val e = AccessibilityEvent(type)
         e.packageName = context.packageName
-        e.className = KeyA11y.KEY_CLASS
+        e.className = KeyA11y.nodeClass(id)
         e.contentDescription = describeNode(id)
         e.isEnabled = true
         e.setSource(this, id)

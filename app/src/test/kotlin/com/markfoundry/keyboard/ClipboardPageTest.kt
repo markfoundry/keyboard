@@ -81,7 +81,7 @@ class ClipboardPageTest {
     }
 
     @Test fun theClipboardNodesNeverMeetTheKeysTheBarOrTheEmojiPage() {
-        val ids = arrayListOf(KeyA11y.CLIP_CLEAR)
+        val ids = arrayListOf(KeyA11y.CLIP_TITLE, KeyA11y.CLIP_EMPTY, KeyA11y.CLIP_CLEAR)
         for (row in 0 until KeyA11y.MAX_CLIP_ROWS) for (part in ClipboardPage.BODY..ClipboardPage.DELETE) {
             val id = KeyA11y.clipNodeId(row, part)
             assertEquals(row, KeyA11y.clipRowOf(id))
@@ -92,7 +92,8 @@ class ClipboardPageTest {
         assertTrue(ids.all { KeyA11y.isClipNode(it) && !KeyA11y.isKey(it) && !KeyA11y.isSuggestion(it) && it >= 300 })
         for (other in listOf(KeyA11y.SEARCH_PILL, KeyA11y.BAR_MIC, KeyA11y.CLIP, KeyA11y.BAR_RETURN, KeyA11y.keyId(3, 31))) assertFalse(KeyA11y.isClipNode(other))
         assertEquals("paste sample clip, pinned", KeyA11y.describeClip(ClipboardPage.BODY, "sample clip\nsecond", true))
-        assertEquals("unpin", KeyA11y.describeClip(ClipboardPage.PIN, "x", true))
+        assertEquals("unpin sample clip", KeyA11y.describeClip(ClipboardPage.PIN, "sample clip\nsecond", true)) // which row's button
+        assertEquals("delete sample clip", KeyA11y.describeClip(ClipboardPage.DELETE, " sample clip", false))
         assertEquals(ClipboardHistory.MAX_ITEMS + ClipboardHistory.MAX_PINS, KeyA11y.MAX_CLIP_ROWS)
     }
 
