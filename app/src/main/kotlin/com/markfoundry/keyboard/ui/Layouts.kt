@@ -11,6 +11,8 @@ object Page {
     const val NUMBERS = 1
     const val SYMBOLS = 2
     const val EMOJI = 3
+    /** The clipboard history, opened from the emoji key's hold strip. Like the emoji page, only its bottom row is made of keys. */
+    const val CLIPBOARD = 4
 }
 
 /** One-handed typing: the keys shrink towards one side of the screen. */
@@ -122,14 +124,18 @@ object Layouts {
     const val ITEM_GLOBE = 3
     /** The cell that opens the keyboard's settings. */
     const val ITEM_SETTINGS = 4
+    /** The cell that opens the clipboard history. */
+    const val ITEM_CLIPBOARD = 5
 
     /**
      * What the held emoji key offers, nearest the key first: the globe, then left, normal and right where one hand
-     * applies, and last the settings, so letting go at once never lands there.
+     * applies, then the clipboard where the history may be shown, and last the settings, so letting go at once never
+     * lands there.
      */
-    fun emojiStripItems(globe: Boolean, oneHanded: Boolean): IntArray = buildList {
+    fun emojiStripItems(globe: Boolean, oneHanded: Boolean, clipboard: Boolean = false): IntArray = buildList {
         if (globe) add(ITEM_GLOBE)
         if (oneHanded) { add(Hand.LEFT); add(Hand.NONE); add(Hand.RIGHT) }
+        if (clipboard) add(ITEM_CLIPBOARD)
         add(ITEM_SETTINGS)
     }.toIntArray()
 
@@ -310,6 +316,11 @@ object Layouts {
             listOf(Key(KeyKind.MODE_ABC, "ABC", 1.25f)) +
                 EMOJI_TABS.map { Key(KeyKind.TAB, it, (10f - 2.5f) / EMOJI_TABS.size) } +
                 Key(KeyKind.DELETE, "", 1.25f),
+        )
+        // The clipboard rows are drawn by the view; only ABC and delete are keys, and the gap between them is no key.
+        Page.CLIPBOARD -> listOf(
+            emptyList(), emptyList(), emptyList(),
+            listOf(Key(KeyKind.MODE_ABC, "ABC", 1.25f), spacer(7.5f), Key(KeyKind.DELETE, "", 1.25f)),
         )
         else -> letterRows(lang) + listOf(bottomRow(KeyKind.MODE_NUM, "123", showEmoji, showGlobe, keys.kind, region))
     }

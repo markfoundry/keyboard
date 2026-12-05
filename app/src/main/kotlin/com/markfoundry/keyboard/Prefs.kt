@@ -67,6 +67,10 @@ class Prefs(context: Context) {
     var clipboard: Boolean
         get() = sp.getBoolean(CLIPBOARD, true)
         set(v) = sp.edit().putBoolean(CLIPBOARD, v).apply()
+    /** Copies are kept for an hour (in memory only) and listed under the emoji key, where they can be pinned. */
+    var clipboardHistory: Boolean
+        get() = sp.getBoolean(CLIPBOARD_HISTORY, true)
+        set(v) = sp.edit().putBoolean(CLIPBOARD_HISTORY, v).apply()
     /** A microphone key that hands over to the phone's own voice typing. */
     var voice: Boolean
         get() = sp.getBoolean(VOICE, true)
@@ -155,6 +159,14 @@ class Prefs(context: Context) {
             sp.edit().putBoolean(CLEAR_WORDS, v).apply()
         }
 
+    /** Like [clearWordsRequested], for the clipboard history and its pins: the settings screen deletes the pins file itself, the service empties its memory. */
+    var clearClipboardRequested: Boolean
+        get() = sp.getBoolean(CLEAR_CLIPBOARD, false)
+        set(v) {
+            if (v && sp.getBoolean(CLEAR_CLIPBOARD, false)) sp.edit().putBoolean(CLEAR_CLIPBOARD, false).apply()
+            sp.edit().putBoolean(CLEAR_CLIPBOARD, v).apply()
+        }
+
     /** Called on the main thread whenever a setting changes, so the open keyboard can follow the settings screen. */
     fun listen(l: SharedPreferences.OnSharedPreferenceChangeListener) = sp.registerOnSharedPreferenceChangeListener(l)
     fun stopListening(l: SharedPreferences.OnSharedPreferenceChangeListener) = sp.unregisterOnSharedPreferenceChangeListener(l)
@@ -183,6 +195,8 @@ class Prefs(context: Context) {
         const val PREVIEW = "preview"
         const val EMOJI_SUGGEST = "emoji_suggest"
         const val CLIPBOARD = "clipboard"
+        const val CLIPBOARD_HISTORY = "clipboard_history"
+        const val CLEAR_CLIPBOARD = "clear_clipboard"
         const val VOICE = "voice"
         const val ONE_HANDED = "one_handed"
         const val THEME = "theme"

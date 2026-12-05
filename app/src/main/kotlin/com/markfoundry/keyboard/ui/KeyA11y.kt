@@ -1,5 +1,9 @@
 package com.markfoundry.keyboard.ui
 
+import android.view.accessibility.AccessibilityNodeInfo
+import com.markfoundry.keyboard.R
+import com.markfoundry.keyboard.engine.ClipboardHistory
+
 /**
  * What a screen reader is told about the keyboard: one virtual node per key, suggestion and bar button, with ids that
  * encode where it is, and the words spoken for it. Plain functions so the rules can be tested.
@@ -13,8 +17,27 @@ object KeyA11y {
     const val BAR_MIC = 213
     const val SEARCH_PILL = 212
 
+    /**
+     * The clipboard page: its title and empty message (words, no buttons), Clear, then three nodes for each clip (its row,
+     * its pin and its delete), in the range from 300, clear of the keys (1-199) and the bar (200-213).
+     */
+    const val CLIP_TITLE = 300
+    const val CLIP_EMPTY = 301
+    const val CLIP_CLEAR = 302
+    private const val CLIP_ROW0 = 303
+    const val MAX_CLIP_ROWS = ClipboardHistory.MAX_ITEMS + ClipboardHistory.MAX_PINS
+
+    fun clipNodeId(row: Int, part: Int): Int = CLIP_ROW0 + 3 * row + (part - ClipboardPage.BODY)
+    fun isClipNode(id: Int): Boolean = id in CLIP_TITLE until CLIP_ROW0 + 3 * MAX_CLIP_ROWS
+    fun isClipText(id: Int): Boolean = id == CLIP_TITLE || id == CLIP_EMPTY
+    fun clipRowOf(id: Int): Int = (id - CLIP_ROW0) / 3
+    fun clipPartOf(id: Int): Int = (id - CLIP_ROW0) % 3 + ClipboardPage.BODY
+
     /** Screen readers treat nodes of this class as keyboard keys. */
     const val KEY_CLASS = "android.inputmethodservice.Keyboard\$Key"
+
+    /** The class a node is announced as: the clipboard page's words are plain text, everything else a key. */
+    fun nodeClass(id: Int): String = if (isClipText(id)) "android.widget.TextView" else KEY_CLASS
 
     fun keyId(row: Int, col: Int): Int = 1 + row * STRIDE + col
     fun isKey(id: Int): Boolean = id in 1 until SUGGESTION0
@@ -57,4 +80,26 @@ object KeyA11y {
         KeyKind.MODE_SYM -> "symbols"
         KeyKind.SPACER -> ""
     }
+
+    /** The words for a clipboard node: what it does, then the clip's first line, so each row's buttons are told apart. */
+    fun describeClip(part: Int, text: String, pinned: Boolean): String {
+        val first = text.trim().lineSequence().first().trim().take(80)
+        return when (part) {
+            ClipboardPage.BODY -> "paste $first" + if (pinned) ", pinned" else ""
+            ClipboardPage.PIN -> (if (pinned) "unpin " else "pin ") + first
+            else -> "delete $first"
+        }
+    }
+
+    /** An action on a key beyond a tap: [id], spoken as [label] (null for the phone's own words), picks the strip cell [item]. */
+    class KeyAction(val id: Int, val label: String?, val item: Int)
+
+    /**
+     * The emoji key's hold strip for a screen reader, which has no hold gesture: long click is the globe, or the settings
+     * where there is none, and "Clipboard" opens the clipboard page, offered only when the strip would show that cell.
+     */
+    fun keyActions(kind: KeyKind?, globe: Boolean, clipboard: Boolean): List<KeyAction> = if (kind != KeyKind.EMOJI) emptyList() else listOfNotNull(
+        KeyAction(AccessibilityNodeInfo.ACTION_LONG_CLICK, null, if (globe) Layouts.ITEM_GLOBE else Layouts.ITEM_SETTINGS),
+        if (clipboard) KeyAction(R.id.action_open_clipboard, "Clipboard", Layouts.ITEM_CLIPBOARD) else null,
+    )
 }

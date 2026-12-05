@@ -26,6 +26,7 @@ import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider
 import android.widget.OverScroller
+import com.markfoundry.keyboard.engine.Clip
 import com.markfoundry.keyboard.engine.Emoji
 import com.markfoundry.keyboard.engine.EmojiIndex
 import com.markfoundry.keyboard.engine.GlideGeometry
@@ -203,11 +204,22 @@ class KeyboardView(context: Context) : View(context) {
     private var velocity: VelocityTracker? = null
     private var glideGeo = GlideGeometry()
 
+    /** The clipboard page: what it asks of the keyboard, its geometry and fingers, its drawing, and the clips it lists right now. */
+    var clipboardHost: ClipboardHost? = null
+    private val clipPage = ClipboardPage(density, touchSlop.toFloat())
+    private val clipPainter = ClipboardPainter(context, density)
+    private var clips: List<Clip> = emptyList()
+    /** Something on the page is not pinned, so Clear would do something. */
+    private var clipsClearable = false
+    private val endClipNotice = Runnable { clipPage.notice = null; invalidate() }
+
     private class Ptr(val view: KeyboardView) {
         var active = false
         var key: Key? = null
         var barTarget = -1
         var grid = false
+        /** The finger working the clipboard page; see [ClipboardPage]. */
+        var clip = false
         var emoji: Emoji? = null
         var dragging = false
         var downX = 0f
@@ -253,7 +265,7 @@ class KeyboardView(context: Context) : View(context) {
         val holdRun = Runnable { view.onReachHold(this) }
 
         fun reset() {
-            active = false; key = null; barTarget = -1; grid = false; emoji = null; dragging = false
+            active = false; key = null; barTarget = -1; grid = false; clip = false; emoji = null; dragging = false
             cursorMode = false; pad.reset(); longFired = false; deleteCount = 0; deferred = false; downDone = false; slideFrom = -1
             reach = false; swipeWords = 0; holdSteps = 0
             alt = null; altIndex = 0; altEmoji = false; altSmall = false; altItems = null; arrow = false
@@ -298,6 +310,7 @@ class KeyboardView(context: Context) : View(context) {
 
     fun setPage(p: Int) {
         pendingRecents?.let { grid.setRecents(it); pendingRecents = null }
+        if (p != Page.CLIPBOARD) forgetClips()
         page = p
         searchMode = false
         searchQuery = ""
@@ -329,6 +342,7 @@ class KeyboardView(context: Context) : View(context) {
     fun setKeySet(keys: KeySet) {
         if (keys == keySet) return
         keySet = keys
+        if (keys.pad && page == Page.CLIPBOARD) { page = Page.LETTERS; forgetClips() }
         updateMetrics()
         rebuild()
     }
@@ -426,6 +440,7 @@ class KeyboardView(context: Context) : View(context) {
         when (item) {
             ITEM_GLOBE -> callbacks?.onGlobe()
             ITEM_SETTINGS -> callbacks?.onSettings()
+            ITEM_CLIPBOARD -> openClipboard()
             else -> chooseHand(item)
         }
     }
@@ -434,6 +449,37 @@ class KeyboardView(context: Context) : View(context) {
         if (mode == hand) { invalidate(); return }
         callbacks?.onOneHanded(mode)
         setOneHanded(mode)
+    }
+
+    /** The way into the clipboard page, on the emoji key's strip and for a screen reader: only while the history may be shown. */
+    private fun clipboardOffered() = !searchMode && clipboardHost?.available() == true
+
+    private fun openClipboard() {
+        if (!clipboardOffered()) return
+        scroller.forceFinished(true)
+        clipPage.reset()
+        reloadClips()
+        setPage(Page.CLIPBOARD)
+    }
+
+    /** A closed page keeps no copy of the history. */
+    private fun forgetClips() {
+        if (clips.isNotEmpty()) { clips = emptyList(); clipPainter.forget() }
+    }
+
+    /** Back to the letters; nothing happens on any other page. */
+    fun closeClipboard() { if (page == Page.CLIPBOARD) setPage(Page.LETTERS) }
+
+    /** The history changed behind the open page (a new copy, a clear in settings): the list is read again. */
+    fun refreshClipboard() { if (page == Page.CLIPBOARD) reloadClips() }
+
+    private fun reloadClips() {
+        clips = clipboardHost?.items() ?: emptyList()
+        clipsClearable = clips.any { !it.pinned }
+        clipPage.setCount(clips.size)
+        clipPainter.forget()
+        invalidate()
+        nodesChanged()
     }
 
     /** One-handed typing is for a phone held upright. The pads keep their full width: their keys are large already. */
@@ -467,6 +513,7 @@ class KeyboardView(context: Context) : View(context) {
         if (ptrs.any { it.active && it.glide }) callbacks?.onGlideCancel() // the controller must not wait for its end
         endChord()
         scrollOwner = null
+        clipPage.up(cancel = true)
         ptrs.forEach { cancelTimers(it); it.reset() }
         rows.forEach { r -> r.forEach { it.pressed = false } }
         barReturn.pressed = false
@@ -478,7 +525,7 @@ class KeyboardView(context: Context) : View(context) {
     /** A hidden keyboard must never go on deleting, even if the touch that held the key is never ended for us. */
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
-        if (visibility != VISIBLE) { dropTouches(); invalidate() }
+        if (visibility != VISIBLE) { closeClipboard(); dropTouches(); invalidate() }
     }
 
     /** The phone's country, which decides the endings offered on the dot of a web address. */
@@ -550,6 +597,8 @@ class KeyboardView(context: Context) : View(context) {
             barReturn.y = dp(6f)
         }
         grid.layout(kbW, gridTop, gridBottom)
+        clipPage.layout(kbW, m.barH, gridBottom)
+        clipPainter.forget()
     }
 
     /**
@@ -560,7 +609,7 @@ class KeyboardView(context: Context) : View(context) {
         if (rows.isEmpty()) return null
         if (keySet.pad && y < m.barH) return if (x >= barReturn.x - m.hGap) barReturn else null
         if (Strip.zone(y, m.totalHeight, dp(Strip.SLOP_DP)) == Strip.Zone.OUTSIDE) return null
-        return Layouts.hitKey(rows, m, x, y, keySet.pad)
+        return Layouts.hitKey(rows, m, x, y, keySet.pad || page == Page.CLIPBOARD) // the gap between ABC and delete is no key
     }
 
     // ------------------------------------------------------------------ drawing
@@ -607,6 +656,7 @@ class KeyboardView(context: Context) : View(context) {
             grid.draw(c)
             drawTabHighlight(c)
         }
+        if (page == Page.CLIPBOARD) clipPainter.draw(c, clipPage, clips, theme, kbW, clipsClearable, radius, shadowDy)
         for (row in rows) for (k in row) if (k.pressed && k.kind != KeyKind.SPACER) drawKey(c, k, true)
         if (barReturn.pressed) drawKey(c, barReturn, true)
         for (p in ptrs) {
@@ -642,6 +692,7 @@ class KeyboardView(context: Context) : View(context) {
         when {
             searchMode -> drawSearchBar(c)
             keySet.pad -> {}
+            page == Page.CLIPBOARD -> {} // its header is drawn with the page
             page == Page.EMOJI -> drawSearchPill(c)
             languagePill -> drawLanguagePill(c)
             else -> drawSuggestions(c)
@@ -658,7 +709,7 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     /** The microphone at the right end of the bar: shown in plain text fields where the phone has voice typing. */
-    private val micInBar get() = showMic && keySet.kind == FieldKind.TEXT && !keySet.pad && page != Page.EMOJI && !searchMode
+    private val micInBar get() = showMic && keySet.kind == FieldKind.TEXT && !keySet.pad && !scrollPage && !searchMode
     private fun barMicW() = if (micInBar) dp(MIC_BAR_DP) else 0f
     /** The three suggestion slots share the bar left of the microphone. */
     private fun barSlotW() = (kbW - barMicW()) / 3f
@@ -722,8 +773,7 @@ class KeyboardView(context: Context) : View(context) {
             path.lineTo(gx + dp(6f), cy + dp(4f))
             c.drawPath(path, icon)
         } else {
-            c.drawRoundRect(gx - dp(5f), cy - dp(5.5f), gx + dp(5f), cy + dp(7f), dp(2f), dp(2f), icon)
-            c.drawRoundRect(gx - dp(2.6f), cy - dp(7.5f), gx + dp(2.6f), cy - dp(4f), dp(1.4f), dp(1.4f), icon)
+            drawClipboard(c, gx, cy, 1f)
         }
         icon.strokeWidth = dp(1.7f)
         queryText.color = theme.text
@@ -731,6 +781,12 @@ class KeyboardView(context: Context) : View(context) {
         val max = rect.right - x - dp(12f)
         val shown = if (queryText.measureText(label) <= max) label else TextUtils.ellipsize(label, queryText, max, TextUtils.TruncateAt.END).toString()
         c.drawText(shown, x, cy - (queryText.ascent() + queryText.descent()) / 2f, queryText)
+    }
+
+    /** A clipboard: a board with its clip on top, in the icon stroke as set, [s] times the size on the pill. */
+    private fun drawClipboard(c: Canvas, cx: Float, cy: Float, s: Float) {
+        c.drawRoundRect(cx - dp(5f) * s, cy - dp(5.5f) * s, cx + dp(5f) * s, cy + dp(7f) * s, dp(2f) * s, dp(2f) * s, icon)
+        c.drawRoundRect(cx - dp(2.6f) * s, cy - dp(7.5f) * s, cx + dp(2.6f) * s, cy - dp(4f) * s, dp(1.4f) * s, dp(1.4f) * s, icon)
     }
 
     private fun pillFill(alpha: Int, pressed: Boolean): Int {
@@ -860,7 +916,7 @@ class KeyboardView(context: Context) : View(context) {
         }
         // A pad's delete, and the emoji page's ABC and delete, are only their glyphs, straight on the backdrop.
         val flat = (keySet.pad && k.kind == KeyKind.DELETE) ||
-            (page == Page.EMOJI && (k.kind == KeyKind.DELETE || k.kind == KeyKind.MODE_ABC))
+            (scrollPage && (k.kind == KeyKind.DELETE || k.kind == KeyKind.MODE_ABC))
         if (flat) {
             if (pressed && !(keySet.pad && k.kind == KeyKind.DELETE)) {
                 fill.color = theme.specialKey
@@ -1247,6 +1303,12 @@ class KeyboardView(context: Context) : View(context) {
                 when (items[idx]) {
                     ITEM_GLOBE -> drawGlobe(c, cx, top + h / 2f, dp(11f), altText.color)
                     ITEM_SETTINGS -> drawGear(c, cx, top + h / 2f, altText.color)
+                    ITEM_CLIPBOARD -> {
+                        icon.color = altText.color
+                        icon.strokeWidth = dp(1.6f)
+                        drawClipboard(c, cx, top + h / 2f, 1.25f)
+                        icon.strokeWidth = dp(1.7f)
+                    }
                     else -> drawHandIcon(c, cx, top + h / 2f, items[idx], altText.color)
                 }
                 continue
@@ -1310,7 +1372,7 @@ class KeyboardView(context: Context) : View(context) {
     // ------------------------------------------------------------------ touch
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        if (page == Page.EMOJI) {
+        if (scrollPage) {
             val vt = velocity ?: VelocityTracker.obtain().also { velocity = it }
             vt.addMovement(e)
         }
@@ -1353,6 +1415,7 @@ class KeyboardView(context: Context) : View(context) {
             if (o.glide) cancelGlide(o) else { o.noGlide = true; releaseEarly(o) }
         }
         when {
+            page == Page.CLIPBOARD && y < gridBottom -> clipDown(p, x, y)
             y < m.barH && !keySet.pad -> {
                 p.barTarget = barTargetAt(x)
                 if (p.barTarget >= 0) { barPressed = p.barTarget; invalidate() }
@@ -1408,10 +1471,70 @@ class KeyboardView(context: Context) : View(context) {
         if (e.variants.isNotEmpty()) handler.postDelayed(p.longRun, LONG_PRESS_MS)
     }
 
+    private fun clipDown(p: Ptr, x: Float, y: Float) {
+        if (ptrs.any { it !== p && it.active && it.clip }) return // one finger works the list at a time
+        scroller.forceFinished(true)
+        p.clip = true
+        clipPage.down(x, y)
+        invalidate()
+    }
+
+    private fun clipUp(id: Int, cancel: Boolean) {
+        val part = clipPage.up(cancel)
+        val row = clipPage.actionRow
+        if (clipPage.scrolled) {
+            val vt = velocity
+            if (vt != null) {
+                vt.computeCurrentVelocity(1000, maxFling)
+                scroller.fling(0, clipPage.scrollY.toInt(), 0, (-vt.getYVelocity(id)).toInt(), 0, 0, 0, clipPage.maxScroll().toInt())
+            }
+            nodesChanged()
+        }
+        if (part != ClipboardPage.NONE) clipAct(part, row)
+        velocity?.clear()
+        invalidate()
+    }
+
+    /** What a tap on the page does, from a finger or a screen reader. False when there was nothing to do. */
+    private fun clipAct(part: Int, row: Int): Boolean {
+        val host = clipboardHost ?: return false
+        val clip = clips.getOrNull(row)
+        when {
+            part == ClipboardPage.CLEAR -> host.clear()
+            clip == null -> return false
+            part == ClipboardPage.BODY -> {
+                if (!host.pick(clip.id)) return false
+                setPage(Page.LETTERS)
+            }
+            part == ClipboardPage.PIN -> if (!host.togglePin(clip.id)) clipNotice(ClipboardPage.PIN_FULL)
+            part == ClipboardPage.DELETE -> host.remove(clip.id)
+            else -> return false
+        }
+        buzz(Tap.LETTER)
+        click(ClickSynth.LETTER)
+        if (page == Page.CLIPBOARD) reloadClips()
+        return true
+    }
+
+    /** A short message in the header, spoken too for a screen reader, that goes by itself. */
+    @Suppress("DEPRECATION") // an announcement event is still how a screen reader is told something that is not a node
+    private fun clipNotice(text: String) {
+        clipPage.notice = text
+        handler.removeCallbacks(endClipNotice)
+        handler.postDelayed(endClipNotice, NOTICE_MS)
+        if (a11y?.isEnabled != true) return
+        val parent = parent ?: return
+        val e = AccessibilityEvent(AccessibilityEvent.TYPE_ANNOUNCEMENT)
+        onInitializeAccessibilityEvent(e)
+        e.text.add(text)
+        parent.requestSendAccessibilityEvent(this, e)
+    }
+
     private fun move(id: Int, x: Float, y: Float) {
         val p = ptrs.getOrNull(id) ?: return
         if (!p.active || p.arrow) return
         if (p.grid) { gridMove(p, x); return }
+        if (p.clip) { if (clipPage.move(x, y)) invalidate(); return }
         if (p.barTarget >= BAR_RESULT0) { searchDrag(p, x); return }
         if (p.cursorMode) {
             p.pad.move(x - p.lastX, y - p.lastY)
@@ -1517,6 +1640,7 @@ class KeyboardView(context: Context) : View(context) {
             }
             p.barTarget >= 0 -> barUp(p, x, y, cancel)
             p.grid -> gridUp(p, id, cancel)
+            p.clip -> clipUp(id, cancel)
             p.glide -> {
                 if (cancel) callbacks?.onGlideCancel()
                 else callbacks?.onGlideEnd(p.gx, p.gy, p.gn, glideGeo)
@@ -1654,7 +1778,7 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     /** The typing pages only: not the emoji page, the pads or emoji search. */
-    private fun canSlide() = !searchMode && !keySet.pad && page != Page.EMOJI
+    private fun canSlide() = !searchMode && !keySet.pad && !scrollPage
 
     /**
      * The finger left the page key it pressed: open that page under it, without letting go. Releasing on a key of the
@@ -1713,7 +1837,7 @@ class KeyboardView(context: Context) : View(context) {
 
     override fun computeScroll() {
         if (scroller.computeScrollOffset()) {
-            grid.scrollX = scroller.currX.toFloat().coerceIn(0f, grid.maxScroll())
+            if (page == Page.CLIPBOARD) clipPage.scrollTo(scroller.currY.toFloat()) else grid.scrollX = scroller.currX.toFloat().coerceIn(0f, grid.maxScroll())
             postInvalidateOnAnimation()
         }
     }
@@ -1836,7 +1960,7 @@ class KeyboardView(context: Context) : View(context) {
      * let go; letting go at once takes the globe, which is the quick way to change language.
      */
     private fun openEmojiStrip(p: Ptr, k: Key, withGlobe: Boolean) {
-        val items = Layouts.emojiStripItems(withGlobe, handAllowed())
+        val items = Layouts.emojiStripItems(withGlobe, handAllowed(), clipboardOffered())
         if (items.isEmpty()) return
         p.anchor.x = k.x; p.anchor.y = k.y; p.anchor.w = k.w; p.anchor.h = k.h
         p.altEmoji = false
@@ -1967,10 +2091,54 @@ class KeyboardView(context: Context) : View(context) {
         if (old != View.NO_ID) sendNodeEvent(old, AccessibilityEvent.TYPE_VIEW_HOVER_EXIT)
     }
 
-    private val barShowsSuggestions get() = !searchMode && !keySet.pad && page != Page.EMOJI && !languagePill
+    /** Pages whose body is drawn and scrolled by the view itself, with only a bottom row of keys: the emoji and clipboard pages. */
+    private val scrollPage get() = page == Page.EMOJI || page == Page.CLIPBOARD
+
+    private fun clipNodeText(id: Int): String? {
+        if (page != Page.CLIPBOARD) return null
+        if (id == KeyA11y.CLIP_CLEAR) return "clear unpinned clips"
+        if (id == KeyA11y.CLIP_TITLE) return ClipboardPage.TITLE
+        if (id == KeyA11y.CLIP_EMPTY) return if (clips.isEmpty()) ClipboardPage.EMPTY else null
+        val clip = clips.getOrNull(KeyA11y.clipRowOf(id)) ?: return null
+        return KeyA11y.describeClip(KeyA11y.clipPartOf(id), clip.text, clip.pinned)
+    }
+
+    /** Where a clipboard node is, or null when it is not on screen. */
+    private fun clipBounds(id: Int): Rect? {
+        if (page != Page.CLIPBOARD) return null
+        val l = kbLeft
+        if (id == KeyA11y.CLIP_CLEAR) return Rect((l + clipPage.clearLeft).toInt(), 0, (l + kbW).toInt(), clipPage.headerH.toInt())
+        if (id == KeyA11y.CLIP_TITLE) return Rect(l.toInt(), 0, (l + clipPage.clearLeft).toInt(), clipPage.headerH.toInt())
+        if (id == KeyA11y.CLIP_EMPTY) return Rect(l.toInt(), clipPage.headerH.toInt(), (l + kbW).toInt(), (clipPage.headerH + clipPage.listH).toInt())
+        val i = KeyA11y.clipRowOf(id)
+        if (i !in clips.indices || !clipPage.visible(i)) return null
+        val from = when (KeyA11y.clipPartOf(id)) { ClipboardPage.PIN -> clipPage.pinLeft; ClipboardPage.DELETE -> clipPage.deleteLeft; else -> 0f }
+        val to = when (KeyA11y.clipPartOf(id)) { ClipboardPage.PIN -> clipPage.deleteLeft; ClipboardPage.DELETE -> kbW; else -> clipPage.pinLeft }
+        return Rect((l + from).toInt(), clipPage.boundsTop(i).toInt(), (l + to).toInt(), clipPage.boundsBottom(i).toInt())
+    }
+
+    /** The two scroll actions of the clipboard page's list, for a screen reader that has no drag. */
+    override fun performAccessibilityAction(action: Int, args: Bundle?): Boolean {
+        if (page == Page.CLIPBOARD && (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD || action == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)) {
+            val before = clipPage.scrollY
+            clipPage.scrollBy(if (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) clipPage.listH * 0.8f else -clipPage.listH * 0.8f)
+            invalidate()
+            nodesChanged()
+            return clipPage.scrollY != before
+        }
+        return super.performAccessibilityAction(action, args)
+    }
+
+    private val barShowsSuggestions get() = !searchMode && !keySet.pad && !scrollPage && !languagePill
 
     /** The node at (x, y) in the keys' frame, or [View.NO_ID]. */
     private fun nodeAt(x: Float, y: Float): Int {
+        if (page == Page.CLIPBOARD && y < gridBottom) {
+            if (y < clipPage.headerH) return if (x >= clipPage.clearLeft) KeyA11y.CLIP_CLEAR else KeyA11y.CLIP_TITLE
+            if (clips.isEmpty()) return KeyA11y.CLIP_EMPTY
+            val row = clipPage.rowAt(y)
+            return if (row < 0) View.NO_ID else KeyA11y.clipNodeId(row, clipPage.partAt(x))
+        }
         if (y < m.barH && !keySet.pad) {
             if (page == Page.EMOJI && !searchMode) return KeyA11y.SEARCH_PILL
             val slot = if (barShowsSuggestions) barTargetAt(x) else -1
@@ -2008,6 +2176,7 @@ class KeyboardView(context: Context) : View(context) {
             id == KeyA11y.CLIP -> if (barShowsSuggestions) clipLabel?.let { if (clipImage) "paste image" else "paste $it" } else null
             id == KeyA11y.BAR_MIC -> if (barShowsSuggestions && micInBar) "voice typing" else null
             id == KeyA11y.SEARCH_PILL -> if (page == Page.EMOJI && !searchMode) "search emoji" else null
+            KeyA11y.isClipNode(id) -> clipNodeText(id)
             else -> null
         }
     }
@@ -2026,6 +2195,7 @@ class KeyboardView(context: Context) : View(context) {
             id == KeyA11y.CLIP -> Rect((l + barSlotW() * 2 + dp(4f)).toInt(), dp(7f).toInt(), (l + barSlotW() * 3 - dp(4f)).toInt(), (m.barH - dp(7f)).toInt())
             id == KeyA11y.BAR_MIC -> Rect((l + kbW - barMicW()).toInt(), 0, (l + kbW).toInt(), m.barH.toInt())
             id == KeyA11y.SEARCH_PILL -> Rect((l + dp(10f)).toInt(), dp(7f).toInt(), (l + kbW - dp(10f)).toInt(), (m.barH - dp(7f)).toInt())
+            KeyA11y.isClipNode(id) -> clipBounds(id)
             else -> null
         }
     }
@@ -2035,24 +2205,31 @@ class KeyboardView(context: Context) : View(context) {
             val info = AccessibilityNodeInfo(this)
             onInitializeAccessibilityNodeInfo(info)
             forEachNode { info.addChild(this, it) }
+            if (page == Page.CLIPBOARD) {
+                info.isScrollable = true
+                info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
+                info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
+            }
             return info
         }
         val desc = describeNode(id) ?: return null
         val bounds = nodeBounds(id) ?: return null
         getLocationOnScreen(screenLoc)
         bounds.offset(screenLoc[0], screenLoc[1])
+        val words = KeyA11y.isClipText(id) // the clipboard page's title and empty message are read, not pressed
         return AccessibilityNodeInfo(this, id).apply {
             packageName = context.packageName
-            className = KeyA11y.KEY_CLASS
+            className = KeyA11y.nodeClass(id)
             contentDescription = desc
             setParent(this@KeyboardView)
             setBoundsInScreen(bounds)
             isVisibleToUser = true
             isEnabled = true
-            isClickable = true
+            isClickable = !words
+            isHeading = id == KeyA11y.CLIP_TITLE
             isAccessibilityFocused = id == a11yFocus
-            addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
-            if (keyOf(id)?.kind == KeyKind.EMOJI) addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_LONG_CLICK)
+            if (!words) addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
+            for (a in KeyA11y.keyActions(keyOf(id)?.kind, showGlobe, clipboardOffered())) addAction(AccessibilityNodeInfo.AccessibilityAction(a.id, a.label))
             addAction(
                 if (id == a11yFocus) AccessibilityNodeInfo.AccessibilityAction.ACTION_CLEAR_ACCESSIBILITY_FOCUS
                 else AccessibilityNodeInfo.AccessibilityAction.ACTION_ACCESSIBILITY_FOCUS,
@@ -2067,6 +2244,13 @@ class KeyboardView(context: Context) : View(context) {
             for (i in 0..2) if (suggestions[i] != null) add(KeyA11y.SUGGESTION0 + i)
         }
         if (page == Page.EMOJI && !searchMode && !keySet.pad) add(KeyA11y.SEARCH_PILL)
+        if (page == Page.CLIPBOARD) {
+            add(KeyA11y.CLIP_TITLE)
+            add(KeyA11y.CLIP_CLEAR)
+            if (clips.isEmpty()) add(KeyA11y.CLIP_EMPTY)
+            for (i in clipPage.firstVisible()..minOf(clipPage.lastVisible(), clips.size - 1))
+                for (part in ClipboardPage.BODY..ClipboardPage.DELETE) add(KeyA11y.clipNodeId(i, part))
+        }
         if (keySet.pad) add(KeyA11y.BAR_RETURN)
         for ((r, row) in rows.withIndex()) for ((c, k) in row.withIndex()) if (k.kind != KeyKind.SPACER) add(KeyA11y.keyId(r, c))
     }
@@ -2089,10 +2273,8 @@ class KeyboardView(context: Context) : View(context) {
             }
         }
         AccessibilityNodeInfo.ACTION_CLICK -> activateNode(id).also { if (it) sendNodeEvent(id, AccessibilityEvent.TYPE_VIEW_CLICKED) }
-        // A screen reader has no hold gesture: long click on the emoji key is the globe, or the settings where there is none.
-        AccessibilityNodeInfo.ACTION_LONG_CLICK ->
-            if (keyOf(id)?.kind == KeyKind.EMOJI) { if (showGlobe) callbacks?.onGlobe() else callbacks?.onSettings(); true } else false
-        else -> false
+        // A screen reader has no hold gesture: the emoji key's strip cells are actions on the key.
+        else -> KeyA11y.keyActions(keyOf(id)?.kind, showGlobe, clipboardOffered()).firstOrNull { it.id == action }?.let { chooseItem(it.item); true } ?: false
     }
 
     /** A double tap from a screen reader: the same actions as a touch, through the same paths. */
@@ -2120,6 +2302,8 @@ class KeyboardView(context: Context) : View(context) {
                 callbacks?.onPaste()
             }
             id == KeyA11y.SEARCH_PILL && page == Page.EMOJI && !searchMode -> callbacks?.onEmojiSearch(true)
+            KeyA11y.isClipNode(id) && !KeyA11y.isClipText(id) && page == Page.CLIPBOARD ->
+                return if (id == KeyA11y.CLIP_CLEAR) clipAct(ClipboardPage.CLEAR, -1) else clipAct(KeyA11y.clipPartOf(id), KeyA11y.clipRowOf(id))
             else -> return false
         }
         return true
@@ -2130,7 +2314,7 @@ class KeyboardView(context: Context) : View(context) {
         val parent = parent ?: return
         val e = AccessibilityEvent(type)
         e.packageName = context.packageName
-        e.className = KeyA11y.KEY_CLASS
+        e.className = KeyA11y.nodeClass(id)
         e.contentDescription = describeNode(id)
         e.isEnabled = true
         e.setSource(this, id)
@@ -2149,6 +2333,7 @@ class KeyboardView(context: Context) : View(context) {
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        handler.removeCallbacks(endClipNotice)
         clicks?.release()
         clicks = null
         dropTouches()
@@ -2192,6 +2377,8 @@ class KeyboardView(context: Context) : View(context) {
         /** The strip cell that switches language. The one-handed cells use the [Hand] values. */
         const val ITEM_GLOBE = Layouts.ITEM_GLOBE
         const val ITEM_SETTINGS = Layouts.ITEM_SETTINGS
+        const val ITEM_CLIPBOARD = Layouts.ITEM_CLIPBOARD
+        const val NOTICE_MS = 2500L
         const val BAR_PILL = 10
         const val BAR_CLOSE = 11
         const val BAR_CLIP = 12
