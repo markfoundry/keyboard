@@ -113,7 +113,7 @@ class KeyboardService : InputMethodService() {
             lines.map { it.split('\t') }.filter { it.size == 2 }.associate { it[0] to it[1] }
         }.also { whitelist = it }
         if (!userLoaded) { user.load(); userLoaded = true }
-        val next = try { assets.open("dict/${lang.id}.next.bin").use { NextWords.load(it, dict.crc) } } catch (e: Exception) { null }
+        val next = try { assets.open("dict/${lang.id}.next.bin").use { NextWords.load(it, dict.crc, dict.size) } } catch (e: Exception) { null }
         if (next == null) Log.w(TAG, "buildEngine: ${lang.id} next-word table missing or built for another dictionary")
         return Engine(Suggester(dict, shared, user, next, LanguageEngines.padding(lang)), GlideMatcher(dict, next, user))
     }

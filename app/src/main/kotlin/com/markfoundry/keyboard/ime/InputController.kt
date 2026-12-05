@@ -566,8 +566,9 @@ class InputController(
 
     /** The user's own word pairs: [next] was really written after [prevWord]. */
     private fun notePair(next: String) {
-        val prev = prevWord ?: return
-        if (!field.learn || !isPlainWord(prev) || !isPlainWord(next)) return
+        if (!field.learn || !isPlainWord(next)) return
+        // At the start of a field or sentence there is no word before; the empty context still keeps a learned word fresh.
+        val prev = prevWord?.takeIf { isPlainWord(it) } ?: ""
         user.noteNext(prev, next.lowercase())
     }
 
@@ -581,7 +582,9 @@ class InputController(
         if (!u.punct && u.original.isNotEmpty()) {
             if (word.isEmpty()) word.append(u.original) // the field could not be read
             keepAsTyped = u.original
-            if (u.learn && field.learn && isLearnable(u.original) && lookup(u.original)?.typedValid == false) {
+            // Undoing a case-only fix ("dev" to "Dev") also counts: that is how a lowercase spelling is kept.
+            val caseOnly = u.replacement.equals(u.original, ignoreCase = true)
+            if (u.learn && field.learn && isLearnable(u.original) && (caseOnly || lookup(u.original)?.typedValid == false)) {
                 user.learn(u.original.lowercase(), 2)
             }
         }

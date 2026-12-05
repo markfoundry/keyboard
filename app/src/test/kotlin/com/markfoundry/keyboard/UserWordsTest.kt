@@ -12,7 +12,7 @@ import org.junit.Test
 class UserWordsTest {
     private fun tempFile(): File =
         File(System.getProperty("java.io.tmpdir"), "kb-words-${System.nanoTime()}/user_words.txt").apply {
-            parentFile.mkdirs(); parentFile.deleteOnExit(); deleteOnExit()
+            parentFile?.mkdirs(); parentFile?.deleteOnExit(); deleteOnExit()
         }
 
     /** Saving runs on the worker thread, where an exception would take the whole keyboard down. */
