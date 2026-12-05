@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.Paint
 import android.inputmethodservice.InputMethodService
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -13,6 +14,8 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsetsController
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputContentInfo
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
 import android.widget.Toast
@@ -62,6 +65,10 @@ class KeyboardService : InputMethodService() {
     private val clipboard by lazy { getSystemService(ClipboardManager::class.java) }
     private var shownClip = 0L
     private var dismissedClip = 0L
+    /** A copied picture on offer (a screenshot): where it is and what it is, and what the open field says it takes. */
+    private var clipUri: Uri? = null
+    private var clipMime = ""
+    private var fieldImageTypes: Array<String>? = null
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { if (inputOpen) readClip() }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -101,7 +108,7 @@ class KeyboardService : InputMethodService() {
         override fun setEmojiSearch(active: Boolean, query: String, results: List<String>) {
             view?.setEmojiSearch(active, query, results)
         }
-        override fun setClip(label: String?) { view?.setClip(label) }
+        override fun setClip(label: String?, image: Boolean) { view?.setClip(label, image) }
     }
 
     override fun onCreate() {
@@ -229,14 +236,27 @@ class KeyboardService : InputMethodService() {
         if (!prefs.clipboard || !config.clipboard) { controller.setClip(null, 0); return }
         try {
             val d = cm.primaryClipDescription
-            if (d == null || !d.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN)) { controller.setClip(null, 0); return }
+            val imageType = d?.let { desc -> (0 until desc.mimeTypeCount).map(desc::getMimeType).firstOrNull { it.startsWith("image/") } }
+            if (d == null || !(d.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) || imageType != null)) { controller.setClip(null, 0); return }
             val age = System.currentTimeMillis() - d.timestamp
             val sensitive = d.extras?.getBoolean(EXTRA_IS_SENSITIVE, false) == true
             if (debuggable) Log.d(TAG, "readClip: age=$age sensitive=$sensitive dismissed=${d.timestamp == dismissedClip}")
             if (sensitive || d.timestamp == dismissedClip || age !in -CLIP_SKEW_MS..CLIP_FRESH_MS) { controller.setClip(null, 0); return }
-            val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+            val item = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)
+            val text = if (d.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN)) item?.text?.toString() else null
+            val ttl = CLIP_FRESH_MS - age.coerceAtLeast(0)
+            if (text == null && imageType != null) {
+                // A picture is only offered where the field says it takes one; it is shown as "Image", never opened here.
+                val uri = item?.uri
+                if (uri == null || !ImageClip.accepts(fieldImageTypes, imageType)) { controller.setClip(null, 0); return }
+                clipUri = uri
+                clipMime = imageType
+                shownClip = d.timestamp
+                controller.setClip("Image", ttl, image = true)
+                return
+            }
             shownClip = d.timestamp
-            controller.setClip(text, CLIP_FRESH_MS - age.coerceAtLeast(0))
+            controller.setClip(text, ttl)
         } catch (e: Exception) { // not allowed to read it just now (no focus): nothing is offered
             Log.w(TAG, "readClip: ${e.javaClass.simpleName}")
             controller.setClip(null, 0)
@@ -288,6 +308,7 @@ class KeyboardService : InputMethodService() {
             override fun onCursorMoveLines(lines: Int) = controller.onCursorMoveLines(lines)
             override fun onVoice() = startVoice()
             override fun onPaste() { if (controller.onPaste()) dismissedClip = shownClip }
+            override fun onClipDismiss() { controller.dismissClip(); dismissedClip = shownClip }
             override fun onSettings() = openSettings()
             override fun onDeleteReach(words: Int, lines: Int) = controller.onDeleteReach(words, lines)
             override fun onDeleteReachEnd(commit: Boolean) = controller.onDeleteReachEnd(commit)
@@ -321,6 +342,7 @@ class KeyboardService : InputMethodService() {
         if (prefs.replacementsVersion != replacementsVersion) { replacementsVersion = prefs.replacementsVersion; replacements.load() }
         fieldInputType = info.inputType
         fieldImeOptions = info.imeOptions
+        fieldImageTypes = try { info.contentMimeTypes } catch (e: Exception) { null }
         inputOpen = true
         val config = FieldRules.config(info.inputType, info.imeOptions, typingPrefs()).also { config = it }
         editor.inputType = info.inputType
@@ -414,6 +436,18 @@ class KeyboardService : InputMethodService() {
             repeat(Math.abs(lines)) { sendDownUpKeyEvents(code) }
         }
         override fun setSelection(start: Int, end: Int) { ic?.setSelection(start, end) }
+        override fun pasteImage(): Boolean {
+            val uri = clipUri ?: return false
+            val info = InputContentInfo(uri, ClipDescription("image", arrayOf(clipMime)))
+            val done = try {
+                ic?.commitContent(info, InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null) == true
+            } catch (e: Exception) {
+                Log.w(TAG, "pasteImage: ${e.javaClass.simpleName}")
+                false
+            }
+            if (!done) Toast.makeText(this@KeyboardService, "This field can't take an image", Toast.LENGTH_SHORT).show()
+            return done
+        }
         override fun batch(block: () -> Unit) {
             ic?.beginBatchEdit()
             try { block() } finally { ic?.endBatchEdit() }
@@ -426,7 +460,7 @@ class KeyboardService : InputMethodService() {
         const val MAX_RECENTS = 30
         const val SPACE_LABEL_MS = 1500L
         /** How long a copy is offered, and how far a clock that disagrees with the copy's time is forgiven. */
-        const val CLIP_FRESH_MS = 5 * 60_000L
+        const val CLIP_FRESH_MS = 2 * 60_000L
         const val CLIP_SKEW_MS = 60_000L
         /** The extra apps put on a copy that must not be shown (a password); the constant is API 33, the key is older. */
         const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"

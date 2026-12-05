@@ -18,6 +18,8 @@ interface Editor {
     /** Selects [start] to [end] (a caret when equal), in the field's own character positions. */
     fun setSelection(start: Int, end: Int)
     fun batch(block: () -> Unit)
+    /** Puts the copied picture into the field, when the field takes pictures. False when it could not. */
+    fun pasteImage(): Boolean = false
 }
 
 /** What the controller changes on screen. */
@@ -25,7 +27,7 @@ interface KeyboardUi {
     fun setShift(state: Int)
     fun setSuggestions(left: String?, center: String?, right: String?, boldCenter: Boolean)
     /** The copied text on offer in the bar (one short line), or null when there is none. */
-    fun setClip(label: String?) {}
+    fun setClip(label: String?, image: Boolean = false) {}
     /** Emoji search on or off, with what has been typed so far and the matching emoji to show in the bar. */
     fun setEmojiSearch(active: Boolean, query: String, results: List<String>)
 }

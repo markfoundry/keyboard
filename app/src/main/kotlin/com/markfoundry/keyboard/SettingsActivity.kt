@@ -106,7 +106,7 @@ class SettingsActivity : Activity() {
             toggle("Auto-Correction", "Fix typos when you press space.", prefs.autocorrect) { prefs.autocorrect = it },
             toggle("Predictive", "Show words above the keys.", prefs.suggestions) { prefs.suggestions = it },
             toggle("Emoji Suggestions", "Offer an emoji for the word you are typing, like pizza or love.", prefs.emojiSuggest) { prefs.emojiSuggest = it },
-            toggle("Clipboard in the Bar", "Show what you just copied above the keys, ready to paste. Passwords and anything an app marks sensitive are never shown.", prefs.clipboard) { prefs.clipboard = it },
+            toggle("Clipboard in the Bar", "Show what you just copied (text, or a screenshot where the app takes images) at the right end of the bar for 2 minutes. Hold it to put it away. Passwords and anything an app marks sensitive are never shown.", prefs.clipboard) { prefs.clipboard = it },
             toggle("Smart Punctuation", "Curly quotes, -- to a long dash and ... to an ellipsis.", prefs.smartPunct) { prefs.smartPunct = it },
             toggle("Enable Caps Lock", "Double-tap shift to type in capitals.", prefs.capsLock) { prefs.capsLock = it },
             toggle("Slide to Type", "Slide from letter to letter to type a word.", prefs.glide) { prefs.glide = it },
@@ -119,7 +119,7 @@ class SettingsActivity : Activity() {
         replacements = TextReplacements(File(filesDir, TextReplacements.FILE_NAME)).also { it.load() }
         root.addView(section("Keyboard"))
         root.addView(card(
-            toggle("Voice Typing Key", "A microphone key that switches to your phone's own voice typing. This keyboard never records anything.", prefs.voice) { prefs.voice = it },
+            toggle("Voice Typing Key", "A microphone at the right end of the bar that switches to your phone's own voice typing. This keyboard never records anything.", prefs.voice) { prefs.voice = it },
             toggle("Hide from Apps", "Remove the icon from your app list. Some phones keep a plain icon that opens App Info. Settings stay one tap away: hold the emoji key on this keyboard and tap the gear.", iconHidden()) { hide ->
                 if (hide) confirmHide() else setIconHidden(false)
             }.also { hideSwitch = it as Switch },

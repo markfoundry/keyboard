@@ -90,6 +90,7 @@ class InputController(
     private val altSlot = BooleanArray(3)
     // What was just copied, offered in the bar while no word is being typed, until [clipUntil] or until it is pasted.
     private var clip: String? = null
+    private var clipImage = false
     private var clipUntil = 0L
     /** Told when a bar emoji was typed, so the service can add it to the recents. */
     var emojiPicked: (String) -> Unit = {}
@@ -908,17 +909,32 @@ class InputController(
         return if (line.length > CLIP_LABEL_MAX) line.take(CLIP_LABEL_MAX) else line
     }
 
-    /** What the phone's clipboard holds now: [text] stays on offer for [ttlMs], or goes when null. */
-    fun setClip(text: String?, ttlMs: Long) {
+    /** What the phone's clipboard holds now: [text] (or a picture, [image]) stays on offer for [ttlMs], or goes when null. */
+    fun setClip(text: String?, ttlMs: Long, image: Boolean = false) {
         clip = text?.takeIf { it.isNotBlank() }
+        clipImage = image && clip != null
         clipUntil = clock() + ttlMs
-        ui.setClip(clipOffer())
+        ui.setClip(clipOffer(), clipImage)
+    }
+
+    /** The pill was held: stop offering this copy. */
+    fun dismissClip() {
+        clip = null
+        clipImage = false
+        ui.setClip(null)
     }
 
     /** The pill was tapped: the copied text goes in. False when there was nothing on offer. */
     fun onPaste(): Boolean {
         if (hold { onPaste() }) return true
         val text = clip?.takeIf { clipOffer() != null } ?: return false
+        if (clipImage) {
+            if (!editor.pasteImage()) return false
+            clip = null
+            clipImage = false
+            ui.setClip(null)
+            return true
+        }
         needsStartupCheck = false
         undo = null
         glideFix = null
@@ -939,7 +955,7 @@ class InputController(
 
     private fun clearBar() {
         clearSlots()
-        ui.setClip(clipOffer())
+        ui.setClip(clipOffer(), clipImage)
         ui.setSuggestions(null, null, null, false)
     }
 
@@ -960,8 +976,8 @@ class InputController(
                 slotTexts[1] = items.getOrNull(0)?.let { withShift(it) }
                 if (alts.size > 1) { slotTexts[2] = alts[1]; altSlot[2] = true } else slotTexts[2] = items.getOrNull(1)?.let { withShift(it) }
             }
-            // The copied text takes the left slot, so the guesses move one place right.
-            typed.isEmpty() && clipOffer() != null -> for (i in 1..2) slotTexts[i] = items.getOrNull(i - 1)?.let { withShift(it) }
+            // The copied text takes the right-most slot, and the two best guesses keep the places they always have.
+            typed.isEmpty() && clipOffer() != null -> for (i in 0..1) slotTexts[i] = items.getOrNull(i)?.let { withShift(it) }
             typed.isEmpty() -> for (i in 0..2) slotTexts[i] = items.getOrNull(i)?.let { withShift(it) }
             fix != null -> {
                 val tail = typed.substring(typed.trimEnd('\'').length)
@@ -979,7 +995,7 @@ class InputController(
             else -> { slotTexts[1] = items.getOrNull(0); slotTexts[0] = items.getOrNull(1); slotTexts[2] = items.getOrNull(2) }
         }
         offerEmoji(typed, fix?.text)
-        ui.setClip(if (typed.isEmpty()) clipOffer() else null)
+        ui.setClip(if (typed.isEmpty()) clipOffer() else null, clipImage)
         fun shown(i: Int): String? = slotTexts[i]?.let {
             when (i) {
                 emojiSlot -> it

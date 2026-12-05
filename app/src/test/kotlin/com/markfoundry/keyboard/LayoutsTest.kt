@@ -88,16 +88,10 @@ class LayoutsTest {
         assertTrue(s !in listOf(Hand.NONE, Hand.LEFT, Hand.RIGHT, Layouts.ITEM_GLOBE))
     }
 
-    @Test fun theMicSitsRightOfTheSpaceBarInPlainTextOnly() {
-        val text = Layouts.build(Page.LETTERS, showEmoji = true, showGlobe = false, showMic = true)
-        assertEquals(listOf("MODE_NUM", "EMOJI", "SPACE", "MIC", "RETURN"), names(text[3]))
-        assertRowsFill(text)
-        val plain = Layouts.build(Page.LETTERS, true, false)[3].first { it.kind == KeyKind.SPACE }.weight
-        assertEquals(plain - 1.25f, text[3].first { it.kind == KeyKind.SPACE }.weight, 0.001f)
-        for (k in listOf(email, url)) assertTrue(Layouts.build(Page.LETTERS, true, false, k, showMic = true)[3].none { it.kind == KeyKind.MIC })
-        assertEquals(names(Layouts.build(Page.LETTERS, true, false)[3]), listOf("MODE_NUM", "EMOJI", "SPACE", "RETURN"))
-        // Every typing page keeps the key, so it does not vanish on the numbers page.
-        for (page in listOf(Page.NUMBERS, Page.SYMBOLS)) assertTrue(Layouts.build(page, true, false, showMic = true)[3].any { it.kind == KeyKind.MIC })
+    @Test fun theBottomRowHasNothingBesideTheSpaceBarButItsOwnKeys() {
+        // The microphone lives in the suggestion bar, away from the space bar, so a slipped thumb cannot hit it.
+        for (page in listOf(Page.LETTERS, Page.NUMBERS, Page.SYMBOLS))
+            assertEquals(listOf(if (page == Page.LETTERS) "MODE_NUM" else "MODE_ABC", "EMOJI", "SPACE", "RETURN"), names(Layouts.build(page, true, false)[3]))
     }
 
     @Test fun theGlobeLivesOnTheEmojiKeyNotInTheBottomRow() {

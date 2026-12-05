@@ -76,6 +76,10 @@ class FakeEditor : Editor {
     }
     override fun moveCursor(steps: Int) { cursor = (cursor + steps).coerceIn(0, text.length); report() }
     override fun moveCursorLines(lines: Int) { lineMoves += lines }
+    /** Whether the field takes pictures, and how many were pasted. */
+    var takesImages = false
+    var imagesPasted = 0
+    override fun pasteImage(): Boolean { if (takesImages) imagesPasted++; return takesImages }
     override fun setSelection(start: Int, end: Int) {
         val a = start.coerceIn(0, text.length); val b = end.coerceIn(0, text.length)
         if (a == selStart && b == cursor) return
@@ -111,7 +115,8 @@ class FakeUi : KeyboardUi {
     }
 
     var clipShown: String? = null
-    override fun setClip(label: String?) { clipShown = label }
+    var clipIsImage = false
+    override fun setClip(label: String?, image: Boolean) { clipShown = label; clipIsImage = image }
 
     var searching = false
     var query = ""

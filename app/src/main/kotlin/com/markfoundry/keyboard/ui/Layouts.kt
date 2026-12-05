@@ -2,7 +2,7 @@ package com.markfoundry.keyboard.ui
 
 import com.markfoundry.keyboard.engine.GlideGeometry
 
-enum class KeyKind { CHAR, SHIFT, DELETE, SPACE, RETURN, GLOBE, EMOJI, TAB, MODE_NUM, MODE_ABC, MODE_SYM, SPACER, MIC }
+enum class KeyKind { CHAR, SHIFT, DELETE, SPACE, RETURN, GLOBE, EMOJI, TAB, MODE_NUM, MODE_ABC, MODE_SYM, SPACER }
 
 object Page {
     const val LETTERS = 0
@@ -177,7 +177,7 @@ object Layouts {
      * (the address bar is also a search box, so a space has to be typeable); the dot offers .com and the other endings
      * when held, and the slash is on the numbers page.
      */
-    private fun bottomRow(mode: KeyKind, modeLabel: String, showEmoji: Boolean, showGlobe: Boolean, kind: FieldKind, region: String, showMic: Boolean): List<Key> {
+    private fun bottomRow(mode: KeyKind, modeLabel: String, showEmoji: Boolean, showGlobe: Boolean, kind: FieldKind, region: String): List<Key> {
         val row = ArrayList<Key>(6)
         var used = 2.5f
         val modeWeight = if (showEmoji || showGlobe) 1.25f else 1.5f
@@ -194,11 +194,7 @@ object Layouts {
                 row += Key(KeyKind.SPACE, "space", left - 1.25f)
                 row += Key(KeyKind.CHAR, ".", 1.25f, dotEndings(region), altsOnly = true)
             }
-            // The microphone sits right of the space bar, taking its width from it, in plain text fields only.
-            else -> if (showMic) {
-                row += Key(KeyKind.SPACE, "space", left - 1.25f)
-                row += Key(KeyKind.MIC, "", 1.25f)
-            } else row += Key(KeyKind.SPACE, "space", left)
+            else -> row += Key(KeyKind.SPACE, "space", left)
         }
         row += Key(KeyKind.RETURN, "return", 2.5f)
         return row
@@ -229,24 +225,24 @@ object Layouts {
         )
     }
 
-    fun build(page: Int, showEmoji: Boolean, showGlobe: Boolean, keys: KeySet = KeySet.TEXT, region: String = "", showMic: Boolean = false): List<List<Key>> = when {
+    fun build(page: Int, showEmoji: Boolean, showGlobe: Boolean, keys: KeySet = KeySet.TEXT, region: String = ""): List<List<Key>> = when {
         keys.kind == FieldKind.NUMBER -> numberPad(keys)
         keys.kind == FieldKind.PHONE -> phonePad()
-        else -> buildPage(page, showEmoji, showGlobe, keys, region, showMic)
+        else -> buildPage(page, showEmoji, showGlobe, keys, region)
     }
 
-    private fun buildPage(page: Int, showEmoji: Boolean, showGlobe: Boolean, keys: KeySet, region: String, showMic: Boolean): List<List<Key>> = when (page) {
+    private fun buildPage(page: Int, showEmoji: Boolean, showGlobe: Boolean, keys: KeySet, region: String): List<List<Key>> = when (page) {
         Page.NUMBERS -> listOf(
             chars("1234567890"),
             chars("-/:;()$&@\""),
             listOf(Key(KeyKind.MODE_SYM, "#+=", 1.5f)) + chars(".,?!'", 1.4f) + Key(KeyKind.DELETE, "", 1.5f),
-            bottomRow(KeyKind.MODE_ABC, "ABC", showEmoji, showGlobe, keys.kind, region, showMic),
+            bottomRow(KeyKind.MODE_ABC, "ABC", showEmoji, showGlobe, keys.kind, region),
         )
         Page.SYMBOLS -> listOf(
             chars("[]{}#%^*+="),
             chars("_\\|~<>€£¥•"),
             listOf(Key(KeyKind.MODE_NUM, "123", 1.5f)) + chars(".,?!'", 1.4f) + Key(KeyKind.DELETE, "", 1.5f),
-            bottomRow(KeyKind.MODE_ABC, "ABC", showEmoji, showGlobe, keys.kind, region, showMic),
+            bottomRow(KeyKind.MODE_ABC, "ABC", showEmoji, showGlobe, keys.kind, region),
         )
         // The emoji grid is drawn by the view; only the bottom row (ABC, the tabs, delete) is made of keys.
         Page.EMOJI -> listOf(
@@ -259,7 +255,7 @@ object Layouts {
             chars("qwertyuiop"),
             listOf(spacer(0.5f)) + chars("asdfghjkl") + spacer(0.5f),
             listOf(Key(KeyKind.SHIFT, "", 1.3f), spacer(0.2f)) + chars("zxcvbnm") + spacer(0.2f) + Key(KeyKind.DELETE, "", 1.3f),
-            bottomRow(KeyKind.MODE_NUM, "123", showEmoji, showGlobe, keys.kind, region, showMic),
+            bottomRow(KeyKind.MODE_NUM, "123", showEmoji, showGlobe, keys.kind, region),
         )
     }
 

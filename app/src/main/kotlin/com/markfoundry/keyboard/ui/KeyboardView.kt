@@ -63,6 +63,8 @@ class KeyboardView(context: Context) : View(context) {
         fun onVoice() {}
         /** The copied-text pill in the bar was tapped. */
         fun onPaste() {}
+        /** The copied-text pill was held: stop offering that copy. */
+        fun onClipDismiss() {}
         /** The gear on the emoji key's strip: open the keyboard's settings. */
         fun onSettings() {}
         /** The delete key was swiped left (and perhaps held): this many words, then lines, back are selected. */
@@ -145,6 +147,8 @@ class KeyboardView(context: Context) : View(context) {
     private var showMic = false
     /** The copied text offered in the bar's left slot, one line, or null when nothing is offered. */
     private var clipLabel: String? = null
+    /** The offered copy is a picture (a screenshot), not text. */
+    private var clipImage = false
     private var pendingRecents: List<String>? = null
 
     // ---- metrics ----
@@ -296,15 +300,21 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     fun setKeyConfig(emoji: Boolean, globe: Boolean, mic: Boolean = false) {
-        if (emoji == showEmoji && globe == showGlobe && mic == showMic) return
-        showEmoji = emoji; showGlobe = globe; showMic = mic
+        if (mic != showMic) { // only the bar changes, not the keys
+            showMic = mic
+            invalidate()
+            nodesChanged()
+        }
+        if (emoji == showEmoji && globe == showGlobe) return
+        showEmoji = emoji; showGlobe = globe
         rebuild()
     }
 
     /** What was just copied, for the bar to offer; null takes the offer away. */
-    fun setClip(label: String?) {
-        if (label == clipLabel) return
+    fun setClip(label: String?, image: Boolean = false) {
+        if (label == clipLabel && image == clipImage) return
         clipLabel = label
+        clipImage = image
         invalidate()
         nodesChanged()
     }
@@ -453,7 +463,7 @@ class KeyboardView(context: Context) : View(context) {
     /** The phone's country, which decides the endings offered on the dot of a web address. */
     private fun regionCode(): String = resources.configuration.locales.get(0)?.country ?: ""
 
-    private fun buildRows() = Layouts.build(page, showEmoji, showGlobe && !showEmoji, keySet, regionCode(), showMic)
+    private fun buildRows() = Layouts.build(page, showEmoji, showGlobe && !showEmoji, keySet, regionCode())
 
     private fun rebuild() {
         dropTouches()
@@ -623,8 +633,23 @@ class KeyboardView(context: Context) : View(context) {
         drawCentered(c, spaceLabel, kbW / 2f, m.barH / 2f, barText)
     }
 
+    /** The microphone at the right end of the bar: shown in plain text fields where the phone has voice typing. */
+    private val micInBar get() = showMic && keySet.kind == FieldKind.TEXT && !keySet.pad && page != Page.EMOJI && !searchMode
+    private fun barMicW() = if (micInBar) dp(MIC_BAR_DP) else 0f
+    /** The three suggestion slots share the bar left of the microphone. */
+    private fun barSlotW() = (kbW - barMicW()) / 3f
+
     private fun drawSuggestions(c: Canvas) {
-        val slotW = kbW / 3f
+        val slotW = barSlotW()
+        if (micInBar) {
+            val mx = kbW - barMicW() / 2f
+            if (barPressed == BAR_MIC) {
+                rect.set(kbW - barMicW() + dp(2f), dp(4f), kbW - dp(4f), m.barH - dp(4f))
+                fill.color = theme.pressedBar
+                c.drawRoundRect(rect, dp(8f), dp(8f), fill)
+            }
+            drawMic(c, mx, m.barH / 2f - dp(0.5f))
+        }
         if (barPressed in 0..2) {
             rect.set(slotW * barPressed + dp(4f), dp(4f), slotW * (barPressed + 1) - dp(4f), m.barH - dp(4f))
             fill.color = theme.pressedBar
@@ -638,7 +663,7 @@ class KeyboardView(context: Context) : View(context) {
         } else if (barPressed < 0 && (suggestions[0] != null || suggestions[1] != null || suggestions[2] != null)) {
             fill.color = theme.divider
             val hw = 0.35f * density
-            for (i in 1..2) if (!(i == 1 && clipLabel != null)) c.drawRect(slotW * i - hw, m.barH * 0.24f, slotW * i + hw, m.barH * 0.76f, fill)
+            for (i in 1..2) if (!(i == 2 && clipLabel != null)) c.drawRect(slotW * i - hw, m.barH * 0.24f, slotW * i + hw, m.barH * 0.76f, fill)
         }
         clipLabel?.let { drawClipPill(c, it, slotW) }
         barText.color = theme.text
@@ -651,17 +676,31 @@ class KeyboardView(context: Context) : View(context) {
         }
     }
 
-    /** What was just copied, on a soft pill in the left slot: a clipboard glyph and the first line of the text. */
+    /**
+     * What was just copied, on a soft pill in the right-most slot so the guesses keep their places: a clipboard glyph
+     * (or a picture glyph for a screenshot) and the first line of the text.
+     */
     private fun drawClipPill(c: Canvas, label: String, slotW: Float) {
-        rect.set(dp(8f), dp(7f), slotW - dp(2f), m.barH - dp(7f))
+        rect.set(slotW * 2 + dp(4f), dp(7f), slotW * 3 - dp(4f), m.barH - dp(7f))
         fill.color = pillFill(170, barPressed == BAR_CLIP)
         c.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, fill)
         val gx = rect.left + dp(16f)
         val cy = m.barH / 2f
         icon.color = theme.subtleText
         icon.strokeWidth = dp(1.4f)
-        c.drawRoundRect(gx - dp(5f), cy - dp(5.5f), gx + dp(5f), cy + dp(7f), dp(2f), dp(2f), icon)
-        c.drawRoundRect(gx - dp(2.6f), cy - dp(7.5f), gx + dp(2.6f), cy - dp(4f), dp(1.4f), dp(1.4f), icon)
+        if (clipImage) {
+            c.drawRoundRect(gx - dp(7f), cy - dp(5.5f), gx + dp(7f), cy + dp(5.5f), dp(2f), dp(2f), icon)
+            path.reset()
+            path.moveTo(gx - dp(6f), cy + dp(4f))
+            path.lineTo(gx - dp(2f), cy - dp(0.5f))
+            path.lineTo(gx + dp(1f), cy + dp(2.5f))
+            path.lineTo(gx + dp(3f), cy + dp(0.5f))
+            path.lineTo(gx + dp(6f), cy + dp(4f))
+            c.drawPath(path, icon)
+        } else {
+            c.drawRoundRect(gx - dp(5f), cy - dp(5.5f), gx + dp(5f), cy + dp(7f), dp(2f), dp(2f), icon)
+            c.drawRoundRect(gx - dp(2.6f), cy - dp(7.5f), gx + dp(2.6f), cy - dp(4f), dp(1.4f), dp(1.4f), icon)
+        }
         icon.strokeWidth = dp(1.7f)
         queryText.color = theme.text
         val x = gx + dp(10f)
@@ -758,8 +797,10 @@ class KeyboardView(context: Context) : View(context) {
         page == Page.EMOJI -> BAR_PILL
         languagePill -> -1
         else -> {
-            val slot = (x / (kbW / 3f)).toInt().coerceIn(0, 2)
-            if (slot == 0 && clipLabel != null) BAR_CLIP else if (suggestions[slot] != null) slot else -1
+            if (micInBar && x >= kbW - barMicW()) BAR_MIC else {
+                val slot = (x / barSlotW()).toInt().coerceIn(0, 2)
+                if (slot == 2 && clipLabel != null) BAR_CLIP else if (suggestions[slot] != null) slot else -1
+            }
         }
     }
 
@@ -811,7 +852,6 @@ class KeyboardView(context: Context) : View(context) {
             KeyKind.DELETE -> drawDelete(c, cx, cy, pressed)
             KeyKind.GLOBE -> drawGlobe(c, cx, cy, dp(9f))
             KeyKind.EMOJI -> drawSmiley(c, cx, cy, keyFill(k, pressed))
-            KeyKind.MIC -> drawMic(c, cx, cy)
             KeyKind.SPACE, KeyKind.MODE_NUM, KeyKind.MODE_ABC, KeyKind.MODE_SYM, KeyKind.RETURN -> {
                 labelText.color = if (k.kind == KeyKind.RETURN && returnAccent) 0xFFFFFFFF.toInt() else theme.text
                 drawLabel(c, when (k.kind) { KeyKind.RETURN -> returnLabel; KeyKind.SPACE -> spaceLabel; else -> k.label }, k, cx, cy)
@@ -1268,6 +1308,7 @@ class KeyboardView(context: Context) : View(context) {
             y < m.barH && !keySet.pad -> {
                 p.barTarget = barTargetAt(x)
                 if (p.barTarget >= 0) { barPressed = p.barTarget; invalidate() }
+                if (p.barTarget == BAR_CLIP) handler.postDelayed(p.longRun, LONG_PRESS_MS)
             }
             page == Page.EMOJI && y < gridBottom -> gridDown(p, x, y)
             else -> keyDown(p, x, y)
@@ -1444,9 +1485,10 @@ class KeyboardView(context: Context) : View(context) {
         val target = p.barTarget
         barPressed = -1
         invalidate()
-        if (cancel || y >= m.barH || p.dragging || barTargetAt(x) != target) return
-        if (target in 0..2 || target == BAR_CLIP || target >= BAR_RESULT0) click(ClickSynth.LETTER)
+        if (cancel || y >= m.barH || p.dragging || p.longFired || barTargetAt(x) != target) return
+        if (target in 0..2 || target == BAR_CLIP || target == BAR_MIC || target >= BAR_RESULT0) click(ClickSynth.LETTER)
         when {
+            target == BAR_MIC -> callbacks?.onVoice()
             target in 0..2 -> callbacks?.onSuggestion(target)
             target == BAR_CLIP -> callbacks?.onPaste()
             target == BAR_PILL -> callbacks?.onEmojiSearch(true)
@@ -1520,7 +1562,6 @@ class KeyboardView(context: Context) : View(context) {
             KeyKind.GLOBE -> callbacks?.onGlobe()
             KeyKind.EMOJI -> if (searchMode) callbacks?.onEmojiSearch(false) else setPage(Page.EMOJI)
             KeyKind.TAB -> scrollToTab(k)
-            KeyKind.MIC -> callbacks?.onVoice()
             KeyKind.MODE_NUM, KeyKind.MODE_ABC, KeyKind.MODE_SYM -> setPage(pageOf(k.kind))
             else -> {}
         }
@@ -1695,6 +1736,14 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun onLongPress(p: Ptr) {
         if (!p.active) return
+        if (p.barTarget == BAR_CLIP) { // holding the copied-text pill puts it away
+            p.longFired = true
+            barPressed = -1
+            buzz(Tap.LONG)
+            callbacks?.onClipDismiss()
+            invalidate()
+            return
+        }
         if (p.grid) {
             val e = p.emoji ?: return
             grid.cellRect(p.downX, p.downY, rect)
@@ -1879,6 +1928,7 @@ class KeyboardView(context: Context) : View(context) {
             val slot = if (barShowsSuggestions) barTargetAt(x) else -1
             return when {
                 slot == BAR_CLIP -> KeyA11y.CLIP
+                slot == BAR_MIC -> KeyA11y.BAR_MIC
                 slot in 0..2 -> KeyA11y.SUGGESTION0 + slot
                 else -> View.NO_ID
             }
@@ -1907,7 +1957,8 @@ class KeyboardView(context: Context) : View(context) {
         keyOf(id)?.let { return KeyA11y.describe(it.kind, it.label, shiftState, returnLabel) }
         return when {
             KeyA11y.isSuggestion(id) -> if (barShowsSuggestions) suggestions[id - KeyA11y.SUGGESTION0] else null
-            id == KeyA11y.CLIP -> if (barShowsSuggestions) clipLabel?.let { "paste $it" } else null
+            id == KeyA11y.CLIP -> if (barShowsSuggestions) clipLabel?.let { if (clipImage) "paste image" else "paste $it" } else null
+            id == KeyA11y.BAR_MIC -> if (barShowsSuggestions && micInBar) "voice typing" else null
             id == KeyA11y.SEARCH_PILL -> if (page == Page.EMOJI && !searchMode) "search emoji" else null
             else -> null
         }
@@ -1920,11 +1971,12 @@ class KeyboardView(context: Context) : View(context) {
         return when {
             k != null -> Rect((l + k.x).toInt(), k.y.toInt(), (l + k.x + k.w).toInt(), (k.y + k.h).toInt())
             KeyA11y.isSuggestion(id) -> {
-                val slotW = kbW / 3f
+                val slotW = barSlotW()
                 val i = id - KeyA11y.SUGGESTION0
                 Rect((l + slotW * i).toInt(), 0, (l + slotW * (i + 1)).toInt(), m.barH.toInt())
             }
-            id == KeyA11y.CLIP -> Rect((l + dp(8f)).toInt(), dp(7f).toInt(), (l + kbW / 3f - dp(2f)).toInt(), (m.barH - dp(7f)).toInt())
+            id == KeyA11y.CLIP -> Rect((l + barSlotW() * 2 + dp(4f)).toInt(), dp(7f).toInt(), (l + barSlotW() * 3 - dp(4f)).toInt(), (m.barH - dp(7f)).toInt())
+            id == KeyA11y.BAR_MIC -> Rect((l + kbW - barMicW()).toInt(), 0, (l + kbW).toInt(), m.barH.toInt())
             id == KeyA11y.SEARCH_PILL -> Rect((l + dp(10f)).toInt(), dp(7f).toInt(), (l + kbW - dp(10f)).toInt(), (m.barH - dp(7f)).toInt())
             else -> null
         }
@@ -1963,6 +2015,7 @@ class KeyboardView(context: Context) : View(context) {
     private inline fun forEachNode(add: (Int) -> Unit) {
         if (barShowsSuggestions) {
             if (clipLabel != null) add(KeyA11y.CLIP)
+            if (micInBar) add(KeyA11y.BAR_MIC)
             for (i in 0..2) if (suggestions[i] != null) add(KeyA11y.SUGGESTION0 + i)
         }
         if (page == Page.EMOJI && !searchMode && !keySet.pad) add(KeyA11y.SEARCH_PILL)
@@ -2007,6 +2060,11 @@ class KeyboardView(context: Context) : View(context) {
                 if (!barShowsSuggestions || suggestions[slot] == null) return false
                 click(ClickSynth.LETTER)
                 callbacks?.onSuggestion(slot)
+            }
+            id == KeyA11y.BAR_MIC -> {
+                if (!barShowsSuggestions || !micInBar) return false
+                click(ClickSynth.LETTER)
+                callbacks?.onVoice()
             }
             id == KeyA11y.CLIP -> {
                 if (!barShowsSuggestions || clipLabel == null) return false
@@ -2089,6 +2147,9 @@ class KeyboardView(context: Context) : View(context) {
         const val BAR_PILL = 10
         const val BAR_CLOSE = 11
         const val BAR_CLIP = 12
+        const val BAR_MIC = 13
+        /** Width of the microphone's place at the right end of the suggestion bar. */
+        const val MIC_BAR_DP = 48f
         const val BAR_RESULT0 = 20
     }
 }

@@ -60,14 +60,46 @@ class ClipboardPillTest {
         assertEquals("copied", ui.clipShown)
     }
 
-    @Test fun theLeftSlotIsLeftFreeForIt() {
+    @Test fun theGuessesKeepTheirPlacesAndTheRightSlotIsLeftFreeForIt() {
         open()
         controller.setClip("copied", 60_000)
         type("a")
         controller.onDelete(false)
         controller.onUpdateSelection(editor.cursor, editor.cursor)
         assertEquals("copied", ui.clipShown)
-        assertNull(ui.bar[0])
+        assertNull(ui.bar[2])
+        assertTrue(ui.bar[0] != null)
+    }
+
+    @Test fun holdingThePillPutsAwayThatCopyForGood() {
+        open()
+        controller.setClip("copied", 60_000)
+        controller.dismissClip()
+        assertNull(ui.clipShown)
+        assertFalse(controller.onPaste())
+        type("a ")
+        assertNull(ui.clipShown)
+    }
+
+    @Test fun aCopiedPictureIsOfferedAndPastedThroughTheField() {
+        open()
+        editor.takesImages = true
+        controller.setClip("Image", 60_000, image = true)
+        assertEquals("Image", ui.clipShown)
+        assertTrue(ui.clipIsImage)
+        assertTrue(controller.onPaste())
+        assertEquals(1, editor.imagesPasted)
+        assertEquals("", editor.text.toString())
+        assertNull(ui.clipShown)
+    }
+
+    @Test fun aFieldThatRefusesThePictureKeepsTheOfferAndTypesNothing() {
+        open()
+        editor.takesImages = false
+        controller.setClip("Image", 60_000, image = true)
+        assertFalse(controller.onPaste())
+        assertEquals("", editor.text.toString())
+        assertEquals("Image", ui.clipShown)
     }
 
     @Test fun tappingPastesItAndTakesTheOfferAway() {
