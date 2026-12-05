@@ -51,19 +51,19 @@ Added in total: 14.09 MB (13.44 MiB).
 
 Known tokens: share of the words of held-out Tatoeba sentences that the dictionary has; in brackets the same with the stock names (Tom, Mary, Boston...) left out. AOSP list alone: the same (names left out) for the AOSP list cut at the same frequency, without the words the sentences add. Next word: of the words that follow a known word in those sentences (and may be suggested), how often the real one is among the table's three.
 
-English words dropped and offensive marks (`build_dict.clear_flags`: cleared on a word at least 100 frequent in the AOSP list or used once in 20,000 sentences, unless it is on the language's `vulgar` list). Left: marks still on the list, with the 15 most frequent and their AOSP frequency.
+English words dropped and offensive marks (`build_dict.clear_flags`: cleared on a word at least 100 frequent in the AOSP list, used once in 20,000 sentences or on the language's `harmless` list, unless it is on its `vulgar` list). Left: marks still on the list, with the 15 most frequent and their AOSP frequency.
 
 | Language | English words dropped | Marks cleared | Marks left | 15 most frequent marks left |
 |---|---:|---:|---:|---|
 | es | 5 | 40 | 95 | trío 117, mierda 114, porno 113, penetración 111, culo 107, puta 106, pene 104, anal 103, pornografía 100, perra 100, erótica 100, erección 100, ano 100, erótico 98, violar 97 |
 | fr | 20 | 31 | 115 | merde 119, cul 119, con 116, chatte 114, foutre 111, putain 109, pénétration 108, bordel 106, bite 106, érotique 105, pornographique 105, cons 105, connard 104, hardcore 103, fout 103 |
-| de | 42 | 20 | 21 | scheiße 112, dreier 108, blasen 99, vergewaltigt 98, latte 97, lecken 94, penis 93, homo 91, stöhnen 89, jüdisch 89, geil 88, bisexuell 87, sinnlich 86, fetisch 86, geblasen 85 |
-| pt_BR | 34 | 26 | 56 | penetração 111, pornô 103, anal 103, vagina 101, merda 100, pornografia 99, nudez 99, estupro 98, erótico 98, testículos 97, pica 97, erótica 97, ânus 96, suástica 96, orgasmo 96 |
-| it | 31 | 31 | 91 | cazzo 122, merda 116, pene 114, culo 112, penetrazione 111, anale 106, puttana 105, porno 101, marocchino 101, erotico 101, bastardo 100, impotente 99, facciale 99, ritardato 98, pornografia 98 |
-| nl | 37 | 23 | 26 | zuigen 97, spuiten 95, minderjarigen 95, bordeel 93, erotisch 91, pornografie 90, swastika 87, racistisch 87, geschoren 87, naaktheid 85, achterdeur 85, porno 84, penetratie 84, tepel 83, stout 82 |
-| tr | 14 | 39 | 57 | porno 117, am 117, erotik 109, zenci 108, pornografik 106, anal 105, sperm 101, bok 101, fahişe 100, penis 99, dudak 99, kalkma 98, bebekler 98, kahretsin 97, vajina 95 |
-| pl | 37 | 15 | 39 | porno 99, erotyczne 95, kakao 93, uczennica 92, seksualny 92, nago 92, gwałt 92, naga 91, laski 90, kurwa 90, gówno 90, pedał 88, homo 88, erotyczny 88, dzięcioł 88 |
-| sv | 37 | 23 | 45 | samlag 108, säd 104, pornografi 104, hardcore 104, penis 103, pornografisk 102, tjur 97, skit 96, orgasm 96, våldtäkter 94, anus 94, spruta 93, erotisk 93, lesbisk 92, klitoris 92 |
+| de | 42 | 28 | 13 | scheiße 112, dreier 108, vergewaltigt 98, penis 93, homo 91, geil 88, fetisch 86, farbiger 85, erotisch 85, vergewaltigen 84, schwuler 83, bastard 80, pervers 78 |
+| pt_BR | 34 | 29 | 53 | penetração 111, pornô 103, anal 103, vagina 101, merda 100, pornografia 99, estupro 98, erótico 98, pica 97, erótica 97, ânus 96, suástica 96, orgasmo 96, pedofilia 95, masturbação 95 |
+| it | 31 | 34 | 88 | cazzo 122, merda 116, pene 114, culo 112, penetrazione 111, anale 106, puttana 105, porno 101, marocchino 101, erotico 101, bastardo 100, ritardato 98, pornografia 98, dannazione 98, cazzata 98 |
+| nl | 37 | 36 | 13 | bordeel 93, erotisch 91, pornografie 90, swastika 87, porno 84, penetratie 84, tepel 83, reet 82, ontucht 82, sodomie 81, lesbienne 80, godverdomme 80, slipje 78 |
+| tr | 14 | 43 | 53 | porno 117, am 117, erotik 109, zenci 108, pornografik 106, anal 105, sperm 101, bok 101, fahişe 100, penis 99, kahretsin 97, vajina 95, striptiz 95, yollu 94, sokma 94 |
+| pl | 37 | 24 | 30 | porno 99, erotyczne 95, seksualny 92, gwałt 92, kurwa 90, gówno 90, pedał 88, homo 88, erotyczny 88, zgwałcona 87, gwałty 87, prostytutka 86, spust 85, dojrzała 84, amatorzy 84 |
+| sv | 37 | 26 | 42 | samlag 108, säd 104, pornografi 104, hardcore 104, penis 103, pornografisk 102, skit 96, orgasm 96, våldtäkter 94, anus 94, erotisk 93, klitoris 92, incest 92, våldtagen 89, sperma 89 |
 | ro | 5 | 0 | 0 | (none: the AOSP list has no marks) |
 | cs | 19 | 0 | 0 | (none: the AOSP list has no marks) |
 | da | 33 | 0 | 0 | (none: the AOSP list has no marks) |
@@ -182,30 +182,34 @@ and checks the files themselves.
 
 The AOSP lists mark some words `possibly_offensive`; the keyboard keeps such a word valid but never suggests it and never
 corrects to it. Many marks sit on everyday words (German `kommen`, `böse`, French `sein`, `bande`, Spanish `perro`, `serie`,
-Swedish `svart`, Turkish `açtı`), so people lost ordinary suggestions. `build_dict.clear_flags` clears a mark on a word that is at
-least 100 frequent in the AOSP list or that the sentences use once in 20,000 sentences (8 times at least: 37 times in the 750,000
-German sentences), unless the word is on that language's `vulgar` list in `langs.py` (the really vulgar words and the slurs, written
-from my own knowledge of each language). Cleared: de 20, fr 31, es 40, it 31, pt_BR 26, nl 23, tr 39, pl 15, sv 23, 248 in all.
-cs, da, nb, fi and ro have no marks in their lists. The table above gives the 15 most frequent marks that remain.
+Swedish `svart`, Turkish `açtı`), so people lost ordinary suggestions. `build_dict.clear_flags` clears a mark on a word that
 
-What remains, read by me (I know es, fr, de, it and pt_BR better than nl, sv, tr and pl, and I say where I am unsure):
+- is at least 100 frequent in the AOSP list (`Lang.flag_freq`), or
+- the sentences use once in 20,000 sentences (8 times at least: 37 times in the 750,000 German sentences), or
+- is on the language's `harmless` list in `langs.py`: rare ordinary words no threshold reaches (German `jüdisch`, `bisexuell`,
+  `lecken`; Dutch `racistisch`; Polish `kakao`, `dzięcioł`; Swedish `tjur`, `lesbisk`; Turkish `dudak`; 13 or fewer words per language,
+  43 in all, picked by reading the marks that were left),
 
-- **es, fr:** all 15 are vulgar or sexual words. Unsure: es `perra` (a female dog, also the insult), `ano`, `violar`; fr `con` (it
-  looks ordinary and is the vulgar "idiot"), `hardcore`, `érotique` (sexual, not vulgar).
-- **de:** `scheiße`, `dreier`, `vergewaltigt`, `geil` and `homo` belong. `blasen`, `geblasen`, `latte`, `lecken`, `stöhnen`, `jüdisch`,
-  `bisexuell`, `sinnlich` and `fetisch` are probably hidden for nothing: all are rare (AOSP frequency under 100, fewer than
-  37 uses in the sentences), so little is lost, but a threshold cannot tell them from the vulgar rest.
-- **pt_BR, it:** sexual or vulgar, except it `impotente` and pt_BR `nudez`, `suástica`, `testículos`, which are plain words. Unsure: it
-  `marocchino` (a slur, and also a coffee drink), pt_BR `pica`.
-- **nl:** 7 of the 15 are ordinary: `zuigen`, `spuiten`, `minderjarigen`, `racistisch`, `geschoren`, `achterdeur`, `stout`.
-- **tr:** `dudak` (lip), `kalkma` (rising), `bebekler` (babies) are ordinary; `kahretsin` is a mild curse; the rest is vulgar,
-  sexual or a slur (`zenci`, `am`, `bok`).
-- **pl, sv:** pl `kakao`, `uczennica`, `laski`, `dzięcioł` (woodpecker) and sv `tjur`, `spruta`, `lesbisk` are ordinary;
-  pl `pedał` is a slur but also the bicycle pedal.
+unless the word is on the language's `vulgar` list (the really vulgar words and the slurs, 21 or fewer per language). Both lists
+are written from my own knowledge of each language and a test keeps them valid and apart. Cleared: es 40, fr 31, de 28, pt_BR 29, it 34,
+nl 36, tr 43, pl 24, sv 26, 291 in all. cs, da, nb, fi and ro have no marks in their lists. The table above gives the 15 most
+frequent marks that remain (all of them when there are fewer: de and nl have 13).
+
+What remains, read by me once after the `harmless` lists were added (I know es, fr, de, it and pt_BR better than nl, sv, tr and pl):
+
+- **es, fr, de, it, pt_BR:** vulgar, sexual or a slur, with the ones I am unsure of: es `perra` (a female dog, also the insult), `ano`,
+  `violar`; fr `con` (it looks ordinary and is the vulgar "idiot"), `hardcore`, `érotique`; de `penis`, `erotisch`, `vergewaltigen`
+  (plain words about sex), `farbiger` (a dated term, offensive today); it `marocchino` (a slur and also a coffee drink), `dannazione`
+  (a mild curse); pt_BR `pica`, `suástica` (a symbol).
+- **nl, sv, tr, pl:** mostly sexual or vulgar. Probably ordinary and still hidden: nl `slipje` (panties), `lesbienne`; sv `sperma`,
+  `våldtagen` (raped: a plain word); tr `sokma` (inserting), `yollu`; pl `spust` (a trigger), `dojrzała` (mature), `amatorzy`
+  (amateurs), `prostytutka`. Mild curses: tr `kahretsin`, nl `godverdomme`, it `dannazione`.
 
 Where I am less sure that clearing was right: es `paja`, `polvo`, `corrida`, `maldito`, `idiota`; fr `chienne`, `queue`, `pipe`,
 `jouir`; pt_BR `negro` (a plain colour word, but an offence said of a person); tr `arap`, `aptal`, `meme`; nl `verdomme`, `jood`; sv
-`helvete`, `suger`. Each has a vulgar sense, but in the sentences the ordinary one is far more frequent.
+`helvete`, `suger`. Each has a vulgar sense, but in the sentences the ordinary one is far more frequent. Identity words are treated
+alike: `jüdisch`, `jood`, `jude`, `ebreo`, `homosexual`, `lesbisk`, `bisexuell` are cleared; `homo`, `schwuler`, `pedał`, `zenci`
+(slurs or near it) stay.
 
 ## How the lists were chosen
 
@@ -273,9 +277,11 @@ Known limits (left as they are):
 - **Acronym and name clutter.** The lists hold acronyms, abbreviations, names and brands at ordinary frequencies (`dvd`, `bbc`, `nato`,
   `isbn`, `london`, `john`, `album`; some hundreds per language that the sentences never use). The English stoplist removes
   function words and a few common nouns only.
-- **Missing words.** Dutch `doei` and Swedish `hejdå` are in neither the AOSP list nor often enough in the sentences to be added.
-- **Dutch `'t` and `'s`.** Not in the list: a word may not start with an apostrophe, so `'t` (`'t is`) and `'s` (`'s avonds`) are unknown.
-- **Romanian `nu` -> `i`.** The next-word table offers `i` after `nu`: it comes from `nu-i`, which the hyphen splits into two words.
+- **Missing words.** Dutch `doei` is not in the AOSP list and the sentences use it 8 times, under the 20 needed to add it; Swedish `hejdå` is
+  not in the AOSP list and the sentences write it as two words (`hej då` twice, `hejdå` once).
+- **Dutch `'t` and `'s`.** Not in the list: a word may not start with an apostrophe, so `'t` (`'t is`, 64 uses in the sentences) and `'s` (`'s avonds`, 417) are unknown.
+- **Romanian `nu` -> `i`.** The next-word table offers `i` after `nu`: it comes from `nu-i` (342 uses in the sentences, against 51
+  of `nu i`), which the hyphen splits into two words.
 
 For the code that loads these:
 

@@ -103,8 +103,8 @@ def tables(rows, bench):
                  "those sentences (and may be suggested), how often the real one is among the table's three.")
     lines.append("")
     lines.append("English words dropped and offensive marks (`build_dict.clear_flags`: cleared on a word at least "
-                 f"{langs.get('es').flag_freq} frequent in the AOSP list or used once in 20,000 sentences, unless it is on the "
-                 "language's `vulgar` list). Left: marks still on the list, with the 15 most frequent and their AOSP frequency.")
+                 f"{langs.get('es').flag_freq} frequent in the AOSP list, used once in 20,000 sentences or on the language's `harmless` list, "
+                 "unless it is on its `vulgar` list). Left: marks still on the list, with the 15 most frequent and their AOSP frequency.")
     lines.append("")
     lines.append("| Language | English words dropped | Marks cleared | Marks left | 15 most frequent marks left |")
     lines.append("|---|---:|---:|---:|---|")
