@@ -1,13 +1,16 @@
 package com.markfoundry.keyboard
 
+import android.view.inputmethod.EditorInfo
 import com.markfoundry.keyboard.engine.Emoji
 import com.markfoundry.keyboard.engine.EmojiIndex
 import com.markfoundry.keyboard.engine.GlideMatcher
 import com.markfoundry.keyboard.engine.Suggester
 import com.markfoundry.keyboard.engine.UserWords
 import com.markfoundry.keyboard.ime.FieldConfig
+import com.markfoundry.keyboard.ime.FieldRules
 import com.markfoundry.keyboard.ime.InputController
 import com.markfoundry.keyboard.ime.TextReplacements
+import com.markfoundry.keyboard.ime.TypingPrefs
 import com.markfoundry.keyboard.ui.Shift
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -575,7 +578,7 @@ class InputControllerTest {
         assertEquals("", editor.text.toString())
     }
 
-    @Test fun noGlideWhereWordsAreNotLookedUp() {
+    @Test fun noGlideWhereTheFieldIsPrivate() {
         open(FieldConfig.PLAIN)
         val p = Qwerty.clean("hello")
         controller.onGlideProgress(p.xs, p.ys, p.n, Qwerty.geometry)
@@ -591,6 +594,94 @@ class InputControllerTest {
         assertEquals(null, ui.bar[1])
         glide("hello")
         assertEquals("Hello ", editor.text.toString())
+    }
+
+    /** A field as Chrome and other apps really report it, run through the same rules the service uses. */
+    private fun realField(inputType: Int, imeOptions: Int = 0) = FieldRules.config(inputType, imeOptions, TypingPrefs())
+
+    @Test fun glideWorksInAFieldThatAsksForNoSuggestions() {
+        open(realField(0x840a1)) // <input autocomplete=off spellcheck=false>, like Google's search box
+        glide("hello")
+        assertEquals("Hello ", editor.text.toString())
+        glide("world")
+        assertEquals("Hello world ", editor.text.toString())
+        del()
+        assertEquals("Hello ", editor.text.toString())
+    }
+
+    @Test fun glideWorksInTheAddressBar() {
+        open(realField(0x80011, 0x12000002)) // URI and no suggestions
+        glide("best")
+        glide("pizza")
+        assertEquals("best pizza ", editor.text.toString())
+    }
+
+    @Test fun whatAttachesToAGlidedWordTakesItsSpaceBackWhereWordsAreNotTracked() {
+        open(realField(0x80011))
+        glide("hello")
+        type(".")
+        type("com")
+        assertEquals("hello.com", editor.text.toString())
+        open(realField(0x80011))
+        glide("hello")
+        controller.onText(".com")
+        controller.onUpdateSelection(editor.cursor, editor.cursor)
+        assertEquals("hello.com", editor.text.toString())
+        open(realField(0x80011))
+        glide("hello")
+        type("/")
+        glide("world")
+        assertEquals("hello/world ", editor.text.toString())
+    }
+
+    @Test fun aLetterTypedAfterAGlideInAnUntrackedFieldKeepsItsSpace() {
+        open(realField(0x80011))
+        glide("hello")
+        type("x")
+        assertEquals("hello x", editor.text.toString())
+    }
+
+    @Test fun glideInAnEmailFieldTypesNoSpacesAndDeleteTakesBackExactlyTheWord() {
+        open(realField(0xd1))
+        glide("hello")
+        glide("world")
+        assertEquals("helloworld", editor.text.toString())
+        del()
+        assertEquals("hello", editor.text.toString())
+        type("@")
+        glide("world")
+        assertEquals("hello@world", editor.text.toString())
+        del()
+        assertEquals("hello@", editor.text.toString())
+    }
+
+    @Test fun anotherReadingOfAGlideReplacesTheWordWithoutAddingASpaceWhereThereIsNone() {
+        open(FieldConfig(suggest = true, learn = true, autoCap = false, autocorrect = false, doubleSpace = false, action = 0, glideSpaces = false))
+        glide("hello")
+        val shown = ui.bar[0] ?: ui.bar[2]
+        assertNotNull("the glide offers another reading", shown)
+        val slot = if (ui.bar[0] != null) 0 else 2
+        controller.onSuggestion(slot)
+        controller.onUpdateSelection(editor.cursor, editor.cursor)
+        assertEquals(shown!!.lowercase(), editor.text.toString().lowercase())
+    }
+
+    @Test fun noGlideInPasswordFields() {
+        for (type in listOf(0x81, 0x91, 0xe1)) {
+            open(realField(type))
+            glide("hello")
+            assertEquals("0x${type.toString(16)}", "", editor.text.toString())
+        }
+    }
+
+    @Test fun nothingIsLearnedFromGlidingWhereTheFieldAsksForNoSuggestionsOrNoLearning() {
+        for (field in listOf(realField(0x840a1), realField(0x40a1, EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING))) {
+            open(field)
+            glide("hello")
+            glide("world")
+            assertEquals(0, user.count("hello") + user.count("world"))
+            assertEquals(0, user.pairCount("hello", "world") + user.pairCount("", "hello"))
+        }
     }
 
     @Test fun aTooShortGlideTypesNothing() {

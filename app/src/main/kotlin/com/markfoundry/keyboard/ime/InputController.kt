@@ -63,8 +63,11 @@ class InputController(
     /** What a space will put in place of the word being typed. A [phrase] is the user's own text and goes in untouched. */
     private class Fix(val text: String, val phrase: Boolean)
 
-    /** The word a glide just typed ([lead] is the space it added before it) and the matcher's other readings of the path. */
-    private class GlideFix(val lead: String, val text: String, val alts: List<String>)
+    /**
+     * The word a glide just typed ([lead] is the space it added before it, [tail] the one after it, both empty where the
+     * field takes no spaces) and the matcher's other readings of the path.
+     */
+    private class GlideFix(val lead: String, val text: String, val alts: List<String>, val tail: String)
 
     private var field = FieldConfig.PLAIN
     var shift = Shift.OFF
@@ -281,6 +284,9 @@ class InputController(
         lastKeyWasSpace = false
         val edit = if (field.smartPunct && SmartPunctuation.handles(text)) SmartPunctuation.convert(text, before(2), lang().quotes) else null
         if (!trackWord) {
+            // Where words are not tracked, a glided word's space is still taken back by what attaches to it: google.com
+            if (smart && text.isNotEmpty() && (text[0] in SMART_SPACE_CHARS || text[0] == '/') && before(1) == " ") deleteBefore(1)
+            prevWord = null // a key press ends the context a glide followed
             if (edit != null && edit.delete > 0) deleteBefore(edit.delete)
             commit(edit?.text ?: text)
             undo = edit?.let(::punctUndo)
@@ -1160,44 +1166,46 @@ class InputController(
         if (results.isEmpty()) { updateSuggestions(); return }
         if (word.isNotEmpty()) boundary(" ")
         // After a comma, a full stop or an emoji there is no space yet, and a glided word must not stick to them.
-        val lead = if (needsSpaceBeforeGlide()) " " else ""
+        val spaces = field.glideSpaces
+        val lead = if (spaces && needsSpaceBeforeGlide()) " " else ""
+        val tail = if (spaces) " " else ""
         val text = withShift(results[0])
         val alts = results.drop(1).take(2).map { withShift(it) }
         lastKeyWasSpace = false
-        commit("$lead${display(text)} ")
+        commit("$lead${display(text)}$tail")
         consumeShift()
         notePair(text)
         word.clear()
         keepAsTyped = null
         prevWord = lower(text)
         atSentenceStart = false
-        spaceAfterPick = true
-        glideFix = if (alts.isEmpty()) null else GlideFix(lead, text, alts)
-        setGlideUndo(lead, text)
+        spaceAfterPick = spaces
+        glideFix = if (alts.isEmpty()) null else GlideFix(lead, text, alts, tail)
+        setGlideUndo(lead, text, tail)
         updateSuggestions()
     }
 
-    /** Delete takes back the word and the space the glide added before it, unless the user wants one letter at a time. */
-    private fun setGlideUndo(lead: String, text: String) {
-        undo = if (field.glideDeleteByWord) Undo("", lead + display(text), " ") else null
+    /** Delete takes back the word and the spaces the glide added around it, unless the user wants one letter at a time. */
+    private fun setGlideUndo(lead: String, text: String, tail: String) {
+        undo = if (field.glideDeleteByWord) Undo("", lead + display(text), tail) else null
     }
 
     /** One of the other readings of the last glide was tapped: it takes the word's place, and the word becomes a reading. */
     private fun replaceGlide(alt: String) {
         val g = glideFix ?: return
         glideFix = null
-        if (!fieldEndsWith("${g.lead}${g.text} ")) { undo = null; reread(); return }
+        if (!fieldEndsWith("${g.lead}${g.text}${g.tail}")) { undo = null; reread(); return }
         editor.batch {
-            deleteBefore(g.lead.length + g.text.length + 1)
-            commit("${g.lead}${display(alt)} ")
+            deleteBefore(g.lead.length + g.text.length + g.tail.length)
+            commit("${g.lead}${display(alt)}${g.tail}")
         }
         word.clear()
         prevWord = lower(alt)
         atSentenceStart = false
         lastKeyWasSpace = false
-        spaceAfterPick = true
-        glideFix = GlideFix(g.lead, alt, (listOf(g.text) + g.alts.filter { it != alt }).take(2))
-        setGlideUndo(g.lead, alt)
+        spaceAfterPick = g.tail.isNotEmpty()
+        glideFix = GlideFix(g.lead, alt, (listOf(g.text) + g.alts.filter { it != alt }).take(2), g.tail)
+        setGlideUndo(g.lead, alt, g.tail)
         updateSuggestions()
     }
 

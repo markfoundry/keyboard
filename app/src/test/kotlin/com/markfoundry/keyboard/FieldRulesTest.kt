@@ -14,9 +14,12 @@ import android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
 import android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
 import android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_SUBJECT
 import android.text.InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
+import android.text.InputType.TYPE_TEXT_VARIATION_FILTER
 import android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
 import android.text.InputType.TYPE_TEXT_VARIATION_PERSON_NAME
 import android.text.InputType.TYPE_TEXT_VARIATION_URI
+import android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+import android.text.InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
 import android.view.inputmethod.EditorInfo.IME_ACTION_DONE
 import android.view.inputmethod.EditorInfo.IME_ACTION_GO
 import android.view.inputmethod.EditorInfo.IME_ACTION_NEXT
@@ -111,9 +114,42 @@ class FieldRulesTest {
         assertTrue(config(TYPE_CLASS_TEXT).glide)
         assertFalse(config(TYPE_CLASS_TEXT, p = TypingPrefs(glide = false)).glide)
         assertFalse(config(TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_PASSWORD).glide)
-        assertFalse(config(TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_URI).glide)
         val off = config(TYPE_CLASS_TEXT, p = TypingPrefs(capsLock = false, glideDeleteByWord = false))
         assertFalse(off.capsLock || off.glideDeleteByWord)
+    }
+
+    /** What Chrome reports for its address bar, a url box, an email box and a page input with autocomplete and spellcheck off. */
+    private val addressBar = 0x80011
+    private val urlBox = 0x11
+    private val webEmailBox = 0xd1
+    private val noSuggestionsInput = 0x840a1
+
+    @Test fun slideToTypeWorksWhereverThereAreLettersExceptPasswords() {
+        for (type in listOf(
+            addressBar, urlBox, webEmailBox, noSuggestionsInput,
+            TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_URI, TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            TYPE_CLASS_TEXT or TYPE_TEXT_FLAG_NO_SUGGESTIONS, TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_FILTER, 0,
+        )) assertTrue("glide in 0x${type.toString(16)}", config(type).glide)
+        for (type in listOf(
+            TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_PASSWORD, TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_WEB_PASSWORD, TYPE_CLASS_NUMBER or TYPE_NUMBER_VARIATION_PASSWORD,
+        )) assertFalse("no glide in 0x${type.toString(16)}", config(type).glide)
+        assertFalse("the setting still wins", config(addressBar, p = TypingPrefs(glide = false)).glide)
+    }
+
+    @Test fun aGlidedWordIsFollowedByASpaceExceptInEmailFields() {
+        for (type in listOf(addressBar, urlBox, noSuggestionsInput, TYPE_CLASS_TEXT, TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_FILTER)) {
+            assertTrue("spaces in 0x${type.toString(16)}", config(type).glideSpaces)
+        }
+        for (type in listOf(webEmailBox, TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_EMAIL_ADDRESS)) {
+            assertFalse("no spaces in 0x${type.toString(16)}", config(type).glideSpaces)
+        }
+    }
+
+    @Test fun glidingInAFieldThatAsksForNoSuggestionsStillLearnsNothing() {
+        val c = config(noSuggestionsInput)
+        assertFalse(c.suggest || c.learn || c.autocorrect)
+        assertTrue(c.glide)
     }
 
     @Test fun appsCanOptOutOfLearning() {

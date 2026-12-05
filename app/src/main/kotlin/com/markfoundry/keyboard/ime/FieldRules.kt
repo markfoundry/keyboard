@@ -54,7 +54,10 @@ object FieldRules {
             doubleSpace = prefs.doubleSpace && isText && !password && !plainEntry,
             action = action,
             capSentences = autoCap && (inputType and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) != 0,
-            glide = prefs.glide && smart,
+            // Slide to type needs only letter keys to slide over. Browsers ask for "no suggestions" or a URL or email type
+            // on the address bar and on most search and login boxes, and none of that says the user may not glide.
+            glide = prefs.glide && !password,
+            glideSpaces = !(isText && variation in EMAIL_VARIATIONS),
             smartPunct = prefs.smartPunct && smart,
             capsLock = prefs.capsLock,
             glideDeleteByWord = prefs.glideDeleteByWord,
@@ -104,6 +107,7 @@ object FieldRules {
     private val PASSWORD_VARIATIONS = setOf(
         InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
     )
+    private val EMAIL_VARIATIONS = setOf(InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
     private val PLAIN_ENTRY_VARIATIONS = setOf(
         InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_URI,
         InputType.TYPE_TEXT_VARIATION_FILTER,
