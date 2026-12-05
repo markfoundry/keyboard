@@ -38,11 +38,14 @@ class LayoutsTest {
         assertTrue(emailSpace < plainSpace)
     }
 
-    @Test fun urlTradesTheSpaceBarForSlashAndDotCom() {
+    @Test fun urlKeepsAShortSpaceBarBesideSlashAndDotCom() {
         val rows = Layouts.build(Page.LETTERS, showEmoji = true, showGlobe = false, keys = url)
-        assertEquals(listOf("MODE_NUM", "EMOJI", ".", "/", ".com", "RETURN"), names(rows[3]))
+        assertEquals(listOf("MODE_NUM", "EMOJI", "SPACE", ".", "/", ".com", "RETURN"), names(rows[3]))
         assertRowsFill(rows)
-        assertRowsFill(Layouts.build(Page.LETTERS, showEmoji = true, showGlobe = true, keys = url))
+        val withGlobe = Layouts.build(Page.LETTERS, showEmoji = true, showGlobe = true, keys = url)
+        assertRowsFill(withGlobe)
+        // Wide enough to hit with a thumb in both forms: at least a dot key and a half.
+        for (r in listOf(rows, withGlobe)) assertTrue(r[3].first { it.kind == KeyKind.SPACE }.weight >= 1.1f)
     }
 
     private fun pad(keys: KeySet) = Layouts.build(Page.LETTERS, showEmoji = true, showGlobe = true, keys = keys)

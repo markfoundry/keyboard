@@ -155,7 +155,8 @@ object Layouts {
 
     /**
      * Mode key, optional emoji and globe keys, a space bar that takes whatever width is left, and return. Email
-     * addresses trade some of the space bar for @ and a full stop; web addresses drop it for . / and .com.
+     * addresses trade some of the space bar for @ and a full stop; web addresses keep a shorter one beside . / and .com
+     * (the address bar is also a search box, so a space has to be typeable).
      */
     private fun bottomRow(mode: KeyKind, modeLabel: String, showEmoji: Boolean, showGlobe: Boolean, kind: FieldKind): List<Key> {
         val row = ArrayList<Key>(6)
@@ -171,8 +172,13 @@ object Layouts {
                 row += chars("@.")
             }
             FieldKind.URL -> {
-                row += chars("./", left * 0.3f)
-                row += Key(KeyKind.CHAR, ".com", left * 0.4f, DOT_COM_ALTS)
+                // Dot, slash and .com keep a fixed width; the space bar takes what is left (2.0 units with the globe
+                // in the strip, 1.15 when it sits in the row).
+                val dot = if (left >= 5f) 0.75f else 0.65f
+                val dotCom = if (left >= 5f) 1.5f else 1.3f
+                row += Key(KeyKind.SPACE, "space", left - 2 * dot - dotCom)
+                row += chars("./", dot)
+                row += Key(KeyKind.CHAR, ".com", dotCom, DOT_COM_ALTS)
             }
             else -> row += Key(KeyKind.SPACE, "space", left)
         }
