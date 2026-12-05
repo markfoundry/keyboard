@@ -99,12 +99,14 @@ class KeyboardView(context: Context) : View(context) {
     /** The bubble above a pressed key; without it the key darkens instead. */
     var previewOn = true
 
+    private var themePreset = Theme.CLASSIC
     private var themeMode = 0
+    private var themeAccent = 0
     private var heightScale = 1f
-    private var theme = Theme.forConfig(resources.configuration)
+    private var theme = Theme.forConfig(resources.configuration, themePreset, themeMode, themeAccent)
 
     /** The colours in use right now, after the user's theme setting and the phone's dark mode: true when dark. */
-    val darkTheme: Boolean get() = theme === Theme.DARK
+    val darkTheme: Boolean get() = theme.dark
     private var page = Page.LETTERS
     private var showEmoji = true
     private var showGlobe = false
@@ -468,21 +470,23 @@ class KeyboardView(context: Context) : View(context) {
      * Called every time input starts, and apps restart input while the user is typing. Nothing is rebuilt unless the
      * colours or the orientation really changed, so a finger that is down keeps its key and a held delete keeps going.
      */
-    /** The user's theme (0 phone, 1 light, 2 dark) and key height scale; a change rebuilds the keys. */
-    fun setLook(mode: Int, scale: Float) {
-        if (mode == themeMode && scale == heightScale) return
+    /** The user's theme (preset, Classic's mode 0 phone, 1 light, 2 dark, and accent) and key height scale; a change rebuilds the keys. */
+    fun setLook(preset: Int, mode: Int, accent: Int, scale: Float) {
+        if (preset == themePreset && mode == themeMode && accent == themeAccent && scale == heightScale) return
+        themePreset = preset
         themeMode = mode
+        themeAccent = accent
         heightScale = scale
-        theme = Theme.forMode(resources.configuration, mode)
+        theme = Theme.forConfig(resources.configuration, preset, mode, accent)
         updateMetrics()
         rebuild()
     }
 
     fun refreshTheme() {
-        val now = Theme.forMode(resources.configuration, themeMode)
+        val now = Theme.forConfig(resources.configuration, themePreset, themeMode, themeAccent)
         val wasCompact = compact
         updateMetrics()
-        if (now === theme && compact == wasCompact) return
+        if (now == theme && compact == wasCompact) return
         theme = now
         rebuild()
     }
@@ -770,10 +774,10 @@ class KeyboardView(context: Context) : View(context) {
         return (base and 0x00FFFFFF) or (alpha shl 24)
     }
 
-    /** The idle search field of the emoji page: a lens and the hint at the left, on a full pill in the dark theme. */
+    /** The idle search field of the emoji page: a lens and the hint at the left, on a full pill in a dark theme. */
     private fun drawSearchPill(c: Canvas) {
         rect.set(dp(10f), dp(7f), kbW - dp(10f), m.barH - dp(7f))
-        fill.color = pillFill(if (theme === Theme.DARK) 255 else 150, barPressed == BAR_PILL)
+        fill.color = pillFill(theme.searchPillAlpha, barPressed == BAR_PILL)
         c.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, fill)
         val cy = m.barH / 2f
         drawLens(c, rect.left + dp(22f), cy)
@@ -818,7 +822,7 @@ class KeyboardView(context: Context) : View(context) {
         c.drawLine(cx - dp(3.2f), cy + dp(3.2f), cx + dp(3.2f), cy - dp(3.2f), icon)
         icon.strokeWidth = dp(1.7f)
         // The caret, so it is plain the box is waiting for letters.
-        fill.color = theme.accent
+        fill.color = theme.accentInk
         val caretX = dp(20f) + minOf(queryText.measureText(searchQuery), textMax) + dp(1f)
         c.drawRect(caretX, cy - dp(9f), caretX + dp(1.5f), cy + dp(9f), fill)
         // matches: a row to slide through
@@ -876,6 +880,7 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun keyFill(k: Key, pressed: Boolean): Int = when {
         k.kind == KeyKind.RETURN && returnAccent -> if (pressed) theme.accentPressed else theme.accent
+        k.kind == KeyKind.SHIFT && shiftState == Shift.LOCK -> if (pressed) theme.accentPressed else theme.accent
         k.kind == KeyKind.SHIFT && shiftState != Shift.OFF -> if (pressed) theme.specialKey else theme.shiftOnKey
         k.kind == KeyKind.CHAR -> if (pressed && !showsBubble(k)) theme.specialKey else theme.letterKey
         k.kind == KeyKind.SPACE -> if (pressed && !cursorActive) theme.specialKey else theme.letterKey
@@ -903,6 +908,12 @@ class KeyboardView(context: Context) : View(context) {
             c.drawRoundRect(k.x, k.y + shadowDy, k.x + k.w, k.y + k.h + shadowDy, radius, radius, fill)
             fill.color = keyFill(k, pressed)
             c.drawRoundRect(k.x, k.y, k.x + k.w, k.y + k.h, radius, radius, fill)
+            if (theme.outline != 0) {
+                icon.color = theme.outline
+                icon.strokeWidth = dp(1.5f)
+                c.drawRoundRect(k.x, k.y, k.x + k.w, k.y + k.h, radius, radius, icon)
+                icon.strokeWidth = dp(1.7f)
+            }
         }
         if (cursorActive) return // keys go blank while the space bar is a trackpad
         when (k.kind) {
@@ -929,7 +940,7 @@ class KeyboardView(context: Context) : View(context) {
             KeyKind.GLOBE -> drawGlobe(c, cx, cy, dp(9f))
             KeyKind.EMOJI -> drawSmiley(c, cx, cy, keyFill(k, pressed))
             KeyKind.SPACE, KeyKind.MODE_NUM, KeyKind.MODE_ABC, KeyKind.MODE_SYM, KeyKind.RETURN -> {
-                labelText.color = if (k.kind == KeyKind.RETURN && returnAccent) 0xFFFFFFFF.toInt() else theme.text
+                labelText.color = if (k.kind == KeyKind.RETURN && returnAccent) theme.onAccent else theme.text
                 drawLabel(c, when (k.kind) { KeyKind.RETURN -> returnLabel; KeyKind.SPACE -> spaceLabel; else -> k.label }, k, cx, cy)
             }
             else -> {}
@@ -1078,7 +1089,7 @@ class KeyboardView(context: Context) : View(context) {
     private fun drawTabHighlight(c: Canvas) {
         val tabs = rows.lastOrNull() ?: return
         val k = tabs.getOrNull(1 + grid.currentSection()) ?: return
-        fill.color = (theme.text and 0x00FFFFFF) or (46 shl 24)
+        fill.color = (theme.accent and 0x00FFFFFF) or (70 shl 24)
         c.drawCircle(k.x + k.w / 2f, k.y + k.h / 2f, minOf(k.w, k.h) / 2f - dp(1f), fill)
     }
 
@@ -1099,7 +1110,11 @@ class KeyboardView(context: Context) : View(context) {
         path.lineTo(cx - 0.5f * s, cy - 0.1f * s)
         path.lineTo(cx - s, cy - 0.1f * s)
         path.close()
-        val glyph = if (shiftState != Shift.OFF && !pressed) theme.shiftOnGlyph else theme.text
+        val glyph = when {
+            shiftState == Shift.LOCK -> theme.onAccent
+            shiftState == Shift.OFF || pressed -> theme.text
+            else -> theme.shiftOnGlyph
+        }
         icon.color = glyph
         icon.style = if (shiftState != Shift.OFF) Paint.Style.FILL_AND_STROKE else Paint.Style.STROKE
         c.drawPath(path, icon)
@@ -1270,9 +1285,9 @@ class KeyboardView(context: Context) : View(context) {
             val idx = if (p.altRtl) n - 1 - cell else cell
             val cx = p.altLeft + cell * p.altCell + p.altCell / 2f
             if (idx == p.altIndex) {
-                fill.color = theme.altHighlight
+                fill.color = theme.accent
                 c.drawRoundRect(p.altLeft + cell * p.altCell + dp(1f), top + dp(4f), p.altLeft + (cell + 1) * p.altCell - dp(1f), top + h - dp(4f), dp(7f), dp(7f), fill)
-                altText.color = 0xFFFFFFFF.toInt()
+                altText.color = theme.onAccent
             } else altText.color = theme.text
             val items = p.altItems
             if (items != null) {
@@ -1336,10 +1351,10 @@ class KeyboardView(context: Context) : View(context) {
         for (i in from + 1 until n - 1) path.quadTo(p.gx[i], p.gy[i], (p.gx[i] + p.gx[i + 1]) / 2f, (p.gy[i] + p.gy[i + 1]) / 2f)
         path.lineTo(p.gx[n - 1], p.gy[n - 1])
         trail.strokeWidth = dp(11f)
-        trail.color = (theme.accent and 0x00FFFFFF) or (70 shl 24)
+        trail.color = (theme.accentInk and 0x00FFFFFF) or (70 shl 24)
         c.drawPath(path, trail)
         trail.strokeWidth = dp(4.5f)
-        trail.color = (theme.accent and 0x00FFFFFF) or (235 shl 24)
+        trail.color = (theme.accentInk and 0x00FFFFFF) or (235 shl 24)
         c.drawPath(path, trail)
         fill.color = (theme.text and 0x00FFFFFF) or (60 shl 24)
         c.drawCircle(p.gx[n - 1], p.gy[n - 1], dp(14f), fill)

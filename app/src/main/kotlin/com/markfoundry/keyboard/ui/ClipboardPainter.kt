@@ -57,7 +57,7 @@ class ClipboardPainter(context: Context, private val density: Float) {
             fill.color = theme.pressedBar
             c.drawRoundRect(rect, dp(8f), dp(8f), fill)
         }
-        button.color = if (clearOn) theme.accent else theme.subtleText
+        button.color = if (clearOn) theme.accentInk else theme.subtleText
         c.drawText(ClipboardPage.CLEAR_LABEL, width - dp(18f), cy - (button.ascent() + button.descent()) / 2f, button)
     }
 
@@ -88,7 +88,7 @@ class ClipboardPainter(context: Context, private val density: Float) {
         val delX = (page.deleteLeft + page.cardRight) / 2f + dx
         if (page.pressedRow == i && page.pressedPart == ClipboardPage.PIN) drawPressed(c, pinX, cy, theme, alpha)
         if (page.pressedRow == i && page.pressedPart == ClipboardPage.DELETE) drawPressed(c, delX, cy, theme, alpha)
-        drawPin(c, pinX, cy, clip.pinned, if (clip.pinned) theme.accent else theme.subtleText, alpha)
+        drawPin(c, pinX, cy, clip.pinned, if (clip.pinned) theme.accentInk else theme.subtleText, alpha)
         drawX(c, delX, cy, theme.subtleText, alpha)
     }
 
