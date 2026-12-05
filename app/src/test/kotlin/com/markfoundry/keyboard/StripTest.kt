@@ -18,20 +18,22 @@ import org.junit.Test
 class StripTest {
     private val band = Strip.GLOBE_BAND_DP
 
-    @Test fun gestureNavigationIsNotAButtonBarEvenWhenTheHideArrowIsTappable() {
-        // Emulator, gesture navigation with the keyboard up: nav 63, gestures 126, tappable 126.
-        assertFalse(Strip.buttonBar(navBottom = 63, tappableBottom = 126, density = 2.625f))
-        // Galaxy S24: nav 39 px, mandatory gestures 84 px, whether or not the arrow counts as tappable.
+    @Test fun samsungGestureNavigationIsNotAButtonBar() {
+        // Galaxy S24: a 39 px handle and 84 px of gestures, with the hide arrow in the bottom 90 px or so.
         for (d in listOf(2.625f, 2.8125f, 3f)) {
-            assertFalse(Strip.buttonBar(39, 0, d))
-            assertFalse(Strip.buttonBar(39, 84, d))
+            assertFalse(Strip.buttonBar(tappableBottom = 0, density = d))
+            assertFalse(Strip.buttonBar(39, d))
+            assertFalse(Strip.buttonBar(84, d))
+            assertFalse(Strip.buttonBar(90, d))
         }
     }
 
-    @Test fun threeButtonNavigationIsAButtonBar() {
-        assertTrue(Strip.buttonBar(navBottom = 126, tappableBottom = 126, density = 2.625f))
-        // A bar that is not tappable (hidden, or a tall gesture area) is no button bar.
-        assertFalse(Strip.buttonBar(126, 0, 2.625f))
+    @Test fun systemButtonsUnderTheKeyboardAreAButtonBar() {
+        // Emulator, three buttons: nav 126, tappable 126. Gesture navigation there draws back and switcher buttons in
+        // the keyboard's own window: nav 63 but tappable 126, and they covered the globe.
+        assertTrue(Strip.buttonBar(tappableBottom = 126, density = 2.625f))
+        // Three buttons on a 3x phone: 48 dp.
+        assertTrue(Strip.buttonBar(144, 3f))
     }
 
     @Test fun gestureNavigationKeepsTodaysStrip() {

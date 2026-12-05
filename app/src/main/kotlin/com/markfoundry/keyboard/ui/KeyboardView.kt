@@ -239,8 +239,8 @@ class KeyboardView(context: Context) : View(context) {
             val nav = insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom
             val gesture = insets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom
             val tappable = insets.getInsets(WindowInsets.Type.tappableElement()).bottom
-            val bottom = maxOf(nav, gesture)
-            val buttons = Strip.buttonBar(nav, tappable, density)
+            val buttons = Strip.buttonBar(tappable, density)
+            val bottom = maxOf(nav, gesture, if (buttons) tappable else 0)
             if (debug) Log.d(TAG, "insets: nav=$nav (visible ${insets.getInsets(WindowInsets.Type.navigationBars()).bottom}) gesture=$gesture tappable=$tappable buttons=$buttons density=$density")
             if (bottom != navInset || buttons != navButtons) {
                 navInset = bottom

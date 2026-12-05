@@ -94,17 +94,18 @@ object Strip {
     /** How far below the keys a press still counts (with its effects held back until release). */
     const val SLOP_DP = 8f
     /**
-     * Navigation buttons make a bar about 48 dp tall; a gesture handle is 14 to 24 dp (39 px on a Galaxy S24, 63 px on
-     * the emulator). Both report a tappable bottom inset while a keyboard shows, since the system's hide-keyboard arrow
-     * is a button, so the bar's height is what tells them apart.
+     * A bar of system buttons under the keyboard is about 48 dp of tappable inset: three- or two-button navigation, and
+     * also gesture navigation on Pixel-style phones, where the system draws a back (hide keyboard) button and a keyboard
+     * switcher at the bottom of the keyboard's own window (the emulator reports nav 63 px, tappable 126 px). Samsung's
+     * gesture navigation keeps its hide arrow in the bottom 30 dp or so (a 39 px handle, 84 px of gestures on the S24),
+     * well under this.
      */
     private const val BUTTON_BAR_MIN_DP = 40f
 
     enum class Zone { KEYS, SLOP, OUTSIDE }
 
-    /** True for three- or two-button navigation, from the navigation bar's bottom inset (ignoring visibility) and the tappable one. */
-    fun buttonBar(navBottom: Int, tappableBottom: Int, density: Float): Boolean =
-        tappableBottom > 0 && navBottom >= BUTTON_BAR_MIN_DP * density
+    /** True when the system's buttons take the bottom [tappableBottom] pixels, so the globe needs a band above them. */
+    fun buttonBar(tappableBottom: Int, density: Float): Boolean = tappableBottom >= BUTTON_BAR_MIN_DP * density
 
     /**
      * The strip's height. Without the globe it is the system's [inset] alone. With it, a gesture handle shares the
