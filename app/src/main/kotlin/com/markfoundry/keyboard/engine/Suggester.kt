@@ -46,10 +46,13 @@ class Suggester(
         val exact = dict.indexOf(key)
         val valid = exact >= 0 || user.isKnown(key) || isPossessiveOfKnown(key)
         val follow = followers(prev)
+        val mine = if (prev == null) emptyList() else user.followers(prev.lowercase())
         val cands = LinkedHashMap<String, Cand>()
 
-        fun add(text: String, score: Int, correction: Boolean, edits: Int) {
+        fun add(text: String, base: Int, correction: Boolean, edits: Int) {
             val k = text.lowercase()
+            // What the user wrote after the previous word at least twice counts for more than a pair from the table.
+            val score = if (!correction && k in mine) base + PERSONAL_BONUS else base
             val c = cands[k]
             if (c == null) cands[k] = Cand(text, score, correction, edits)
             else if (score > c.score) { c.score = score; c.edits = edits }
@@ -61,6 +64,10 @@ class Suggester(
 
         completions(key, exact, follow, if (valid) 0 else COMPLETION_PENALTY).forEach { (i, score) -> add(applyCase(typed, dict.display(i)), score, false, 0) }
         user.withPrefix(key, 3).forEach { (w, n) -> add(applyCase(typed, w), USER_SCORE_BASE + minOf(n, 20), false, 0) }
+        for (w in mine) if (w.length > key.length && w.startsWith(key)) {
+            val id = dict.indexOf(w)
+            if (id >= 0 && !dict.isOffensive(id)) add(applyCase(typed, dict.display(id)), dict.freq(id) - (w.length - key.length) * EXTRA_CHAR_PENALTY, false, 0)
+        }
 
         if (!valid) {
             // Capitals and digits read as a code or an acronym ("OS", "AMD"), so the whitelist may only add the
@@ -86,13 +93,28 @@ class Suggester(
         return Result(typed, valid, ranked.take(3).map { it.text }, autocorrect, split)
     }
 
-    /** What is likely to come next after [prev] (or at the start of a sentence), padded with common words. */
+    /**
+     * What is likely to come next after [prev] (or at the start of a sentence): the user's own pairs seen at least
+     * twice first, then the next-word table, padded with common words.
+     */
     fun predictNext(prev: String?, atStart: Boolean): List<String> {
-        val ids = if (atStart) next?.startFollowers() ?: NO_IDS else followers(prev)
         val out = ArrayList<String>(3)
-        for (id in ids) if (id < dict.size && !dict.isOffensive(id)) out += dict.display(id)
-        for (w in padding ?: if (atStart) STARTERS else COMMON) if (out.size < 3 && out.none { it.equals(w, ignoreCase = true) }) out += w
-        return out.take(3)
+        fun offer(w: String) { if (out.size < 3 && out.none { it.equals(w, ignoreCase = true) }) out += w }
+        if (!atStart && prev != null) for (w in user.followers(prev.lowercase())) personal(w)?.let(::offer)
+        val ids = if (atStart) next?.startFollowers() ?: NO_IDS else followers(prev)
+        for (id in ids) if (id < dict.size && !dict.isOffensive(id)) offer(dict.display(id))
+        for (w in padding ?: if (atStart) STARTERS else COMMON) offer(w)
+        return out
+    }
+
+    /** A word from the user's pairs as it should be offered, or null when it is not (or no longer) a word. */
+    private fun personal(w: String): String? {
+        val id = dict.indexOf(w)
+        return when {
+            id >= 0 -> if (dict.isOffensive(id)) null else dict.display(id)
+            user.isKnown(w) -> w
+            else -> null
+        }
     }
 
     /**
@@ -233,6 +255,7 @@ class Suggester(
         private const val USER_SCORE_BASE = 140
         private const val WHITELIST_SCORE = 1000
         private const val CONTEXT_BONUS = 12
+        private const val PERSONAL_BONUS = 40
 
         private val STANDALONE_I = Regex("^i('(m|ll|ve|d))?$")
 
