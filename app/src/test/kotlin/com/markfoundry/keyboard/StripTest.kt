@@ -16,8 +16,6 @@ import org.junit.Test
 
 /** The strip under the keys, with insets measured on a Galaxy S24 and on the API 35 emulator. */
 class StripTest {
-    private val band = Strip.GLOBE_BAND_DP
-
     @Test fun samsungGestureNavigationIsNotAButtonBar() {
         // Galaxy S24: a 39 px handle and 84 px of gestures, with the hide arrow in the bottom 90 px or so.
         for (d in listOf(2.625f, 2.8125f, 3f)) {
@@ -34,25 +32,6 @@ class StripTest {
         assertTrue(Strip.buttonBar(tappableBottom = 126, density = 2.625f))
         // Three buttons on a 3x phone: 48 dp.
         assertTrue(Strip.buttonBar(144, 3f))
-    }
-
-    @Test fun gestureNavigationKeepsTodaysStrip() {
-        val d = 3f
-        val inset = maxOf(39f, 84f)
-        val h = Strip.height(inset, buttons = false, globe = true, band = band * d)
-        assertEquals(132f, h, 0f) // max(84, 44 dp): the globe shares its row with the home handle
-        assertEquals(h, Strip.globeBand(h, buttons = false, band = band * d), 0f)
-        // Without the globe the strip is only the system's inset.
-        assertEquals(inset, Strip.height(inset, buttons = false, globe = false, band = band * d), 0f)
-    }
-
-    @Test fun aButtonBarGetsTheGlobeBandOnTop() {
-        val d = 2.625f
-        val h = Strip.height(126f, buttons = true, globe = true, band = band * d)
-        assertEquals(126f + band * d, h, 0.01f)
-        // The globe's band ends where the system's buttons begin.
-        assertEquals(band * d, Strip.globeBand(h, buttons = true, band = band * d), 0.01f)
-        assertEquals(126f, Strip.height(126f, buttons = true, globe = false, band = band * d), 0f)
     }
 
     @Test fun touchesBelowTheKeysAreHeldBackThenIgnored() {

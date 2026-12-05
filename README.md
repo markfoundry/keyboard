@@ -46,7 +46,7 @@ Typing: QWERTY, numbers, symbols, accents on long-press, key preview bubble, shi
 held delete (by character, then by word), auto-capital, double-space full stop, one-handed mode (hold the emoji key).
 Smart text: autocorrect with undo, distance-2 corrections ranked by key proximity, words run together are split,
 next-word suggestions, smart punctuation (curly quotes, em dash, ellipsis), text replacement shortcuts, learned words.
-Languages: English and Hinglish (Hindi in Roman letters). The globe key switches between them, and Hinglish can be turned
+Languages: English and Hinglish (Hindi in Roman letters). Hold the emoji key and let go on the globe to switch between them (no extra row under the keys), and Hinglish can be turned
 off in settings.
 Also: glide typing with a live trail, emoji page with search, recents and skin tones, and layouts that follow the field
 (email, web address, number, decimal, phone). Nothing leaves the phone.

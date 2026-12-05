@@ -89,8 +89,6 @@ class Metrics(
  * the rules can be tested; the view feeds it the window insets.
  */
 object Strip {
-    /** The globe's band when it has one of its own: the height of the iPhone's row under the keys. */
-    const val GLOBE_BAND_DP = 44f
     /** How far below the keys a press still counts (with its effects held back until release). */
     const val SLOP_DP = 8f
     /**
@@ -98,7 +96,7 @@ object Strip {
      * also gesture navigation on Pixel-style phones, where the system draws a back (hide keyboard) button and a keyboard
      * switcher at the bottom of the keyboard's own window (the emulator reports nav 63 px, tappable 126 px). Samsung's
      * gesture navigation keeps its hide arrow in the bottom 30 dp or so (a 39 px handle, 84 px of gestures on the S24),
-     * well under this.
+     * well under this. The strip is the system's inset and nothing more.
      */
     private const val BUTTON_BAR_MIN_DP = 40f
 
@@ -106,20 +104,6 @@ object Strip {
 
     /** True when the system's buttons take the bottom [tappableBottom] pixels, so the globe needs a band above them. */
     fun buttonBar(tappableBottom: Int, density: Float): Boolean = tappableBottom >= BUTTON_BAR_MIN_DP * density
-
-    /**
-     * The strip's height. Without the globe it is the system's [inset] alone. With it, a gesture handle shares the
-     * globe's [band] (the taller wins, today's look), while a bar of buttons gets the band on top of it so the globe
-     * is never under the system's back button.
-     */
-    fun height(inset: Float, buttons: Boolean, globe: Boolean, band: Float): Float = when {
-        !globe -> inset
-        buttons -> inset + band
-        else -> maxOf(inset, band)
-    }
-
-    /** The globe's band, measured down from the top of a strip [stripH] tall. */
-    fun globeBand(stripH: Float, buttons: Boolean, band: Float): Float = if (buttons) band else stripH
 
     /** Where a touch at [y] falls against the bottom of the keys ([keysBottom], the keyboard's height without the strip). */
     fun zone(y: Float, keysBottom: Float, slop: Float): Zone = when {
@@ -130,6 +114,15 @@ object Strip {
 }
 
 object Layouts {
+    /** The cell of the emoji key's strip that switches language; the other cells carry [Hand] values. */
+    const val ITEM_GLOBE = 3
+
+    /** What the held emoji key offers, nearest the key first: the globe, then left, normal and right where one hand applies. */
+    fun emojiStripItems(globe: Boolean, oneHanded: Boolean): IntArray = buildList {
+        if (globe) add(ITEM_GLOBE)
+        if (oneHanded) { add(Hand.LEFT); add(Hand.NONE); add(Hand.RIGHT) }
+    }.toIntArray()
+
     private val ALTS = mapOf(
         "a" to "àáâäæãåā", "e" to "èéêëēėę", "i" to "îïíīįì", "o" to "ôöòóœøōõ", "u" to "ûüùúū",
         "y" to "ÿý", "c" to "çćč", "n" to "ñń", "s" to "ßśš", "l" to "ł", "z" to "žźż", "d" to "ð",
@@ -172,8 +165,8 @@ object Layouts {
                 row += chars("@.")
             }
             FieldKind.URL -> {
-                // Dot, slash and .com keep a fixed width; the space bar takes what is left (2.0 units with the globe
-                // in the strip, 1.15 when it sits in the row).
+                // Dot, slash and .com keep a fixed width; the space bar takes what is left (2.0 units, or 1.15 when a
+                // globe key sits in the row too).
                 val dot = if (left >= 5f) 0.75f else 0.65f
                 val dotCom = if (left >= 5f) 1.5f else 1.3f
                 row += Key(KeyKind.SPACE, "space", left - 2 * dot - dotCom)

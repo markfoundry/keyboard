@@ -105,10 +105,8 @@ class KeyboardView(context: Context) : View(context) {
     private var navInset = 0
     /** Button navigation: the system's back, home and recents sit in a bar of their own at the bottom. */
     private var navButtons = false
-    /** The iPhone puts the globe in a strip under the bottom row, beside the home bar. Short screens and the pads keep it in the row. */
-    private val globeInStrip get() = showGlobe && !compact && !keySet.pad
-    private val stripH get() = Strip.height(navInset.toFloat(), navButtons, globeInStrip, dp(Strip.GLOBE_BAND_DP))
-    private val stripGlobe = Key(KeyKind.GLOBE, "", 1f)
+    /** The strip under the bottom row is only what the system needs for its gesture handle or buttons. */
+    private val stripH get() = navInset.toFloat()
     private var cursorActive = false
     /** One-handed typing: what the user chose, and what applies right now (never in landscape or on the pads). */
     private var hand = Hand.NONE
@@ -201,7 +199,8 @@ class KeyboardView(context: Context) : View(context) {
         var altRtl = false
         var altEmoji = false
         var altSmall = false
-        var altHand = false
+        /** When the strip offers the globe and the one-handed choices instead of characters: what each cell does. */
+        var altItems: IntArray? = null
         var arrow = false
         val anchor = Key(KeyKind.CHAR, "", 1f)
 
@@ -219,7 +218,7 @@ class KeyboardView(context: Context) : View(context) {
         fun reset() {
             active = false; key = null; barTarget = -1; grid = false; emoji = null; dragging = false
             cursorMode = false; pad.reset(); longFired = false; deleteCount = 0; deferred = false; downDone = false; slideFrom = -1
-            alt = null; altIndex = 0; altEmoji = false; altSmall = false; altHand = false; arrow = false
+            alt = null; altIndex = 0; altEmoji = false; altSmall = false; altItems = null; arrow = false
             noGlide = false; glide = false; pathLen = 0f; gn = 0
         }
     }
@@ -354,6 +353,11 @@ class KeyboardView(context: Context) : View(context) {
         rebuild()
     }
 
+    /** A cell of the emoji key's strip: the globe switches language (or keyboard), the rest set the one-handed side. */
+    private fun chooseItem(item: Int) {
+        if (item == ITEM_GLOBE) callbacks?.onGlobe() else chooseHand(item)
+    }
+
     private fun chooseHand(mode: Int) {
         if (mode == hand) { invalidate(); return }
         callbacks?.onOneHanded(mode)
@@ -394,7 +398,6 @@ class KeyboardView(context: Context) : View(context) {
         ptrs.forEach { cancelTimers(it); it.reset() }
         rows.forEach { r -> r.forEach { it.pressed = false } }
         barReturn.pressed = false
-        stripGlobe.pressed = false
         if (cursorActive) { cursorActive = false; layerDirty = true }
         barPressed = -1
         arrowPressed = false
@@ -408,7 +411,7 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun rebuild() {
         dropTouches()
-        rows = Layouts.build(page, showEmoji, showGlobe && !globeInStrip, keySet)
+        rows = Layouts.build(page, showEmoji, showGlobe && !showEmoji, keySet)
         hasSpaceKey = rows.any { r -> r.any { it.kind == KeyKind.SPACE } }
         layoutKeys(width)
         layerDirty = true
@@ -466,10 +469,6 @@ class KeyboardView(context: Context) : View(context) {
             barReturn.h = m.barH - dp(12f)
             barReturn.y = dp(6f)
         }
-        stripGlobe.w = dp(64f)
-        stripGlobe.h = Strip.globeBand(stripH, navButtons, dp(Strip.GLOBE_BAND_DP))
-        stripGlobe.x = maxOf(dp(36f), kbW * 0.115f) - stripGlobe.w / 2f
-        stripGlobe.y = m.totalHeight
         grid.layout(kbW, gridTop, gridBottom)
     }
 
@@ -480,9 +479,6 @@ class KeyboardView(context: Context) : View(context) {
     private fun keyAt(x: Float, y: Float): Key? {
         if (rows.isEmpty()) return null
         if (keySet.pad && y < m.barH) return if (x >= barReturn.x - m.hGap) barReturn else null
-        if (globeInStrip && y >= m.totalHeight) {
-            return if (page != Page.EMOJI && x < kbW * 0.26f && y < stripGlobe.y + stripGlobe.h) stripGlobe else null
-        }
         if (Strip.zone(y, m.totalHeight, dp(Strip.SLOP_DP)) == Strip.Zone.OUTSIDE) return null
         return Layouts.hitKey(rows, m, x, y, keySet.pad)
     }
@@ -513,7 +509,6 @@ class KeyboardView(context: Context) : View(context) {
         c.translate(kbLeft, 0f)
         for (row in rows) for (k in row) if (k.kind != KeyKind.SPACER) drawKey(c, k, false)
         if (keySet.pad) drawKey(c, barReturn, false)
-        if (globeInStrip && page != Page.EMOJI) drawStripGlobe(c, false)
         c.restore()
         if (handNow != Hand.NONE) drawHandArrow(c, theme.subtleText)
     }
@@ -534,7 +529,6 @@ class KeyboardView(context: Context) : View(context) {
         }
         for (row in rows) for (k in row) if (k.pressed && k.kind != KeyKind.SPACER) drawKey(c, k, true)
         if (barReturn.pressed) drawKey(c, barReturn, true)
-        if (stripGlobe.pressed) drawStripGlobe(c, true)
         for (p in ptrs) {
             if (!p.active || p.cursorMode) continue
             if (p.glide) { drawTrail(c, p); continue }
@@ -896,8 +890,8 @@ class KeyboardView(context: Context) : View(context) {
         c.drawLine(cx + dp(7f), cy - dp(3.5f), cx, cy + dp(3.5f), icon)
     }
 
-    private fun drawGlobe(c: Canvas, cx: Float, cy: Float, r: Float) {
-        icon.color = theme.text
+    private fun drawGlobe(c: Canvas, cx: Float, cy: Float, r: Float, color: Int = theme.text) {
+        icon.color = color
         val u = r / dp(9f)
         c.drawCircle(cx, cy, r, icon)
         rect.set(cx - dp(4f) * u, cy - r, cx + dp(4f) * u, cy + r)
@@ -905,20 +899,6 @@ class KeyboardView(context: Context) : View(context) {
         c.drawLine(cx - r, cy, cx + r, cy, icon)
         c.drawLine(cx - dp(7f) * u, cy - dp(4.5f) * u, cx + dp(7f) * u, cy - dp(4.5f) * u, icon)
         c.drawLine(cx - dp(7f) * u, cy + dp(4.5f) * u, cx + dp(7f) * u, cy + dp(4.5f) * u, icon)
-    }
-
-    /**
-     * The globe under the bottom row: level with a gesture handle, or in its own band above a bar of navigation
-     * buttons. A soft disc shows while it is held.
-     */
-    private fun drawStripGlobe(c: Canvas, pressed: Boolean) {
-        val cx = stripGlobe.x + stripGlobe.w / 2f
-        val cy = stripGlobe.y + stripGlobe.h / 2f
-        if (pressed) {
-            fill.color = theme.pressedBar
-            c.drawCircle(cx, cy, dp(22f), fill)
-        }
-        drawGlobe(c, cx, cy, dp(12.5f))
     }
 
     /** A solid face with the eyes and smile cut out in the key's own colour, as on the iPhone. */
@@ -1000,7 +980,12 @@ class KeyboardView(context: Context) : View(context) {
                 c.drawRoundRect(p.altLeft + cell * p.altCell + dp(1f), top + dp(4f), p.altLeft + (cell + 1) * p.altCell - dp(1f), top + h - dp(4f), dp(7f), dp(7f), fill)
                 altText.color = 0xFFFFFFFF.toInt()
             } else altText.color = theme.text
-            if (p.altHand) { drawHandIcon(c, cx, top + h / 2f, HAND_ORDER[idx], altText.color); continue }
+            val items = p.altItems
+            if (items != null) {
+                if (items[idx] == ITEM_GLOBE) { drawGlobe(c, cx, top + h / 2f, dp(11f), altText.color) }
+                else drawHandIcon(c, cx, top + h / 2f, items[idx], altText.color)
+                continue
+            }
             val s = chars[idx]
             val paint = if (p.altSmall) altSmallText.also { it.color = altText.color } else altText
             drawCentered(c, if (!p.altEmoji && shiftState != Shift.OFF && s.length == 1) s.uppercase() else s, cx, top + h / 2f, paint)
@@ -1132,12 +1117,12 @@ class KeyboardView(context: Context) : View(context) {
         k.pressed = true
         // Below the keys the system may yet take the touch for a home swipe (and cancel it), so nothing happens there
         // until the finger lifts or holds still.
-        p.deferred = k !== stripGlobe && Strip.zone(y, m.totalHeight, dp(Strip.SLOP_DP)) == Strip.Zone.SLOP
+        p.deferred = Strip.zone(y, m.totalHeight, dp(Strip.SLOP_DP)) == Strip.Zone.SLOP
         if (!p.deferred) downEffects(p, k)
         when (k.kind) {
             KeyKind.DELETE -> handler.postDelayed(p.repeatRun, REPEAT_START_MS)
             KeyKind.SPACE, KeyKind.GLOBE -> handler.postDelayed(p.longRun, LONG_PRESS_MS)
-            KeyKind.EMOJI -> if (handAllowed()) handler.postDelayed(p.longRun, LONG_PRESS_MS)
+            KeyKind.EMOJI -> if (handAllowed() || showGlobe) handler.postDelayed(p.longRun, LONG_PRESS_MS)
             KeyKind.CHAR -> {
                 if (k.alts.isNotEmpty()) handler.postDelayed(p.longRun, LONG_PRESS_MS)
                 if (canGlide(p)) addPoint(p, x, y)
@@ -1310,7 +1295,7 @@ class KeyboardView(context: Context) : View(context) {
         if (k.kind == KeyKind.SHIFT) { shiftUp(p, cancel); invalidate(); return }
         if (!cancel && !wasCursor) {
             when {
-                chars != null -> if (p.altHand) chooseHand(HAND_ORDER[p.altIndex]) else typeText(chars[p.altIndex])
+                chars != null -> p.altItems?.let { chooseItem(it[p.altIndex]) } ?: typeText(chars[p.altIndex])
                 // A held space became the trackpad and a held globe opened the keyboard list: neither acts again.
                 p.longFired && (k.kind == KeyKind.SPACE || k.kind == KeyKind.GLOBE) -> {}
                 else -> perform(k)
@@ -1394,7 +1379,7 @@ class KeyboardView(context: Context) : View(context) {
             o.reset()
         }
         page = pageOf(k.kind)
-        rows = Layouts.build(page, showEmoji, showGlobe && !globeInStrip, keySet)
+        rows = Layouts.build(page, showEmoji, showGlobe && !showEmoji, keySet)
         hasSpaceKey = rows.any { r -> r.any { it.kind == KeyKind.SPACE } }
         layoutKeys(width)
         layerDirty = true
@@ -1525,9 +1510,9 @@ class KeyboardView(context: Context) : View(context) {
                 if (hapticsOn) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 invalidate()
             }
-            KeyKind.EMOJI -> openHandStrip(p, k)
-            // With an emoji key the globe keeps the system's keyboard list; without one it is the only way in.
-            KeyKind.GLOBE -> if (!showEmoji && handAllowed()) openHandStrip(p, k) else { p.longFired = true; callbacks?.onGlobeLong() }
+            KeyKind.EMOJI -> openEmojiStrip(p, k, showGlobe)
+            // Without an emoji key the globe key stays in the row, and its hold is the way into the one-handed choices.
+            KeyKind.GLOBE -> if (!showEmoji && handAllowed()) openEmojiStrip(p, k, withGlobe = false) else { p.longFired = true; callbacks?.onGlobeLong() }
             KeyKind.CHAR -> {
                 if (p.glide) return
                 p.anchor.x = k.x; p.anchor.y = k.y; p.anchor.w = k.w; p.anchor.h = k.h
@@ -1544,15 +1529,20 @@ class KeyboardView(context: Context) : View(context) {
         }
     }
 
-    /** The one-handed choices: left, normal, right. Slide to one and let go. */
-    private fun openHandStrip(p: Ptr, k: Key) {
+    /**
+     * Held emoji key: the globe, then the one-handed choices (left, normal, right) where they apply. Slide to one and
+     * let go; letting go at once takes the globe, which is the quick way to change language.
+     */
+    private fun openEmojiStrip(p: Ptr, k: Key, withGlobe: Boolean) {
+        val items = Layouts.emojiStripItems(withGlobe, handAllowed())
+        if (items.isEmpty()) return
         p.anchor.x = k.x; p.anchor.y = k.y; p.anchor.w = k.w; p.anchor.h = k.h
         p.altEmoji = false
         p.altSmall = false
-        p.altHand = true
-        setupStrip(p, HAND_ITEMS, dp(52f))
-        val current = HAND_ORDER.indexOf(hand)
-        p.altIndex = if (p.altRtl) HAND_ITEMS.size - 1 - current else current
+        p.altItems = items
+        setupStrip(p, items.map { "" }, dp(52f))
+        val first = if (items.first() == ITEM_GLOBE) 0 else items.indexOf(hand)
+        p.altIndex = if (p.altRtl) items.size - 1 - first else first
     }
 
     /** Held delete: repeats, speeding up, then deletes whole words. */
@@ -1635,7 +1625,6 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun nodeOf(k: Key): Int {
         if (k === barReturn) return KeyA11y.BAR_RETURN
-        if (k === stripGlobe) return KeyA11y.STRIP_GLOBE
         // Plain index loops: this runs on every hover move.
         for (r in rows.indices) {
             val row = rows[r]
@@ -1646,7 +1635,6 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun keyOf(id: Int): Key? = when {
         id == KeyA11y.BAR_RETURN -> if (keySet.pad) barReturn else null
-        id == KeyA11y.STRIP_GLOBE -> if (globeInStrip && page != Page.EMOJI) stripGlobe else null
         KeyA11y.isKey(id) -> rows.getOrNull(KeyA11y.rowOf(id))?.getOrNull(KeyA11y.colOf(id))?.takeIf { it.kind != KeyKind.SPACER }
         else -> null
     }
@@ -1698,6 +1686,7 @@ class KeyboardView(context: Context) : View(context) {
             isClickable = true
             isAccessibilityFocused = id == a11yFocus
             addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
+            if (keyOf(id)?.kind == KeyKind.EMOJI && showGlobe) addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_LONG_CLICK)
             addAction(
                 if (id == a11yFocus) AccessibilityNodeInfo.AccessibilityAction.ACTION_CLEAR_ACCESSIBILITY_FOCUS
                 else AccessibilityNodeInfo.AccessibilityAction.ACTION_ACCESSIBILITY_FOCUS,
@@ -1710,7 +1699,6 @@ class KeyboardView(context: Context) : View(context) {
         if (page == Page.EMOJI && !searchMode && !keySet.pad) add(KeyA11y.SEARCH_PILL)
         if (keySet.pad) add(KeyA11y.BAR_RETURN)
         for ((r, row) in rows.withIndex()) for ((c, k) in row.withIndex()) if (k.kind != KeyKind.SPACER) add(KeyA11y.keyId(r, c))
-        if (globeInStrip && page != Page.EMOJI) add(KeyA11y.STRIP_GLOBE)
     }
 
     private fun nodeAction(id: Int, action: Int): Boolean = when (action) {
@@ -1731,6 +1719,9 @@ class KeyboardView(context: Context) : View(context) {
             }
         }
         AccessibilityNodeInfo.ACTION_CLICK -> activateNode(id).also { if (it) sendNodeEvent(id, AccessibilityEvent.TYPE_VIEW_CLICKED) }
+        // A screen reader has no hold gesture: long click on the emoji key is the globe.
+        AccessibilityNodeInfo.ACTION_LONG_CLICK ->
+            if (keyOf(id)?.kind == KeyKind.EMOJI && showGlobe) { callbacks?.onGlobe(); true } else false
         else -> false
     }
 
@@ -1807,8 +1798,8 @@ class KeyboardView(context: Context) : View(context) {
         const val LABEL_DP = 16f
         /** Finger travel per line on the trackpad: more than the 9 dp per character, as lines are a bigger jump. */
         const val TRACKPAD_LINE_DP = 24f
-        val HAND_ORDER = intArrayOf(Hand.LEFT, Hand.NONE, Hand.RIGHT)
-        val HAND_ITEMS = listOf("left", "normal", "right")
+        /** The strip cell that switches language. The one-handed cells use the [Hand] values. */
+        const val ITEM_GLOBE = Layouts.ITEM_GLOBE
         const val BAR_PILL = 10
         const val BAR_CLOSE = 11
         const val BAR_RESULT0 = 20

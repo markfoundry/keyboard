@@ -2,6 +2,7 @@ package com.markfoundry.keyboard
 
 import com.markfoundry.keyboard.ui.FieldKind
 import com.markfoundry.keyboard.ui.Key
+import com.markfoundry.keyboard.ui.Hand
 import com.markfoundry.keyboard.ui.KeyKind
 import com.markfoundry.keyboard.ui.KeySet
 import com.markfoundry.keyboard.ui.Layouts
@@ -73,6 +74,22 @@ class LayoutsTest {
         val m = Metrics.portrait(2.625f)
         assertEquals(m.totalHeight, m.pad().totalHeight, 0.01f)
         assertTrue(m.pad().keyH > m.keyH)
+    }
+
+    @Test fun heldEmojiKeyOffersTheGlobeFirstThenTheOneHandedChoices() {
+        assertEquals(listOf(Layouts.ITEM_GLOBE, Hand.LEFT, Hand.NONE, Hand.RIGHT), Layouts.emojiStripItems(true, true).toList())
+        assertEquals(listOf(Layouts.ITEM_GLOBE), Layouts.emojiStripItems(true, false).toList())
+        assertEquals(listOf(Hand.LEFT, Hand.NONE, Hand.RIGHT), Layouts.emojiStripItems(false, true).toList())
+        assertTrue(Layouts.emojiStripItems(false, false).isEmpty())
+        // No cell of the strip is mistaken for a one-handed side.
+        assertTrue(Layouts.ITEM_GLOBE !in listOf(Hand.NONE, Hand.LEFT, Hand.RIGHT))
+    }
+
+    @Test fun theGlobeLivesOnTheEmojiKeyNotInTheBottomRow() {
+        // With an emoji key the view passes showGlobe = false to the layout; the row has no globe key then.
+        val row = Layouts.build(Page.LETTERS, showEmoji = true, showGlobe = false)[3]
+        assertTrue(row.none { it.kind == KeyKind.GLOBE })
+        assertRowsFill(Layouts.build(Page.LETTERS, showEmoji = true, showGlobe = false))
     }
 
     @Test fun holdingDotComOffersOtherEndings() {

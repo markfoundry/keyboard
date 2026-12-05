@@ -27,7 +27,7 @@ class KeyA11yTest {
                 seen += id
             }
         }
-        for (id in listOf(KeyA11y.SUGGESTION0, KeyA11y.SUGGESTION0 + 2, KeyA11y.BAR_RETURN, KeyA11y.STRIP_GLOBE, KeyA11y.SEARCH_PILL)) {
+        for (id in listOf(KeyA11y.SUGGESTION0, KeyA11y.SUGGESTION0 + 2, KeyA11y.BAR_RETURN, KeyA11y.SEARCH_PILL)) {
             assertFalse(KeyA11y.isKey(id))
             assertFalse(id in seen)
         }

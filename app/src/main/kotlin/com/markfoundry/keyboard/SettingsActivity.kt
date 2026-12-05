@@ -79,7 +79,7 @@ class SettingsActivity : Activity() {
         root.addView(card(tryField()))
         root.addView(section("Languages"))
         root.addView(card(
-            toggle("Hinglish", "Hindi typed in English letters. The globe key switches between English and Hinglish; hold it for other keyboards.", prefs.hinglish) { prefs.hinglish = it },
+            toggle("Hinglish", "Hindi typed in English letters. Hold the emoji key and let go on the globe to switch between English and Hinglish.", prefs.hinglish) { prefs.hinglish = it },
         ))
         root.addView(section("Look"))
         root.addView(card(

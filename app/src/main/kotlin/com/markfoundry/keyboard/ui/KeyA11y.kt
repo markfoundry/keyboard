@@ -9,7 +9,6 @@ object KeyA11y {
     private const val STRIDE = 32
     const val SUGGESTION0 = 200
     const val BAR_RETURN = 210
-    const val STRIP_GLOBE = 211
     const val SEARCH_PILL = 212
 
     /** Screen readers treat nodes of this class as keyboard keys. */
