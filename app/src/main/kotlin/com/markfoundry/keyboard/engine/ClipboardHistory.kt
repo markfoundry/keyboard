@@ -120,8 +120,9 @@ class ClipboardHistory(private val file: File?) {
         val f = file ?: return
         if (!f.isFile) return
         try {
-            for (line in f.readLines()) {
-                if (line.startsWith(HEADER) || line.isEmpty() || pinCount() >= MAX_PINS) continue
+            val lines = f.readLines()
+            for (line in if (lines.firstOrNull() == HEADER) lines.drop(1) else lines) {
+                if (line.isEmpty() || pinCount() >= MAX_PINS) continue
                 val text = unescape(line)
                 if (text.isBlank() || text.length > MAX_CHARS) continue
                 val e = entries.firstOrNull { it.text == text }

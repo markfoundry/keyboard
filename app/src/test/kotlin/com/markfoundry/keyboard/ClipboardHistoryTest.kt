@@ -126,10 +126,11 @@ class ClipboardHistoryTest {
         val a = ClipboardHistory(f)
         val odd = "line one\nline two\\n\r\ntail\\"
         a.add(1, odd, 0L)
-        a.pin(a.items(0L).single().id, 0L)
+        a.add(2, "#v1 looks like the file's header", 0L)
+        for (c in a.items(0L)) a.pin(c.id, 0L)
         a.save()
-        assertEquals(odd, ClipboardHistory(f).apply { load() }.items(0L).single().text)
-        a.unpin(a.items(0L).single().id, 0L)
+        assertEquals(setOf(odd, "#v1 looks like the file's header"), ClipboardHistory(f).apply { load() }.items(0L).map { it.text }.toSet())
+        for (c in a.items(0L)) a.unpin(c.id, 0L)
         a.save()
         assertFalse(f.exists()) // no pins left: nothing stays on disk
     }
