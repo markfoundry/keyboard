@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
@@ -79,6 +80,10 @@ class KeyboardView(context: Context) : View(context) {
     private var suggestionBold = false
     private var barPressed = -1
     private var navInset = 0
+    /** The iPhone puts the globe in a strip under the bottom row, beside the home bar. Landscape and the pads keep it in the row. */
+    private val globeInStrip get() = showGlobe && !land && !keySet.pad
+    private val stripH get() = if (globeInStrip) maxOf(navInset.toFloat(), dp(44f)) else navInset.toFloat()
+    private val stripGlobe = Key(KeyKind.GLOBE, "", 1f)
     private var cursorActive = false
     /** One-handed typing: what the user chose, and what applies right now (never in landscape or on the pads). */
     private var hand = Hand.NONE
@@ -112,7 +117,9 @@ class KeyboardView(context: Context) : View(context) {
         textAlign = Paint.Align.CENTER; textSize = dp(10f); letterSpacing = 0.15f; isFakeBoldText = true
     }
     private val labelText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(16f) }
-    private val barText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(17f) }
+    private val barText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER; textSize = dp(17.5f); typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+    }
     private val queryText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.LEFT; textSize = dp(16f) }
     private val bubbleText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(34f) }
     private val altText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(25f) }
@@ -321,6 +328,7 @@ class KeyboardView(context: Context) : View(context) {
         ptrs.forEach { cancelTimers(it); it.reset() }
         rows.forEach { r -> r.forEach { it.pressed = false } }
         barReturn.pressed = false
+        stripGlobe.pressed = false
         if (cursorActive) { cursorActive = false; layerDirty = true }
         barPressed = -1
         arrowPressed = false
@@ -334,9 +342,10 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun rebuild() {
         dropTouches()
-        rows = Layouts.build(page, showEmoji, showGlobe, keySet)
+        rows = Layouts.build(page, showEmoji, showGlobe && !globeInStrip, keySet)
         layoutKeys(width)
         layerDirty = true
+        requestLayout()
         invalidate()
     }
 
@@ -354,7 +363,7 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), (m.totalHeight + navInset).toInt())
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), (m.totalHeight + stripH).toInt())
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -380,6 +389,10 @@ class KeyboardView(context: Context) : View(context) {
             barReturn.h = m.barH - dp(12f)
             barReturn.y = dp(6f)
         }
+        stripGlobe.w = dp(64f)
+        stripGlobe.h = stripH
+        stripGlobe.x = maxOf(dp(36f), kbW * 0.115f) - stripGlobe.w / 2f
+        stripGlobe.y = m.totalHeight
         grid.layout(kbW, gridTop, gridBottom)
     }
 
@@ -387,6 +400,7 @@ class KeyboardView(context: Context) : View(context) {
     private fun keyAt(x: Float, y: Float): Key? {
         if (rows.isEmpty()) return null
         if (keySet.pad && y < m.barH) return if (x >= barReturn.x - m.hGap) barReturn else null
+        if (globeInStrip && y >= m.totalHeight) return if (page != Page.EMOJI && x < kbW * 0.26f) stripGlobe else null
         val band = Math.floor(((y - m.barH - m.topPad + m.vGap / 2f) / (m.keyH + m.vGap)).toDouble()).toInt()
         var row = rows[band.coerceIn(0, rows.size - 1)]
         if (row.isEmpty()) row = rows.last { it.isNotEmpty() }
@@ -427,6 +441,7 @@ class KeyboardView(context: Context) : View(context) {
         c.translate(kbLeft, 0f)
         for (row in rows) for (k in row) if (k.kind != KeyKind.SPACER) drawKey(c, k, false)
         if (keySet.pad) drawKey(c, barReturn, false)
+        if (globeInStrip && page != Page.EMOJI) drawStripGlobe(c, false)
         c.restore()
         if (handNow != Hand.NONE) drawHandArrow(c, theme.subtleText)
     }
@@ -448,6 +463,7 @@ class KeyboardView(context: Context) : View(context) {
         }
         for (row in rows) for (k in row) if (k.pressed && k.kind != KeyKind.SPACER) drawKey(c, k, true)
         if (barReturn.pressed) drawKey(c, barReturn, true)
+        if (stripGlobe.pressed) drawStripGlobe(c, true)
         for (p in ptrs) {
             if (!p.active || p.cursorMode) continue
             if (p.glide) { drawTrail(c, p); continue }
@@ -633,8 +649,8 @@ class KeyboardView(context: Context) : View(context) {
             }
             KeyKind.SHIFT -> drawShift(c, cx, cy, pressed)
             KeyKind.DELETE -> drawDelete(c, cx, cy, pressed)
-            KeyKind.GLOBE -> drawGlobe(c, cx, cy)
-            KeyKind.EMOJI -> drawSmiley(c, cx, cy)
+            KeyKind.GLOBE -> drawGlobe(c, cx, cy, dp(9f))
+            KeyKind.EMOJI -> drawSmiley(c, cx, cy, keyFill(k, pressed))
             KeyKind.SPACE, KeyKind.MODE_NUM, KeyKind.MODE_ABC, KeyKind.MODE_SYM, KeyKind.RETURN -> {
                 labelText.color = if (k.kind == KeyKind.RETURN && returnAccent) 0xFFFFFFFF.toInt() else theme.text
                 drawCentered(c, when (k.kind) { KeyKind.RETURN -> returnLabel; KeyKind.SPACE -> spaceLabel; else -> k.label }, cx, cy, labelText)
@@ -699,26 +715,39 @@ class KeyboardView(context: Context) : View(context) {
         c.drawLine(cx + dp(7f), cy - dp(3.5f), cx, cy + dp(3.5f), icon)
     }
 
-    private fun drawGlobe(c: Canvas, cx: Float, cy: Float) {
+    private fun drawGlobe(c: Canvas, cx: Float, cy: Float, r: Float) {
         icon.color = theme.text
-        val r = dp(9f)
+        val u = r / dp(9f)
         c.drawCircle(cx, cy, r, icon)
-        rect.set(cx - dp(4f), cy - r, cx + dp(4f), cy + r)
+        rect.set(cx - dp(4f) * u, cy - r, cx + dp(4f) * u, cy + r)
         c.drawOval(rect, icon)
         c.drawLine(cx - r, cy, cx + r, cy, icon)
-        c.drawLine(cx - dp(7f), cy - dp(4.5f), cx + dp(7f), cy - dp(4.5f), icon)
-        c.drawLine(cx - dp(7f), cy + dp(4.5f), cx + dp(7f), cy + dp(4.5f), icon)
+        c.drawLine(cx - dp(7f) * u, cy - dp(4.5f) * u, cx + dp(7f) * u, cy - dp(4.5f) * u, icon)
+        c.drawLine(cx - dp(7f) * u, cy + dp(4.5f) * u, cx + dp(7f) * u, cy + dp(4.5f) * u, icon)
     }
 
-    private fun drawSmiley(c: Canvas, cx: Float, cy: Float) {
-        icon.color = theme.text
-        c.drawCircle(cx, cy, dp(9f), icon)
+    /** The globe under the bottom row, level with the system's own bottom buttons; a soft disc shows while it is held. */
+    private fun drawStripGlobe(c: Canvas, pressed: Boolean) {
+        val cx = stripGlobe.x + stripGlobe.w / 2f
+        val cy = stripGlobe.y + stripH / 2f
+        if (pressed) {
+            fill.color = theme.pressedBar
+            c.drawCircle(cx, cy, dp(22f), fill)
+        }
+        drawGlobe(c, cx, cy, dp(12.5f))
+    }
+
+    /** A solid face with the eyes and smile cut out in the key's own colour, as on the iPhone. */
+    private fun drawSmiley(c: Canvas, cx: Float, cy: Float, keyColor: Int) {
         fill.color = theme.text
-        c.drawCircle(cx - dp(3.2f), cy - dp(2.6f), dp(1.2f), fill)
-        c.drawCircle(cx + dp(3.2f), cy - dp(2.6f), dp(1.2f), fill)
+        c.drawCircle(cx, cy, dp(10.5f), fill)
+        fill.color = keyColor
+        c.drawCircle(cx - dp(3.5f), cy - dp(2.6f), dp(1.4f), fill)
+        c.drawCircle(cx + dp(3.5f), cy - dp(2.6f), dp(1.4f), fill)
+        icon.color = keyColor
         path.reset()
-        path.moveTo(cx - dp(4.6f), cy + dp(2.2f))
-        path.quadTo(cx, cy + dp(7f), cx + dp(4.6f), cy + dp(2.2f))
+        path.moveTo(cx - dp(5f), cy + dp(2.4f))
+        path.quadTo(cx, cy + dp(7.6f), cx + dp(5f), cy + dp(2.4f))
         c.drawPath(path, icon)
     }
 

@@ -66,7 +66,7 @@ class Metrics(
     val totalHeight get() = barH + topPad + keysHeight + bottomPad
 
     companion object {
-        fun portrait(d: Float) = Metrics(44 * d, 6 * d, 42 * d, 12 * d, 14 * d, 6 * d, 3 * d)
+        fun portrait(d: Float) = Metrics(50 * d, 9 * d, 42 * d, 12 * d, 14 * d, 6 * d, 3 * d)
         fun landscape(d: Float) = Metrics(38 * d, 4 * d, 34 * d, 8 * d, 8 * d, 5 * d, 4 * d)
     }
 
@@ -173,7 +173,7 @@ object Layouts {
         else -> listOf(
             chars("qwertyuiop"),
             listOf(spacer(0.5f)) + chars("asdfghjkl") + spacer(0.5f),
-            listOf(Key(KeyKind.SHIFT, "", 1.5f)) + chars("zxcvbnm") + Key(KeyKind.DELETE, "", 1.5f),
+            listOf(Key(KeyKind.SHIFT, "", 1.3f), spacer(0.2f)) + chars("zxcvbnm") + spacer(0.2f) + Key(KeyKind.DELETE, "", 1.3f),
             bottomRow(KeyKind.MODE_NUM, "123", showEmoji, showGlobe, keys.kind),
         )
     }
