@@ -29,19 +29,20 @@ class ClipboardCoordinator(
 
     /**
      * Looks at the phone's current copy: records it when it is new and allowed, and otherwise remembers it was looked at.
-     * True when the list changed. Called on every change of the primary clip and when a field opens.
+     * True when the list changed. Called on every change of the primary clip and when a field opens. Either way the copy
+     * is saved as seen, so a restart does not bring back what was swiped away or never recorded.
      */
     fun record(): Boolean {
         val snap = read() ?: return false
         if (history.isSeen(snap.key)) return false
         val f = field()
         val text = if (historyOn() && !snap.sensitive) snap.text() else null
-        if (text != null && ClipboardHistory.shouldRecord(historyOn(), f != null, f?.remember ?: true, snap.sensitive, text.length, locked())) {
-            val at = ClipboardHistory.recordedAtMono(snap.key, wallMs(), monoMs())
-            if (at != null && history.add(snap.key, text, at)) { save(); return true }
-        }
-        history.markSeen(snap.key)
-        return false
+        val added = text != null &&
+            ClipboardHistory.shouldRecord(historyOn(), f != null, f?.remember ?: true, snap.sensitive, text.length, locked()) &&
+            ClipboardHistory.recordedAtMono(snap.key, wallMs(), monoMs())?.let { history.add(snap.key, text, it) } == true
+        if (!added) history.markSeen(snap.key)
+        save()
+        return added
     }
 
     /** Settings turned the history off: what was not pinned goes from memory at once. */

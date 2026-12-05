@@ -9,6 +9,7 @@ import com.markfoundry.keyboard.ime.ClipboardCoordinator
 import com.markfoundry.keyboard.ime.FieldConfig
 import com.markfoundry.keyboard.ime.FieldRules
 import com.markfoundry.keyboard.ime.TypingPrefs
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -28,10 +29,10 @@ class ClipboardCoordinatorTest {
     private var reads = 0
     private val clips = ClipboardCoordinator(history, { snap }, { on }, { locked }, { field }, { text, _ -> pasted += text; true }, { saves++ }, { wall }, { mono })
 
-    private fun copy(n: Int, sensitive: Boolean = false): Boolean {
+    private fun copy(n: Int, sensitive: Boolean = false, to: ClipboardCoordinator = clips): Boolean {
         wall += 1_000
         snap = ClipSnap(wall, sensitive) { reads++; "sample clip $n" }
-        return clips.record()
+        return to.record()
     }
 
     private fun texts() = clips.items().map { it.text }
@@ -116,6 +117,31 @@ class ClipboardCoordinatorTest {
         assertFalse(clips.togglePin(all.last().id))
         assertTrue(clips.pick(all.first().id))
         assertEquals(listOf(all.first().text), pasted)
+    }
+
+    @Test fun aCopySwipedAwayOrSkippedStaysGoneAfterTheKeyboardRestarts() {
+        val dir = File(System.getProperty("java.io.tmpdir"), "kb-clip-${System.nanoTime()}").apply { mkdirs() }
+        val pins = File(dir, ClipboardHistory.FILE_NAME)
+        fun start(h: ClipboardHistory) = ClipboardCoordinator(h, { snap }, { on }, { locked }, { field }, { _, _ -> true }, { h.save() }, { wall }, { mono })
+        try {
+            val first = start(ClipboardHistory(pins).apply { load() })
+            assertTrue(copy(1, to = first))
+            first.remove(first.items().single().id)
+            val h = ClipboardHistory(pins) // restarted; the phone still holds that copy
+            val second = start(h)
+            assertFalse(second.record()) // nothing is decided before the saved key is read
+            h.load()
+            assertFalse(second.record())
+            assertTrue(second.items().isEmpty())
+            field = FieldRules.config(TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_PASSWORD, 0, TypingPrefs())
+            assertFalse(copy(2, to = second))
+            field = FieldRules.config(TYPE_CLASS_TEXT, 0, TypingPrefs())
+            val third = start(ClipboardHistory(pins).apply { load() })
+            assertFalse(third.record()) // a password field's copy is not picked up after a restart either
+            assertTrue(copy(3, to = third)) // only a new copy is
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     @Test fun clearFromSettingsRemovesPinsToo() {

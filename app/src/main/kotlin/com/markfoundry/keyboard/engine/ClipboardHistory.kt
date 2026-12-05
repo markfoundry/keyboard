@@ -12,12 +12,14 @@ class Clip(val id: Long, val text: String, val pinned: Boolean)
 /**
  * What the user copied, newest first: at most [MAX_ITEMS] clips that expire [EXPIRY_MS] after they were copied, plus up
  * to [MAX_PINS] pinned ones that never expire and never count towards that cap. Everything is in memory except the
- * pins, which live in a private file (written whole to a temporary file, then renamed) until the user unpins them.
+ * pins, which live in a private file (written whole to a temporary file, then renamed) until the user unpins them, and
+ * the key of the last copy looked at (a number, never text) in [SEEN_FILE_NAME] beside it.
  *
  * A copy is told apart by its [key], the timestamp of the phone's primary clip. Seeing the same clip again changes
  * nothing, so an item the user swiped away, cleared or let expire does not come back from the unchanged clipboard; only a
- * new copy, with a new key, does. Times are a monotonic clock the caller supplies, so a changed phone clock neither
- * expires nor extends anything. The rules for whether a copy may be recorded at all are in the companion, as plain functions.
+ * new copy, with a new key, does. That key is saved, so this holds after the keyboard restarts too. Times are a
+ * monotonic clock the caller supplies, so a changed phone clock neither expires nor extends anything. The rules for
+ * whether a copy may be recorded at all are in the companion, as plain functions.
  */
 class ClipboardHistory(private val file: File?) {
     private class Entry(val id: Long, var key: Long, val text: String, var addedAt: Long, var pinned: Boolean)
@@ -26,11 +28,19 @@ class ClipboardHistory(private val file: File?) {
     private var nextId = 1L
     private var lastKey = NO_KEY
     private var pinsDirty = false
+    private var seenDirty = false
+    /** Whether [load] has run; there is nothing to read without a file. */
+    private var loaded = file == null
 
-    @Synchronized fun isSeen(key: Long) = key == lastKey
+    /** True also until [load] has run: nothing is decided about a copy before the last one seen is known. */
+    @Synchronized fun isSeen(key: Long) = !loaded || key == lastKey
 
     /** A copy that was looked at and not recorded (a password field, the switch off): it is not looked at again. */
-    @Synchronized fun markSeen(key: Long) { lastKey = key }
+    @Synchronized fun markSeen(key: Long) = see(key)
+
+    private fun see(key: Long) {
+        if (key != lastKey) { lastKey = key; seenDirty = true }
+    }
 
     /**
      * Records a copy, [nowMs] on the monotonic clock. A copy of text already in the list moves it to the top (a pin stays
@@ -39,7 +49,7 @@ class ClipboardHistory(private val file: File?) {
     @Synchronized
     fun add(key: Long, text: String, nowMs: Long): Boolean {
         if (key == lastKey) return false
-        lastKey = key
+        see(key)
         if (text.isBlank() || text.length > MAX_CHARS) return false
         val at = entries.indexOfFirst { it.text == text }
         val e = if (at >= 0) entries.removeAt(at).also { it.key = key; it.addedAt = nowMs } else Entry(nextId++, key, text, nowMs, false)
@@ -114,12 +124,13 @@ class ClipboardHistory(private val file: File?) {
         }
     }
 
-    /** Reads the pins back, newest first. A missing or unreadable file means no pins. */
+    /** Reads the pins back, newest first, and the last copy seen. A missing or unreadable file means none. */
     @Synchronized
     fun load() {
         val f = file ?: return
-        if (!f.isFile) return
         try {
+            seenFile(f).takeIf { it.isFile }?.readText()?.trim()?.toLongOrNull()?.let { if (lastKey == NO_KEY) lastKey = it }
+            if (!f.isFile) return
             val lines = f.readLines()
             for (line in if (lines.firstOrNull() == HEADER) lines.drop(1) else lines) {
                 if (line.isEmpty() || pinCount() >= MAX_PINS) continue
@@ -128,13 +139,20 @@ class ClipboardHistory(private val file: File?) {
                 val e = entries.firstOrNull { it.text == text }
                 if (e != null) e.pinned = true else entries.add(Entry(nextId++, NO_KEY, text, 0L, true))
             }
-        } catch (_: IOException) { /* an unreadable file leaves what was read so far */ }
+        } catch (_: IOException) { /* an unreadable file leaves what was read so far */ } finally { loaded = true }
     }
 
-    /** Writes the pins when they changed; with none left the file is removed, so nothing stays on disk. */
+    /**
+     * Writes the last copy seen and the pins, each when it changed; with no pins left their file is removed, so no clip
+     * stays on disk. Clearing never removes the last copy seen, so a cleared clip does not return after a restart.
+     */
     @Synchronized
     fun save() {
         val f = file ?: return
+        if (seenDirty) try {
+            seenFile(f).writeText(lastKey.toString())
+            seenDirty = false
+        } catch (_: IOException) { /* tried again at the next save */ }
         if (!pinsDirty) return
         val pins = entries.filter { it.pinned }
         if (pins.isEmpty()) { f.delete(); pinsDirty = false; return }
@@ -152,6 +170,8 @@ class ClipboardHistory(private val file: File?) {
 
     companion object {
         const val FILE_NAME = "clip_pins.txt"
+        /** The key of the last copy looked at, beside the pins file. */
+        const val SEEN_FILE_NAME = "clip_seen.txt"
         const val MAX_ITEMS = 30
         const val MAX_PINS = 20
         const val MAX_CHARS = 5000
@@ -160,6 +180,8 @@ class ClipboardHistory(private val file: File?) {
         const val SKEW_MS = 60_000L
         const val NO_KEY = Long.MIN_VALUE
         private const val HEADER = "#v1"
+
+        private fun seenFile(pins: File) = File(pins.parentFile, SEEN_FILE_NAME)
 
         private fun escape(s: String) = s.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r")
 

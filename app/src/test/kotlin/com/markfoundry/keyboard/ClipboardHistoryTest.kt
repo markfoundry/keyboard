@@ -11,7 +11,7 @@ import org.junit.Test
 
 class ClipboardHistoryTest {
     private fun pinsFile() = File(System.getProperty("java.io.tmpdir"), "kb-clip-${System.nanoTime()}/clip_pins.txt").apply {
-        parentFile?.mkdirs(); parentFile?.deleteOnExit(); deleteOnExit()
+        parentFile?.mkdirs(); parentFile?.deleteOnExit(); File(parentFile, ClipboardHistory.SEEN_FILE_NAME).deleteOnExit(); deleteOnExit()
     }
 
     private val h = ClipboardHistory(null)
