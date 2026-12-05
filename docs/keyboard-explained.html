@@ -206,7 +206,7 @@ td span { color: var(--mute); }
 .cmp h2 small { display: block; font: 600 12px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--blue); margin-bottom: 14px; }
 .cmp > p { color: #b4bfcf; max-width: 48em; margin: 0 0 18px; }
 .cmpwrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 16px; background: var(--card); margin: 14px 0 18px; }
-.cmpt { min-width: 1040px; margin: 0; }
+.cmpt { min-width: 1240px; margin: 0; }
 .cmpt th, .cmpt td { padding: 11px 14px; vertical-align: top; }
 .cmpt tr:last-child td { border-bottom: 0; }
 .cmpt td:first-child, .cmpt th:first-child { white-space: normal; min-width: 168px; position: sticky; left: 0; background: var(--card); z-index: 1; }
@@ -352,7 +352,7 @@ footer { border-top: 1px solid var(--line); padding: 30px 0 60px; color: var(--d
 
 <section class="wrap cmp" id="compare">
   <h2><small>07 How it compares</small>Next to the keyboards most people use</h2>
-  <p>Read from each keyboard's Play listing, its Data safety label and the maker's own help pages on 5 December 2026, next to what this app does today, including what it does not do yet. Blue column is this keyboard. Scroll sideways on a small screen.</p>
+  <p>Read from each keyboard's Play listing (where it has one), its Data safety label and the maker's own help pages on 5 December 2026, next to what this app does today, including what it does not do yet. Blue column is this keyboard. Scroll sideways on a small screen.</p>
   <div class="cmpwrap"><table class="cmpt" id="cmpTable"></table></div>
   <div class="grid2 cmpcards" id="cmpCards"></div>
   <details class="src"><summary>Sources, by keyboard</summary><ul id="cmpSrc"></ul></details>
@@ -994,54 +994,54 @@ $$('.num b').forEach(b => io.observe(b));
 
 /* ------------------------------------------------------------------ comparison */
 const cYes = (t = '') => ['y', t], cPart = (t = '') => ['p', t], cNo = (t = '') => ['n', t], cNf = (t = '') => ['u', t], cTxt = t => ['t', t];
-const CMP_COLS = ['This keyboard', 'Gboard', 'Microsoft SwiftKey', 'Samsung Keyboard', 'Emoji keyboard (Themes, Fonts)'];
+const CMP_COLS = ['This keyboard', 'Gboard', 'Microsoft SwiftKey', 'Samsung Keyboard', 'Emoji keyboard (Themes, Fonts)', 'iPhone keyboard (built in)'];
 const CMP = [
   ['At a glance', [
-    ['Play installs', cTxt('Not published'), cTxt('10B+'), cTxt('1B+'), cTxt('No public Play listing; it ships on Galaxy phones'), cTxt('100M+')],
-    ['Play rating', cTxt('Not published'), cTxt('4.5, about 19M ratings'), cTxt('4.3, about 4.6M ratings'), cTxt('Not found'), cTxt('4.5, about 2.5M ratings')],
-    ['App size', cTxt('1.6 MB'), cTxt('About 88 MB (3rd party)'), cTxt('About 45 MB (3rd party)'), cTxt('Not found'), cTxt('About 148 MB (3rd party)')],
-    ['Data collected, as declared', cTxt('None. The app has no internet permission, so there is nothing to send.'), cTxt('Device IDs, crash logs, diagnostics, app interactions, installed apps, voice or sound recordings and more, many optional. Not shared with third parties. No way to request deletion.'), cTxt('App interactions, user and device IDs, email, location, photos and more, many optional. Not shared. Deletion can be requested.'), cTxt('No Play label to read'), cTxt('Device IDs and app interactions, both shared with other companies. No way to request deletion.')],
-    ['Network use in help pages', cTxt('None'), cTxt('AI writing tools need a stable internet connection'), cTxt('Backup and sync go to your own Microsoft OneDrive'), cTxt('Not found'), cTxt('Not found')],
-    ['Weak point found', cTxt("Two languages, no GIFs or AI, tried on one Galaxy S24 and an emulator"), cTxt('Data safety offers no deletion request; users ask to stop the clipboard clearing itself'), cTxt('Sync moved to a Microsoft account and OneDrive; the Play listing and Microsoft FAQ disagree about Copilot'), cTxt('Cannot be installed from Play outside Samsung phones; one Dec 2025 report of broken predictions after One UI 8'), cTxt('The listing says it never collects personal info, while Data safety lists device IDs as shared')],
+    ['Play installs', cTxt('Not published'), cTxt('10B+'), cTxt('1B+'), cTxt('No public Play listing; it ships on Galaxy phones'), cTxt('100M+'), cTxt("Not a Play app: built into iPhone")],
+    ['Play rating', cTxt('Not published'), cTxt('4.5, about 19M ratings'), cTxt('4.3, about 4.6M ratings'), cTxt('Not found'), cTxt('4.5, about 2.5M ratings'), cTxt("Not applicable")],
+    ['App size', cTxt('1.6 MB'), cTxt('About 88 MB (3rd party)'), cTxt('About 45 MB (3rd party)'), cTxt('Not found'), cTxt('About 148 MB (3rd party)'), cTxt("Part of iOS")],
+    ['Data collected, as declared', cTxt('None. The app has no internet permission, so there is nothing to send.'), cTxt('Device IDs, crash logs, diagnostics, app interactions, installed apps, voice or sound recordings and more, many optional. Not shared with third parties. No way to request deletion.'), cTxt('App interactions, user and device IDs, email, location, photos and more, many optional. Not shared. Deletion can be requested.'), cTxt('No Play label to read'), cTxt('Device IDs and app interactions, both shared with other companies. No way to request deletion.'), cTxt("Typing predictions run on the device. Dictation is processed on the device in many languages, otherwise sent to Apple; audio is not stored unless you opt in.")],
+    ['Network use in help pages', cTxt('None'), cTxt('AI writing tools need a stable internet connection'), cTxt('Backup and sync go to your own Microsoft OneDrive'), cTxt('Not found'), cTxt('Not found'), cTxt("Dictation in some languages, and heavier Apple Intelligence writing tasks, may go to Apple")],
+    ['Weak point found', cTxt("Two languages, no GIFs or AI, tried on one Galaxy S24 and an emulator"), cTxt('Data safety offers no deletion request; users ask to stop the clipboard clearing itself'), cTxt('Sync moved to a Microsoft account and OneDrive; the Play listing and Microsoft FAQ disagree about Copilot'), cTxt('Cannot be installed from Play outside Samsung phones; one Dec 2025 report of broken predictions after One UI 8'), cTxt('The listing says it never collects personal info, while Data safety lists device IDs as shared'), cTxt("Keys dropped when typing fast in iOS 26; Apple's 26.4 notes list a fix (MacRumors, Mar 2026)")],
   ]],
   ['Typing', [
-    ['Glide typing', cYes('Matched to word shapes'), cYes(), cYes(), cYes(), cYes()],
-    ['Next-word prediction', cYes('Learns your own pairs'), cYes(), cYes(), cYes(), cYes()],
-    ['Emoji suggestions in the bar', cYes('A curated list; plain words are never offered'), cYes(), cYes('Emoji prediction'), cYes(), cNf()],
-    ['Emoji search', cYes('Recents first, plurals work'), cYes(), cYes(), cNf(), cNf()],
-    ['Text shortcuts', cYes('A text replacement list'), cYes('Personal dictionary (3rd party guides)'), cPart('Clipboard shortcuts only'), cYes(), cNf()],
-    ['Languages', cTxt('Two: English and Hinglish'), cTxt('Hundreds; 500+ in a 2019 Google post'), cTxt('700+'), cTxt('370+ (3rd party)'), cTxt('150+')],
-    ['Several languages at once', cNo('Switch with the globe'), cYes(), cPart('Up to 5 at once'), cNf(), cNf()],
+    ['Glide typing', cYes('Matched to word shapes'), cYes(), cYes(), cYes(), cYes(), cYes("QuickPath; not all languages")],
+    ['Next-word prediction', cYes('Learns your own pairs'), cYes(), cYes(), cYes(), cYes(), cYes("QuickType, runs on the device")],
+    ['Emoji suggestions in the bar', cYes('A curated list; plain words are never offered'), cYes(), cYes('Emoji prediction'), cYes(), cNf(), cYes()],
+    ['Emoji search', cYes('Recents first, plurals work'), cYes(), cYes(), cNf(), cNf(), cYes()],
+    ['Text shortcuts', cYes('A text replacement list'), cYes('Personal dictionary (3rd party guides)'), cPart('Clipboard shortcuts only'), cYes(), cNf(), cYes("Text Replacement")],
+    ['Languages', cTxt('Two: English and Hinglish'), cTxt('Hundreds; 500+ in a 2019 Google post'), cTxt('700+'), cTxt('370+ (3rd party)'), cTxt('150+'), cTxt("About 245 entries in Apple's QuickType list (counted; Apple states no number)")],
+    ['Several languages at once', cNo('Switch with the globe'), cYes(), cPart('Up to 5 at once'), cNf(), cNf(), cPart("Two languages without switching; not all languages")],
   ]],
   ['Editing', [
-    ['Swipe on delete', cYes('Words, then lines if you hold; slide back to undo'), cYes(), cYes('Seen in a help page title'), cNf(), cNf()],
-    ['Cursor control from the space bar', cYes('Hold space; a vertical trackpad too'), cYes(), cYes(), cNf(), cNf()],
-    ['Clipboard', cPart('Latest copy as a pill, no history'), cYes('History and pinning'), cYes(), cYes(), cNf()],
-    ['Paste a copied image', cPart('Built, not tested end to end yet'), cNf('Help page covers text only'), cYes('3rd party'), cNf('Only a mirror snippet says so'), cNf()],
+    ['Swipe on delete', cYes('Words, then lines if you hold; slide back to undo'), cYes(), cYes('Seen in a help page title'), cNf(), cNf(), cNf("Not documented; delete after a slid word removes it all")],
+    ['Cursor control from the space bar', cYes('Hold space; a vertical trackpad too'), cYes(), cYes(), cNf(), cNf(), cYes("Touch and hold the space bar")],
+    ['Clipboard', cPart('Latest copy as a pill, no history'), cYes('History and pinning'), cYes(), cYes(), cNf(), cPart("No history or pinning found; a paste suggestion arrives in iOS 27 (3rd party)")],
+    ['Paste a copied image', cPart('Built, not tested end to end yet'), cNf('Help page covers text only'), cYes('3rd party'), cNf('Only a mirror snippet says so'), cNf(), cYes("Images paste into text fields; screenshots not confirmed")],
   ]],
   ['Input', [
-    ['Voice typing', cPart("Hands over to the phone's own voice keyboard"), cYes(), cYes(), cYes(), cYes()],
-    ['GIFs and stickers', cNo(), cYes('GIFs'), cYes(), cYes(), cYes()],
-    ['AI writing help', cNo(), cYes('Proofread and rephrase, supported devices'), cPart('Listing and Microsoft FAQ disagree'), cYes('Galaxy AI, varies by device and country'), cNf()],
+    ['Voice typing', cPart("Hands over to the phone's own voice keyboard"), cYes(), cYes(), cYes(), cYes(), cYes("Mic key; many languages on the device")],
+    ['GIFs and stickers', cNo(), cYes('GIFs'), cYes(), cYes(), cYes(), cPart("Stickers in the emoji keyboard; GIFs only through Messages")],
+    ['AI writing help', cNo(), cYes('Proofread and rephrase, supported devices'), cPart('Listing and Microsoft FAQ disagree'), cYes('Galaxy AI, varies by device and country'), cNf(), cYes("Writing Tools on iPhone 15 Pro and later, mostly on the device")],
   ]],
   ['Look and feel', [
-    ['Themes', cPart('Light, dark, or follow the phone'), cYes('Some with a photo background'), cYes('100+, photo background'), cYes(), cYes('1000+, photo backgrounds')],
-    ['Height and one-handed', cYes('5 heights, one-handed left or right'), cYes('One-handed; height resize partly'), cYes('Floating, split and resize'), cYes('Resize by dragging handles'), cYes('One-handed, split, resize')],
-    ['Haptic strength', cYes('5 steps with a preview'), cPart('A vibration strength setting'), cNf(), cPart('On or off only'), cNf()],
+    ['Themes', cPart('Light, dark, or follow the phone'), cYes('Some with a photo background'), cYes('100+, photo background'), cYes(), cYes('1000+, photo backgrounds'), cNf()],
+    ['Height and one-handed', cYes('5 heights, one-handed left or right'), cYes('One-handed; height resize partly'), cYes('Floating, split and resize'), cYes('Resize by dragging handles'), cYes('One-handed, split, resize'), cPart("One-handed layouts; no height resize found")],
+    ['Haptic strength', cYes('5 steps with a preview'), cPart('A vibration strength setting'), cNf(), cPart('On or off only'), cNf(), cPart("Haptics on or off; strength levels not found")],
   ]],
   ['Privacy and control', [
-    ['No icon in the app list', cYes('Off by default; a Settings switch adds one'), cNf(), cNf(), cNf(), cNf()],
-    ['Learned words sync between devices', cNo('On purpose: nothing leaves the phone'), cNf('Help says learned data stays on the device'), cPart('To your own OneDrive; needs a Microsoft account'), cNf(), cNf()],
+    ['No icon in the app list', cYes('Off by default; a Settings switch adds one'), cNf(), cNf(), cNf(), cNf(), cTxt("Built in, so there is no app icon")],
+    ['Learned words sync between devices', cNo('On purpose: nothing leaves the phone'), cNf('Help says learned data stays on the device'), cPart('To your own OneDrive; needs a Microsoft account'), cNf(), cNf(), cYes("Personal dictionary through iCloud Drive")],
   ]],
 ];
 const CMP_BADGE = { y: 'Yes', p: 'Partly', n: 'No', u: 'Not found' };
 const cmpCell = (c, i) => `<td${i === 0 ? ' class="us"' : ''}>${c[0] === 't' ? `<span class="plain">${c[1]}</span>` : `<span class="b ${c[0]}">${CMP_BADGE[c[0]]}</span>${c[1] ? `<small>${c[1]}</small>` : ''}`}</td>`;
 $('#cmpTable').innerHTML = `<thead><tr><th>Feature</th>${CMP_COLS.map((c, i) => `<th${i === 0 ? ' class="us"' : ''}>${c}</th>`).join('')}</tr></thead>` +
-  CMP.map(g => `<tbody><tr class="grp"><td colspan="6">${g[0]}</td></tr>${g[1].map(r => `<tr><td>${r[0]}</td>${r.slice(1).map(cmpCell).join('')}</tr>`).join('')}</tbody>`).join('');
+  CMP.map(g => `<tbody><tr class="grp"><td colspan="7">${g[0]}</td></tr>${g[1].map(r => `<tr><td>${r[0]}</td>${r.slice(1).map(cmpCell).join('')}</tr>`).join('')}</tbody>`).join('');
 $('#cmpCards').innerHTML = [
   ['Where this one is different', ['Small: 1.6 MB, where the others are tens of megabytes.', 'No internet permission, so nothing typed can leave the phone. That is built in, not a promise in a policy.', 'Every colour, gap, font weight and buzz was tuned by hand on real phones, with strength and height settings you control.']],
   ['What it lacks, so far', ['Only two languages, and no typing in two at once.', 'No GIFs, stickers or AI writing help.', 'The clipboard keeps only the latest copy: no history, no pinning.', 'Themes are light, dark or follow the phone, with no photo backgrounds.', "Voice typing is the phone's own keyboard, not built in.", 'No sync, which is a choice but a gap if you change phones.', 'Tried on one Galaxy S24 and an emulator; the big four have years of testing on thousands of devices.']],
-  ['How the four were picked', ['Gboard (10B+ installs) and SwiftKey (1B+) lead the Play Store.', 'Samsung Keyboard has no public Play listing, but it is what ships on this phone, so it is the one you will really compare against.', 'Fourth place is a three-way tie at 100M+ (Emoji keyboard, Facemoji, Fonts Keyboard). Emoji keyboard has the most ratings of the three, about 2.5M, so it is here. Grammarly and Bobble (50M+) just miss.']],
+  ['How the five were picked', ['Gboard (10B+ installs) and SwiftKey (1B+) lead the Play Store.', 'Samsung Keyboard has no public Play listing, but it is what ships on this phone, so it is the one you will really compare against.', 'Fourth place is a three-way tie at 100M+ (Emoji keyboard, Facemoji, Fonts Keyboard). Emoji keyboard has the most ratings of the three, about 2.5M, so it is here. Grammarly and Bobble (50M+) just miss.', "Apple's built-in iPhone keyboard is not on Play and has no install count; it is here as the one many people compare against. Its facts come from Apple's iOS 26 guide pages, and anything that only arrives in iOS 27 is marked."]],
   ['How to read the table', ['Yes, Partly and No come from the Play listing, the Data safety label or the maker\'s own help page.', 'Not found means those pages did not mention it. It is not the same as No.', '3rd party marks sizes and a few claims taken from trackers and mirrors. Treat them as soft.', 'The internet permission of the four apps was not checked; network use above comes from their help pages. Store pages change.']],
 ].map(c => `<div class="card"><h3>${c[0]}</h3><ul>${c[1].map(x => `<li>${x}</li>`).join('')}</ul></div>`).join('');
 const CMP_PLAY = 'https://play.google.com/store/apps/';
@@ -1050,6 +1050,7 @@ const CMP_SRC = [
   ['Microsoft SwiftKey', [['Play listing', CMP_PLAY + 'details?id=com.touchtype.swiftkey'], ['Data safety', CMP_PLAY + 'datasafety?id=com.touchtype.swiftkey'], ['Using the keyboard', 'https://support.microsoft.com/en-us/swiftkey-keyboard/how-to-use-the-microsoft-swiftkey-keyboard'], ['Keyboard modes', 'https://support.microsoft.com/en-us/swiftkey-keyboard/how-to-change-your-keyboard-mode-on-microsoft-swiftkey-keyboard'], ['Toolbar', 'https://support.microsoft.com/en-us/topic/how-do-i-access-toolbar-in-microsoft-swiftkey-keyboard-62c63625-ff2a-4e97-bb9b-0004d8a5b6b5'], ['Clipboard', 'https://support.microsoft.com/en-us/topic/how-does-the-clipboard-work-with-microsoft-swiftkey-keyboard-322f9977-dab7-4edb-a7aa-e1c0611cf7eb'], ['Backup and sync', 'https://support.microsoft.com/en-us/topic/swiftkey-backup-and-sync-with-onedrive-c4124048-e64a-42c9-b8c8-24d2febca1bb'], ['Copilot changes FAQ', 'https://support.microsoft.com/topic/faqs-for-copilot-changes-in-swiftkey-c02289e6-c5b3-401c-af8d-f6c88409a2d2'], ['Swipe on delete', 'https://support.microsoft.com/en-au/topic/how-to-use-swipe-on-the-delete-key-to-select-and-delete-text-in-microsoft-swiftkey-keyboard-33c366e5-77b6-4cee-8a44-22955f363031'], ['Account change report', 'https://www.windowscentral.com/software-apps/swiftkey-will-soon-require-a-microsoft-account-data-to-be-moved-to-onedrive']]],
   ['Samsung Keyboard', [['Play listing (not found)', CMP_PLAY + 'details?id=com.samsung.android.honeyboard'], ['Galaxy Store', 'https://galaxystore.samsung.com/detail/com.samsung.android.honeyboard'], ['Keyboard support page', 'https://www.samsung.com/us/support/answer/ANS10001592/'], ['Useful features', 'https://www.samsung.com/latin_en/support/mobile-devices/how-to-find-the-useful-features-of-the-samsung-keyboard-on-your-galaxy-phone/'], ['Typing efficiency', 'https://www.samsung.com/ae/support/mobile-devices/boost-your-typing-efficiency-with-samsung-keyboard/'], ['Using the keyboard', 'https://www.samsung.com/uk/support/mobile-devices/how-do-i-use-the-keyboard-on-my-phone/'], ['User report, One UI 8', 'https://community.samsung.com/au/conversations/galaxy-a/predictive-text-amp-swipe-to-type-issues/r1_36079913'], ['Version listing (3rd party)', 'https://www.apkmirror.com/apk/samsung-electronics-co-ltd/samsung-honey-board/samsung-keyboard-5-9-30-4-release/']]],
   ['Emoji keyboard (Themes, Fonts)', [['Play listing', CMP_PLAY + 'details?id=com.emoji.coolkeyboard'], ['Data safety', CMP_PLAY + 'datasafety?id=com.emoji.coolkeyboard']]],
+  ['iPhone keyboard (Apple)', [['Typing and swipe', 'https://support.apple.com/guide/iphone/type-with-the-onscreen-keyboard-iph3c50f96e/26/ios/26'], ['Predictive text', 'https://support.apple.com/guide/iphone/use-predictive-text-iphd4ea90231/26/ios/26'], ['Text Replacement', 'https://support.apple.com/guide/iphone/use-text-replacements-iph6d01d862/26/ios/26'], ['Keyboards and languages', 'https://support.apple.com/guide/iphone/add-or-change-keyboards-iph73b71eb/26/ios/26'], ['Emoji and stickers', 'https://support.apple.com/guide/iphone/add-emoji-memoji-and-stickers-iph69df21ec5/26/ios/26'], ['Emoji search', 'https://support.apple.com/en-us/102507'], ['Dictation', 'https://support.apple.com/guide/iphone/dictate-text-iph2c0651d2/26/ios/26'], ['GIFs', 'https://support.apple.com/guide/iphone/send-and-save-gifs-iph864a938de/26/ios/26'], ['Writing Tools', 'https://support.apple.com/guide/iphone/use-writing-tools-iph6f08da1d2/26/ios/26'], ['Apple Intelligence devices', 'https://support.apple.com/en-us/121115'], ['Apple Intelligence privacy', 'https://www.apple.com/legal/privacy/data/en/intelligence-engine/'], ['Dictation privacy', 'https://apple.com/legal/privacy/data/en/ask-siri-dictation'], ['Language list', 'https://www.apple.com/ios/feature-availability/'], ['Sharing images and links', 'https://support.apple.com/guide/iphone/share-photos-links-and-more-iphb66cfeaad/26/ios/26'], ['26.4 release notes', 'https://support.apple.com/en-us/123075'], ['Keyboard bug report', 'https://www.macrumors.com/2026/03/18/ios-26-4-iphone-keyboard-bug-fix/'], ['Paste suggestion in iOS 27', 'https://www.macrumors.com/2026/07/01/ios-27-new-copy-and-paste-feature/']]],
   ['App sizes (3rd party tracker)', [['Gboard', 'https://mixrank.com/playstore/apps/com.google.android.inputmethod.latin'], ['SwiftKey', 'https://mixrank.com/playstore/apps/com.touchtype.swiftkey'], ['Emoji keyboard', 'https://mixrank.com/playstore/apps/com.emoji.coolkeyboard']]],
 ];
 $('#cmpSrc').innerHTML = CMP_SRC.map(s => `<li><b>${s[0]}</b>: ${s[1].map(l => `<a href="${l[1]}" target="_blank" rel="noopener">${l[0]}</a>`).join(', ')}</li>`).join('');
