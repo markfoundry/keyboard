@@ -34,6 +34,7 @@ import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import com.markfoundry.keyboard.engine.ClipboardHistory
 import com.markfoundry.keyboard.ime.TextReplacements
 import com.markfoundry.keyboard.ui.HapticLevels
 import com.markfoundry.keyboard.ui.KeyHaptics
@@ -106,7 +107,6 @@ class SettingsActivity : Activity() {
             toggle("Auto-Correction", "Fix typos when you press space.", prefs.autocorrect) { prefs.autocorrect = it },
             toggle("Predictive", "Show words above the keys.", prefs.suggestions) { prefs.suggestions = it },
             toggle("Emoji Suggestions", "Offer an emoji for the word you are typing, like pizza or love.", prefs.emojiSuggest) { prefs.emojiSuggest = it },
-            toggle("Clipboard in the Bar", "Show what you just copied (text, or a screenshot where the app takes images) at the right end of the bar for 2 minutes. Hold it to put it away. Passwords and anything an app marks sensitive are never shown.", prefs.clipboard) { prefs.clipboard = it },
             toggle("Smart Punctuation", "Curly quotes, -- to a long dash and ... to an ellipsis.", prefs.smartPunct) { prefs.smartPunct = it },
             toggle("Enable Caps Lock", "Double-tap shift to type in capitals.", prefs.capsLock) { prefs.capsLock = it },
             toggle("Slide to Type", "Slide from letter to letter to type a word.", prefs.glide) { prefs.glide = it },
@@ -116,6 +116,8 @@ class SettingsActivity : Activity() {
             toggle("Character Preview", "Show a larger letter above your finger.", prefs.preview) { prefs.preview = it },
             toggle("\u201c.\u201d Shortcut", "Double-tap the space bar for a full stop and a space.", prefs.doubleSpace) { prefs.doubleSpace = it },
         ))
+        root.addView(section("Clipboard"))
+        root.addView(clipboardSection())
         replacements = TextReplacements(File(filesDir, TextReplacements.FILE_NAME)).also { it.load() }
         root.addView(section("Keyboard"))
         root.addView(card(
@@ -310,17 +312,45 @@ class SettingsActivity : Activity() {
         )
     }
 
-    private fun confirmForget() {
+    private fun confirmForget() = confirm(
+        "Forget learned words?", "Every word the keyboard has learned from your typing is removed. This cannot be undone.", "Forget",
+    ) {
+        prefs.clearWordsRequested = true
+        Toast.makeText(this, "Learned words will be cleared", Toast.LENGTH_SHORT).show()
+    }
+
+    /** A dialog for something that cannot be undone: Cancel, and a red [action]. */
+    private fun confirm(title: String, message: String, action: String, onYes: () -> Unit) {
         forgetDialog = AlertDialog.Builder(this, if (dark) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
-            .setTitle("Forget learned words?")
-            .setMessage("Every word the keyboard has learned from your typing is removed. This cannot be undone.")
+            .setTitle(title)
+            .setMessage(message)
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Forget") { _, _ ->
-                prefs.clearWordsRequested = true
-                Toast.makeText(this, "Learned words will be cleared", Toast.LENGTH_SHORT).show()
-            }
+            .setPositiveButton(action) { _, _ -> onYes() }
             .show()
             .also { it.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(0xFFFF453A.toInt()) }
+    }
+
+    // ------------------------------------------------------------------ clipboard
+
+    /** The copied-text pill in the bar, the history behind the emoji key, and the way to wipe it. */
+    private fun clipboardSection(): View = card(
+        toggle("Clipboard in the Bar", "Show what you just copied (text, or a screenshot where the app takes images) at the right end of the bar for 2 minutes. Hold it to put it away. Passwords and anything an app marks sensitive are never shown.", prefs.clipboard) { prefs.clipboard = it },
+        toggle(
+            "Clipboard History",
+            "Keep what you copy for an hour, in memory only, and list it under the emoji key, where a clip can be pinned. Pinned clips are saved on this phone until you unpin them. " +
+                "Nothing is recorded while you type in a password or incognito field or when an app marks the copy sensitive, and the list stays hidden while the phone is locked.",
+            prefs.clipboardHistory,
+        ) { prefs.clipboardHistory = it },
+        actionRow("Clear clipboard history") { confirmClearClips() },
+    )
+
+    private fun confirmClearClips() = confirm(
+        "Clear clipboard history?", "Every clip kept here is removed, and so is every pinned clip. This cannot be undone.", "Clear",
+    ) {
+        // The pins file goes at once, so this works with the keyboard not running; a running keyboard empties its memory when it sees the request.
+        File(filesDir, ClipboardHistory.FILE_NAME).delete()
+        prefs.clearClipboardRequested = true
+        Toast.makeText(this, "Clipboard history cleared", Toast.LENGTH_SHORT).show()
     }
 
     // ------------------------------------------------------------------ licences

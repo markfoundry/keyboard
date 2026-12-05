@@ -1,5 +1,6 @@
 package com.markfoundry.keyboard.ime
 
+import android.app.KeyguardManager
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Intent
@@ -9,6 +10,7 @@ import android.inputmethodservice.InputMethodService
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
@@ -21,6 +23,7 @@ import android.view.inputmethod.InputMethodSubtype
 import android.widget.Toast
 import com.markfoundry.keyboard.Prefs
 import com.markfoundry.keyboard.SettingsActivity
+import com.markfoundry.keyboard.engine.ClipboardHistory
 import com.markfoundry.keyboard.engine.Dictionary
 import com.markfoundry.keyboard.engine.EmojiIndex
 import com.markfoundry.keyboard.engine.GlideGeometry
@@ -69,7 +72,11 @@ class KeyboardService : InputMethodService() {
     private var clipUri: Uri? = null
     private var clipMime = ""
     private var fieldImageTypes: Array<String>? = null
-    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { if (inputOpen) readClip() }
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { recordClip(); if (inputOpen) readClip() }
+    private lateinit var clipHistory: ClipboardHistory
+    /** The clipboard history: what is recorded and what its page may show and do. */
+    private lateinit var clips: ClipboardCoordinator
+    private val keyguard by lazy { getSystemService(KeyguardManager::class.java) }
 
     private val mainHandler = Handler(Looper.getMainLooper())
     /** Lookups for the key just pressed. Nothing slow may run here, or the suggestion bar and glide typing stall. */
@@ -120,6 +127,14 @@ class KeyboardService : InputMethodService() {
         controller = InputController(
             editor, ui, { engines.active?.suggester }, { engines.active?.glide }, { emojiIndex }, user, scheduler, replacements = replacements,
         )
+        clipHistory = ClipboardHistory(File(filesDir, ClipboardHistory.FILE_NAME))
+        clips = ClipboardCoordinator(
+            clipHistory, ::readSnap, { prefs.clipboardHistory }, ::deviceLocked, { if (inputOpen) config else null },
+            { text, key -> controller.pasteClip(text).also { if (it && key == shownClip) dismissedClip = shownClip } },
+            { scheduler.background { clipHistory.save() } }, System::currentTimeMillis, SystemClock::elapsedRealtime,
+        )
+        consumeClipRequest()
+        runOn(loader) { clipHistory.load() }
         clipboard?.addPrimaryClipChangedListener(clipListener)
         controller.emojiPicked = { remember(it) }
         controller.recentEmoji = ::recentEmoji
@@ -166,6 +181,8 @@ class KeyboardService : InputMethodService() {
      */
     private fun applyPrefs() {
         if (prefs.clearWordsRequested) { prefs.clearWordsRequested = false; forgetWords() }
+        consumeClipRequest()
+        if (!prefs.clipboardHistory) clips.historyOff()
         engines.use(currentLanguage())
         val v = view
         if (v != null) {
@@ -175,6 +192,7 @@ class KeyboardService : InputMethodService() {
             v.soundOn = prefs.sound
             v.previewOn = prefs.preview
             v.setKeyConfig(emoji = true, globe = showGlobe(), mic = micOn())
+            if (!clips.available()) v.closeClipboard()
         }
         if (inputOpen) {
             val now = FieldRules.config(fieldInputType, fieldImeOptions, typingPrefs())
@@ -226,6 +244,40 @@ class KeyboardService : InputMethodService() {
             Log.w(TAG, "openSettings: ${e.message}")
         }
     }
+
+    /** The phone's current copy as the history needs it. The text is read only when asked for, never for a sensitive copy or with the history off. */
+    private fun readSnap(): ClipSnap? {
+        val cm = clipboard ?: return null
+        return try {
+            val d = cm.primaryClipDescription?.takeIf { it.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) } ?: return null
+            val sensitive = d.extras?.getBoolean(EXTRA_IS_SENSITIVE, false) == true
+            ClipSnap(d.timestamp, sensitive) {
+                try {
+                    cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+                } catch (e: Exception) { // not allowed to read it just now: looked at again at the next change or field
+                    Log.w(TAG, "readSnap: ${e.javaClass.simpleName}")
+                    null
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "readSnap: ${e.javaClass.simpleName}")
+            null
+        }
+    }
+
+    /** Every change of the primary clip, whether or not a field is open, and each field that opens, may add to the history. */
+    private fun recordClip() { if (clips.record()) view?.refreshClipboard() }
+
+    /** Settings cleared the clipboard history: pins too (it deleted their file itself). */
+    private fun consumeClipRequest() {
+        if (!prefs.clearClipboardRequested) return
+        prefs.clearClipboardRequested = false
+        clips.forget()
+        view?.refreshClipboard()
+    }
+
+    /** The phone is locked, or its lock screen is showing (a notification's reply can open this keyboard over it). Not knowing counts as locked. */
+    private fun deviceLocked() = keyguard?.let { it.isKeyguardLocked || it.isDeviceLocked } ?: true
 
     /**
      * Offers the text just copied in the bar: only plain text, only while it is fresh, never one the app marked
@@ -327,6 +379,7 @@ class KeyboardService : InputMethodService() {
             override fun onOneHanded(mode: Int) { prefs.oneHanded = mode }
         }
         emojiIndex?.let { v.setEmojiData(it, recentEmoji()) }
+        v.clipboardHost = clips
         view = v
         controller.onNewView()
         return v
@@ -339,6 +392,7 @@ class KeyboardService : InputMethodService() {
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         if (prefs.clearWordsRequested) { prefs.clearWordsRequested = false; forgetWords() }
+        consumeClipRequest()
         if (prefs.replacementsVersion != replacementsVersion) { replacementsVersion = prefs.replacementsVersion; replacements.load() }
         fieldInputType = info.inputType
         fieldImeOptions = info.imeOptions
@@ -350,6 +404,7 @@ class KeyboardService : InputMethodService() {
         controller.startInput(config, info.initialSelStart, info.initialSelEnd, restarting)
         engines.use(currentLanguage())
         voiceTarget = findVoiceTarget()
+        recordClip()
         readClip()
         view?.let { v ->
             v.hapticsOn = prefs.haptics
@@ -365,6 +420,7 @@ class KeyboardService : InputMethodService() {
             // Apps restart input all the time. Only a genuinely new field resets the page, so someone typing numbers
             // is not thrown back to letters.
             if (!restarting) v.setPage(if (FieldRules.startsOnNumbers(info.inputType)) Page.NUMBERS else Page.LETTERS)
+            if (!clips.available()) v.closeClipboard() // a password field, or a phone that locked while the page was open
             v.setReturn(FieldRules.returnLabel(config.action), FieldRules.returnAccent(config.action))
         }
         applyNavBar()
