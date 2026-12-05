@@ -249,8 +249,9 @@ class Suggester(
 
         /**
          * Autocorrect fires when [confidence] reaches [threshold] and the best candidate leads the next one by
-         * [MIN_MARGIN] frequency points. The numbers were picked on two thirds of the typo sample and of the guard set,
-         * then checked on the third left out (CorrectionsBenchmark).
+         * [MIN_MARGIN] frequency points. [MIN_MARGIN] was picked on the Wikipedia misspelling list and the guard set; the
+         * thresholds on two thirds of the typo sample and of the guard set, then checked on the third left out
+         * (CorrectionsBenchmark).
          */
         private const val AUTOCORRECT_THRESHOLD = 0.2f
         private const val SHORT_THRESHOLD = 0.23f
