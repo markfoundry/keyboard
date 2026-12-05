@@ -202,6 +202,12 @@ object Layouts {
         return if (max < inset) inset else raw.coerceIn(inset, max)
     }
 
+    /**
+     * The top of a pop-up [h] tall that wants to sit [gap] above a key at [keyY]. Over the top row of a short keyboard
+     * (landscape, or tall keys) there is no room, so it comes down to [minTop] and overlaps the key instead of being cut off.
+     */
+    fun popupTop(keyY: Float, h: Float, gap: Float, minTop: Float): Float = maxOf(minTop, keyY - h - gap)
+
     /** Where the 26 letter keys are, for glide typing. Needs a placed letters page. */
     fun fillGlideGeometry(rows: List<List<Key>>, g: GlideGeometry) {
         var found = 0

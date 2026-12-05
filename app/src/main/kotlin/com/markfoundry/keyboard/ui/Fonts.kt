@@ -3,7 +3,7 @@ package com.markfoundry.keyboard.ui
 import android.content.Context
 import android.graphics.Typeface
 
-/** The keyboard's typeface: Inter (SIL Open Font License, see NOTICE), one variable file read at three weights. */
+/** The keyboard's typeface: Inter (SIL Open Font License, see NOTICE), one variable file read at two weights: regular for keys, light for the suggestion bar. */
 class Fonts private constructor(val regular: Typeface, val light: Typeface) {
     companion object {
         @Volatile private var cached: Fonts? = null

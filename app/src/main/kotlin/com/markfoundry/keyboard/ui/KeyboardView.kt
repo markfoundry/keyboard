@@ -85,7 +85,10 @@ class KeyboardView(context: Context) : View(context) {
     private var rows: List<List<Key>> = Layouts.build(page, showEmoji, showGlobe, keySet)
     private var shiftState = Shift.OFF
     private var returnLabel = "return"
-    private var spaceLabel = "space"
+    private var spaceLabel = SPACE
+    private var hasSpaceKey = true
+    /** The language name, shown in the bar for a moment when there is no space bar to show it on. */
+    private val languagePill get() = !hasSpaceKey && spaceLabel != SPACE
     private var returnAccent = false
     private val suggestions = arrayOfNulls<String>(3)
     private var suggestionBold = false
@@ -255,7 +258,10 @@ class KeyboardView(context: Context) : View(context) {
         invalidate()
     }
 
-    /** The space bar names the language for a moment after switching, as the iPhone does. */
+    /**
+     * The space bar names the language for a moment after switching. Fields without a space bar (web addresses) show
+     * the name on a pill in the suggestion bar instead, until the label goes back to [SPACE].
+     */
     fun setSpaceLabel(label: String) {
         if (label == spaceLabel) return
         spaceLabel = label
@@ -367,6 +373,7 @@ class KeyboardView(context: Context) : View(context) {
     private fun rebuild() {
         dropTouches()
         rows = Layouts.build(page, showEmoji, showGlobe && !globeInStrip, keySet)
+        hasSpaceKey = rows.any { r -> r.any { it.kind == KeyKind.SPACE } }
         layoutKeys(width)
         layerDirty = true
         requestLayout()
@@ -523,8 +530,18 @@ class KeyboardView(context: Context) : View(context) {
             searchMode -> drawSearchBar(c)
             keySet.pad -> {}
             page == Page.EMOJI -> drawSearchPill(c)
+            languagePill -> drawLanguagePill(c)
             else -> drawSuggestions(c)
         }
+    }
+
+    private fun drawLanguagePill(c: Canvas) {
+        val w = barText.measureText(spaceLabel) + dp(36f)
+        rect.set((kbW - w) / 2f, dp(8f), (kbW + w) / 2f, m.barH - dp(8f))
+        fill.color = pillFill(200, false)
+        c.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, fill)
+        barText.color = theme.text
+        drawCentered(c, spaceLabel, kbW / 2f, m.barH / 2f, barText)
     }
 
     private fun drawSuggestions(c: Canvas) {
@@ -622,6 +639,7 @@ class KeyboardView(context: Context) : View(context) {
             }
         }
         page == Page.EMOJI -> BAR_PILL
+        languagePill -> -1
         else -> {
             val slot = (x / (kbW / 3f)).toInt().coerceIn(0, 2)
             if (suggestions[slot] != null) slot else -1
@@ -827,7 +845,7 @@ class KeyboardView(context: Context) : View(context) {
         val k = p.anchor
         val n = chars.size
         val h = m.keyH * 1.15f
-        val top = k.y - h - dp(10f)
+        val top = Layouts.popupTop(k.y, h, dp(10f), 0f)
         rect.set(p.altLeft - dp(4f), top, p.altLeft + n * p.altCell + dp(4f), top + h)
         fill.color = theme.keyShadow
         c.drawRoundRect(rect.left, rect.top + shadowDy, rect.right, rect.bottom + shadowDy, dp(10f), dp(10f), fill)
@@ -1296,10 +1314,7 @@ class KeyboardView(context: Context) : View(context) {
         super.onDetachedFromWindow()
         clicks?.release()
         clicks = null
-        ptrs.forEach { cancelTimers(it); it.reset() }
-        rows.forEach { r -> r.forEach { it.pressed = false } }
-        barReturn.pressed = false
-        cursorActive = false
+        dropTouches()
         velocity?.recycle()
         velocity = null
         layer?.recycle()
@@ -1308,6 +1323,8 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     private companion object {
+        /** The space bar's own label; anything else passed to [setSpaceLabel] is a language name shown for a moment. */
+        const val SPACE = "space"
         const val TAG = "KB"
         const val MAX_POINTERS = 10
         const val MAX_PATH = 256
