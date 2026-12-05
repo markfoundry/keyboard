@@ -58,11 +58,25 @@ class ClipboardHistoryTest {
         assertTrue(h.add(2, "sample clip 1", 0L)) // copied again: a new timestamp
 
         h.clearUnpinned()
-        assertFalse(h.add(2, "sample clip 1", 0L)) // cleared, page or settings
+        assertFalse(h.add(2, "sample clip 1", 0L)) // cleared from the page; the clear from Settings is the next test
         copy(3)
         assertEquals(0, texts(now = EXPIRY_MS).size)
         assertFalse(copy(3, at = EXPIRY_MS)) // expired
         assertTrue(h.add(4, "sample clip 3", EXPIRY_MS))
+    }
+
+    @Test fun aClipClearedFromSettingsDoesNotComeBackFromTheSameClipboardEvenAfterARestart() {
+        val f = pinsFile()
+        val a = ClipboardHistory(f)
+        copy(1, h = a)
+        a.clearAll()
+        a.save()
+        assertFalse(copy(1, h = a)) // the clipboard still holds that copy
+        assertEquals(0, texts(h = a).size)
+        val b = ClipboardHistory(f).also { it.load() }
+        assertFalse(copy(1, h = b)) // after a restart too: the last copy seen is on disk
+        assertEquals(0, texts(h = b).size)
+        assertTrue(copy(2, h = b)) // only a new copy is recorded
     }
 
     @Test fun pinsStayPastTheCapAndTheHourSurviveARestartAndAreNeverEvicted() {

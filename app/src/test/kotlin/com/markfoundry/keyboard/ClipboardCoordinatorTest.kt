@@ -150,6 +150,8 @@ class ClipboardCoordinatorTest {
         clips.forget()
         assertEquals(emptyList<String>(), texts())
         assertEquals(0, history.pinCount())
+        assertFalse(clips.record()) // the clipboard still holds the same copy: clearing must not bring it back
+        assertEquals(emptyList<String>(), texts())
     }
 
     @Test fun thePasswordFlagComesFromTheFieldRules() {
