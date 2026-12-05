@@ -40,6 +40,9 @@ class UserWords(private val file: File?) {
     }
 
     @Synchronized
+    /** Called for every committed word with the word before it, so personal word pairs can be learned. */
+    fun noteNext(prev: String, word: String) {}
+
     fun forget(key: String) {
         if (counts.remove(key) != null) dirty = true
     }

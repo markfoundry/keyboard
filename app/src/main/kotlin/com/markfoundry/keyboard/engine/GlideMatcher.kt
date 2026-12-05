@@ -53,7 +53,8 @@ internal class GlideTuning {
 class GlideMatcher internal constructor(
     private val dict: Dictionary, private val next: NextWords?, private val t: GlideTuning,
 ) {
-    constructor(dict: Dictionary, next: NextWords?) : this(dict, next, GlideTuning())
+    @Suppress("UNUSED_PARAMETER")
+    constructor(dict: Dictionary, next: NextWords?, user: UserWords? = null) : this(dict, next, GlideTuning())
 
     // Scratch space, reused by every call (match is synchronized).
     private var px = FloatArray(0)          // the finger path, in key widths

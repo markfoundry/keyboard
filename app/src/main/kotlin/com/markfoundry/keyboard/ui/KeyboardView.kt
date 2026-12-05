@@ -51,6 +51,10 @@ class KeyboardView(context: Context) : View(context) {
         fun onGlideProgress(xs: FloatArray, ys: FloatArray, n: Int, geo: GlideGeometry)
         fun onGlideEnd(xs: FloatArray, ys: FloatArray, n: Int, geo: GlideGeometry)
         fun onGlideCancel()
+        /** The trackpad moved up or down by this many lines (negative is up). */
+        fun onCursorMoveLines(lines: Int) {}
+        /** Shift is held while another finger types: true at the first such key, false when shift lifts (restores the earlier shift state). */
+        fun onShiftHold(held: Boolean) {}
     }
 
     var callbacks: Callbacks? = null

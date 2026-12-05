@@ -23,6 +23,8 @@ class Suggester(
     private val whitelist: Map<String, String>,
     private val user: UserWords,
     private val next: NextWords? = null,
+    /** Words offered when nothing else fits (empty bar, no prefix); null keeps the English default. */
+    private val padding: List<String>? = null,
 ) {
     /** Built on first use per dictionary (under 100 ms on a desktop JVM), so construct this off the main thread. */
     private val index = DeleteIndex.of(dict)
