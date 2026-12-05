@@ -200,6 +200,33 @@ td span { color: var(--mute); }
 .num b { display: block; font-size: 34px; letter-spacing: -.04em; line-height: 1.05; font-weight: 780; }
 .num span { font-size: 13px; color: var(--mute); }
 .note { font-size: 13px; color: var(--dim); margin-top: 12px; }
+/* comparison */
+.cmp { padding-top: 60px; padding-bottom: 28px; scroll-margin-top: 70px; border-top: 1px solid var(--line); margin-top: 28px; }
+.cmp h2 { font-size: clamp(28px, 3.2vw, 40px); letter-spacing: -.035em; line-height: 1.05; margin: 0 0 12px; font-weight: 760; }
+.cmp h2 small { display: block; font: 600 12px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--blue); margin-bottom: 14px; }
+.cmp > p { color: #b4bfcf; max-width: 48em; margin: 0 0 18px; }
+.cmpwrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 16px; background: var(--card); margin: 14px 0 18px; }
+.cmpt { min-width: 1040px; margin: 0; }
+.cmpt th, .cmpt td { padding: 11px 14px; vertical-align: top; }
+.cmpt tr:last-child td { border-bottom: 0; }
+.cmpt td:first-child, .cmpt th:first-child { white-space: normal; min-width: 168px; position: sticky; left: 0; background: var(--card); z-index: 1; }
+.cmpt th.us, .cmpt td.us { background: rgba(61,146,255,.08); }
+.cmpt tr.grp td { font: 600 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--blue); background: var(--card2); padding: 9px 14px; }
+.cmpt td small { display: block; color: var(--mute); font-size: 12.5px; line-height: 1.4; margin-top: 5px; }
+.cmpt .plain { color: var(--text); font-size: 13.5px; line-height: 1.45; display: block; }
+.b { display: inline-block; font: 650 10.5px/1 var(--mono); letter-spacing: .07em; text-transform: uppercase; padding: 4px 8px; border-radius: 999px; border: 1px solid; }
+.b.y { color: var(--mint); border-color: rgba(70,223,176,.4); background: rgba(70,223,176,.08); }
+.b.p { color: var(--amber); border-color: rgba(255,181,71,.4); background: rgba(255,181,71,.08); }
+.b.n { color: var(--rose); border-color: rgba(255,107,139,.4); background: rgba(255,107,139,.08); }
+.b.u { color: var(--dim); border-color: var(--line2); }
+.cmpcards { margin-bottom: 18px; }
+.cmpcards .card ul { margin: 0; padding-left: 18px; color: #a8b4c6; font-size: 14.5px; }
+.cmpcards .card li { margin: 0 0 6px; }
+.src { font-size: 13px; color: var(--mute); }
+.src summary { cursor: pointer; }
+.src ul { columns: 2; column-gap: 28px; padding-left: 18px; margin: 10px 0 0; }
+.src li { margin: 0 0 4px; break-inside: avoid; }
+@media (max-width: 640px) { .src ul { columns: 1; } .cmpcards { grid-template-columns: 1fr; } }
 footer { border-top: 1px solid var(--line); padding: 30px 0 60px; color: var(--dim); font-size: 13px; }
 
 @media (max-width: 1060px) {
@@ -221,7 +248,7 @@ footer { border-top: 1px solid var(--line); padding: 30px 0 60px; color: var(--d
   <div class="brand"><i></i>Keyboard</div>
   <nav>
     <a href="#what">What it is</a><a href="#anatomy">Anatomy</a><a href="#features">Features</a>
-    <a href="#flow">How typing works</a><a href="#built">How it is built</a><a href="#numbers">Numbers</a>
+    <a href="#flow">How typing works</a><a href="#built">How it is built</a><a href="#numbers">Numbers</a><a href="#compare">How it compares</a>
   </nav>
 </div></header>
 
@@ -231,9 +258,9 @@ footer { border-top: 1px solid var(--line); padding: 30px 0 60px; color: var(--d
   <p class="lede">This is a from-scratch Android keyboard with English and Hinglish, glide typing, next-word prediction and a quiet, clean look. Everything runs on the phone, and the app asks for no internet permission at all. The keyboard on the right is a working replica: tap it, hold keys, change the field, and use the guide on the left to see what every piece is called and how it is made.</p>
   <div class="chips">
     <span class="chip"><b>0</b> internet permissions</span>
-    <span class="chip"><b>1.5 MB</b> release app</span>
+    <span class="chip"><b>1.6 MB</b> release app</span>
     <span class="chip"><b>2</b> languages</span>
-    <span class="chip"><b>313</b> unit tests</span>
+    <span class="chip"><b>358</b> unit tests</span>
     <span class="chip">Kotlin only, no libraries</span>
   </div>
 </div>
@@ -246,7 +273,7 @@ footer { border-top: 1px solid var(--line); padding: 30px 0 60px; color: var(--d
   <p>Keyboard is an <b>Android input method</b>: once you select it, every app uses it to type. Its package is <code>com.markfoundry.keyboard</code>. It was built to feel quick and calm on a phone: big, even keys, a three-slot suggestion bar, popups that follow your thumb, and settings that apply the moment you change them.</p>
   <div class="grid2">
     <div class="card"><h3>Private by construction</h3><p>No internet permission means the app cannot send anything anywhere. Words you teach it stay in a private file that is also excluded from phone backup.</p></div>
-    <div class="card"><h3>Small and plain</h3><p>One custom drawing view, the Kotlin standard library, and nothing else. No UI toolkit, no support libraries. That is why the release build is about 1.5 MB.</p></div>
+    <div class="card"><h3>Small and plain</h3><p>One custom drawing view, the Kotlin standard library, and nothing else. No UI toolkit, no support libraries. That is why the release build is about 1.6 MB.</p></div>
     <div class="card"><h3>English and Hinglish</h3><p>Hinglish is Hindi typed in Roman letters (kya, bahut, nahi). Each language has its own word list and next-word table, and you switch with the globe on the emoji key.</p></div>
     <div class="card"><h3>Tuned by hand</h3><p>Colour, key size, gaps and fonts are measured and tuned by eye against real phones. Height has five steps and the theme follows the phone or stays light or dark.</p></div>
   </div>
@@ -322,6 +349,14 @@ footer { border-top: 1px solid var(--line); padding: 30px 0 60px; color: var(--d
   <div class="cap" id="cap">Tap the keys. Hold <b>e</b> for accents, hold the <b>smiley</b> for the globe, hold <b>space</b> to move the cursor.</div>
 </aside>
 </div>
+
+<section class="wrap cmp" id="compare">
+  <h2><small>07 How it compares</small>Next to the keyboards most people use</h2>
+  <p>Read from each keyboard's Play listing, its Data safety label and the maker's own help pages on 5 December 2026, next to what this app does today, including what it does not do yet. Blue column is this keyboard. Scroll sideways on a small screen.</p>
+  <div class="cmpwrap"><table class="cmpt" id="cmpTable"></table></div>
+  <div class="grid2 cmpcards" id="cmpCards"></div>
+  <details class="src"><summary>Sources, by keyboard</summary><ul id="cmpSrc"></ul></details>
+</section>
 
 <footer><div class="wrap">Keyboard, a personal project. This page is a local file: nothing on it is loaded from the internet, and the keyboard above is a replica drawn for explanation, not the app itself.</div></footer>
 
@@ -821,7 +856,7 @@ $('#featgrid').innerHTML = FEATS.map(f => `<div class="card"><h3>${f[0]}</h3><p>
   `<div class="card"><h3>Emoji suggestions</h3><p>Type love, pizza, lol or a country name and the right slot of the bar offers the emoji. Tap it and it replaces the word. Plain English words that happen to be emoji names (pick, link, back, new) are never offered. Settings has a switch.</p></div>` +
   `<div class="card"><h3>Clipboard pill</h3><p>Copy something and a pill with its first line appears at the right end of the bar for two minutes, so the guesses keep their places. Tap to paste, hold to put it away. A copied screenshot shows as an image pill where the app takes images. Passwords, anything an app marks as sensitive, and password fields never show it. Settings has a switch.</p></div>` +
   `<div class="card"><h3>Voice key</h3><p>A mic at the right end of the suggestion bar (away from the space bar, so a slipped thumb cannot hit it) hands over to the phone's own voice typing keyboard, so this app never records anything and needs no microphone permission. It only shows if such a keyboard is turned on. Settings has a switch.</p></div>` +
-  `<div class="card"><h3>Settings from the keyboard</h3><p>Hold the emoji key and slide to the gear to open settings. Settings also has Hide from Apps, which removes the icon from the app list (some phones keep a plain icon that opens App Info); the gear and the phone's keyboard settings still reach it.</p></div>`;
+  `<div class="card"><h3>Settings from the keyboard</h3><p>Hold the emoji key and slide to the gear to open settings. The app has no icon in the app list by default; Settings has a Show in Apps switch that puts one there. (Android 10 and later bring back a plain App Info icon for any app that asks for a permission and ships an icon that is on by default, so the icon is off from the start rather than switched off later.) The gear and the phone's keyboard settings always reach Settings.</p></div>`;
 $('#featgrid').addEventListener('click', e => { const b = e.target.closest('[data-demo]'); if (b) runDemo(b.dataset.demo); });
 
 const PARTS = [
@@ -942,20 +977,82 @@ showNode('InputController');
 
 $('#dec').innerHTML = [
   ['No internet permission', 'The manifest simply does not ask for it, so a bug or a library cannot send what you type. Cloud features, if ever added, would be opt-in and separate.'],
-  ['One drawing view', 'A single custom View draws every key. It means fewer layers between a touch and a pixel, full control of popups and multi-touch, and a 1.5 MB app.'],
+  ['One drawing view', 'A single custom View draws every key. It means fewer layers between a touch and a pixel, full control of popups and multi-touch, and a 1.6 MB app.'],
   ['Word lists are frozen together', 'The dictionary and next-word table store word numbers, so they must be built as a pair. A checksum is checked at load; a mismatch fails loudly instead of suggesting nonsense.'],
   ['Inter instead of the system font', 'A subset of Inter (open licence, 173 KB) gives the same clean letters on every phone, with no restricted fonts in the repository.'],
   ['A synthesized click', 'The click is generated from two tones and a noise tick, then played through a sound pool. No audio files to license or ship.'],
   ['Learning that forgets', 'Words you teach it fade when unused, and a word you were just corrected on is not learned. The file is private and excluded from backup.'],
   ['Settings apply live', 'The service listens for preference changes, so theme, height, sounds and typing switches change on the open keyboard without restarting it.'],
-  ['Tested without a phone', 'The typing rules and engine have no Android calls, so 313 unit tests run in seconds on a laptop, including fake text boxes and race conditions.'],
+  ['Tested without a phone', 'The typing rules and engine have no Android calls, so 358 unit tests run in seconds on a laptop, including fake text boxes and race conditions.'],
 ].map(d => `<div class="card"><h3>${d[0]}</h3><p style="margin:0">${d[1]}</p></div>`).join('');
 
-const NUMS = [[6600, 'lines of app code (Kotlin)'], [3900, 'lines of tests'], [313, 'unit tests, none failing'], [1.5, 'MB release app'], [5, 'height steps'], [2, 'languages'], [0, 'internet permissions'], [173, 'KB font subset']];
+const NUMS = [[7600, 'lines of app code (Kotlin)'], [4400, 'lines of tests'], [358, 'unit tests, none failing'], [1.6, 'MB release app'], [5, 'height steps'], [2, 'languages'], [0, 'internet permissions'], [173, 'KB font subset']];
 $('#nums').innerHTML = NUMS.map((n, i) => `<div class="num"><b data-to="${n[0]}">0</b><span>${n[1]}</span></div>`).join('');
 const io = new IntersectionObserver(es => es.forEach(en => { if (!en.isIntersecting) return; io.unobserve(en.target); const b = en.target, to = +b.dataset.to, dec = to % 1 ? 1 : 0, t0 = performance.now();
   (function f(t) { const k = clamp((t - t0) / 900, 0, 1), v = to * (1 - Math.pow(1 - k, 3)); b.textContent = (dec ? v.toFixed(1) : Math.round(v).toLocaleString()); if (k < 1) requestAnimationFrame(f); })(t0); }), { threshold: .4 });
 $$('.num b').forEach(b => io.observe(b));
+
+/* ------------------------------------------------------------------ comparison */
+const cYes = (t = '') => ['y', t], cPart = (t = '') => ['p', t], cNo = (t = '') => ['n', t], cNf = (t = '') => ['u', t], cTxt = t => ['t', t];
+const CMP_COLS = ['This keyboard', 'Gboard', 'Microsoft SwiftKey', 'Samsung Keyboard', 'Emoji keyboard (Themes, Fonts)'];
+const CMP = [
+  ['At a glance', [
+    ['Play installs', cTxt('Not published'), cTxt('10B+'), cTxt('1B+'), cTxt('No public Play listing; it ships on Galaxy phones'), cTxt('100M+')],
+    ['Play rating', cTxt('Not published'), cTxt('4.5, about 19M ratings'), cTxt('4.3, about 4.6M ratings'), cTxt('Not found'), cTxt('4.5, about 2.5M ratings')],
+    ['App size', cTxt('1.6 MB'), cTxt('About 88 MB (3rd party)'), cTxt('About 45 MB (3rd party)'), cTxt('Not found'), cTxt('About 148 MB (3rd party)')],
+    ['Data collected, as declared', cTxt('None. The app has no internet permission, so there is nothing to send.'), cTxt('Device IDs, crash logs, diagnostics, app interactions, installed apps, voice or sound recordings and more, many optional. Not shared with third parties. No way to request deletion.'), cTxt('App interactions, user and device IDs, email, location, photos and more, many optional. Not shared. Deletion can be requested.'), cTxt('No Play label to read'), cTxt('Device IDs and app interactions, both shared with other companies. No way to request deletion.')],
+    ['Network use in help pages', cTxt('None'), cTxt('AI writing tools need a stable internet connection'), cTxt('Backup and sync go to your own Microsoft OneDrive'), cTxt('Not found'), cTxt('Not found')],
+    ['Weak point found', cTxt("Two languages, no GIFs or AI, tried on one Galaxy S24 and an emulator"), cTxt('Data safety offers no deletion request; users ask to stop the clipboard clearing itself'), cTxt('Sync moved to a Microsoft account and OneDrive; the Play listing and Microsoft FAQ disagree about Copilot'), cTxt('Cannot be installed from Play outside Samsung phones; one Dec 2025 report of broken predictions after One UI 8'), cTxt('The listing says it never collects personal info, while Data safety lists device IDs as shared')],
+  ]],
+  ['Typing', [
+    ['Glide typing', cYes('Matched to word shapes'), cYes(), cYes(), cYes(), cYes()],
+    ['Next-word prediction', cYes('Learns your own pairs'), cYes(), cYes(), cYes(), cYes()],
+    ['Emoji suggestions in the bar', cYes('A curated list; plain words are never offered'), cYes(), cYes('Emoji prediction'), cYes(), cNf()],
+    ['Emoji search', cYes('Recents first, plurals work'), cYes(), cYes(), cNf(), cNf()],
+    ['Text shortcuts', cYes('A text replacement list'), cYes('Personal dictionary (3rd party guides)'), cPart('Clipboard shortcuts only'), cYes(), cNf()],
+    ['Languages', cTxt('Two: English and Hinglish'), cTxt('Hundreds; 500+ in a 2019 Google post'), cTxt('700+'), cTxt('370+ (3rd party)'), cTxt('150+')],
+    ['Several languages at once', cNo('Switch with the globe'), cYes(), cPart('Up to 5 at once'), cNf(), cNf()],
+  ]],
+  ['Editing', [
+    ['Swipe on delete', cYes('Words, then lines if you hold; slide back to undo'), cYes(), cYes('Seen in a help page title'), cNf(), cNf()],
+    ['Cursor control from the space bar', cYes('Hold space; a vertical trackpad too'), cYes(), cYes(), cNf(), cNf()],
+    ['Clipboard', cPart('Latest copy as a pill, no history'), cYes('History and pinning'), cYes(), cYes(), cNf()],
+    ['Paste a copied image', cPart('Built, not tested end to end yet'), cNf('Help page covers text only'), cYes('3rd party'), cNf('Only a mirror snippet says so'), cNf()],
+  ]],
+  ['Input', [
+    ['Voice typing', cPart("Hands over to the phone's own voice keyboard"), cYes(), cYes(), cYes(), cYes()],
+    ['GIFs and stickers', cNo(), cYes('GIFs'), cYes(), cYes(), cYes()],
+    ['AI writing help', cNo(), cYes('Proofread and rephrase, supported devices'), cPart('Listing and Microsoft FAQ disagree'), cYes('Galaxy AI, varies by device and country'), cNf()],
+  ]],
+  ['Look and feel', [
+    ['Themes', cPart('Light, dark, or follow the phone'), cYes('Some with a photo background'), cYes('100+, photo background'), cYes(), cYes('1000+, photo backgrounds')],
+    ['Height and one-handed', cYes('5 heights, one-handed left or right'), cYes('One-handed; height resize partly'), cYes('Floating, split and resize'), cYes('Resize by dragging handles'), cYes('One-handed, split, resize')],
+    ['Haptic strength', cYes('5 steps with a preview'), cPart('A vibration strength setting'), cNf(), cPart('On or off only'), cNf()],
+  ]],
+  ['Privacy and control', [
+    ['No icon in the app list', cYes('Off by default; a Settings switch adds one'), cNf(), cNf(), cNf(), cNf()],
+    ['Learned words sync between devices', cNo('On purpose: nothing leaves the phone'), cNf('Help says learned data stays on the device'), cPart('To your own OneDrive; needs a Microsoft account'), cNf(), cNf()],
+  ]],
+];
+const CMP_BADGE = { y: 'Yes', p: 'Partly', n: 'No', u: 'Not found' };
+const cmpCell = (c, i) => `<td${i === 0 ? ' class="us"' : ''}>${c[0] === 't' ? `<span class="plain">${c[1]}</span>` : `<span class="b ${c[0]}">${CMP_BADGE[c[0]]}</span>${c[1] ? `<small>${c[1]}</small>` : ''}`}</td>`;
+$('#cmpTable').innerHTML = `<thead><tr><th>Feature</th>${CMP_COLS.map((c, i) => `<th${i === 0 ? ' class="us"' : ''}>${c}</th>`).join('')}</tr></thead>` +
+  CMP.map(g => `<tbody><tr class="grp"><td colspan="6">${g[0]}</td></tr>${g[1].map(r => `<tr><td>${r[0]}</td>${r.slice(1).map(cmpCell).join('')}</tr>`).join('')}</tbody>`).join('');
+$('#cmpCards').innerHTML = [
+  ['Where this one is different', ['Small: 1.6 MB, where the others are tens of megabytes.', 'No internet permission, so nothing typed can leave the phone. That is built in, not a promise in a policy.', 'Every colour, gap, font weight and buzz was tuned by hand on real phones, with strength and height settings you control.']],
+  ['What it lacks, so far', ['Only two languages, and no typing in two at once.', 'No GIFs, stickers or AI writing help.', 'The clipboard keeps only the latest copy: no history, no pinning.', 'Themes are light, dark or follow the phone, with no photo backgrounds.', "Voice typing is the phone's own keyboard, not built in.", 'No sync, which is a choice but a gap if you change phones.', 'Tried on one Galaxy S24 and an emulator; the big four have years of testing on thousands of devices.']],
+  ['How the four were picked', ['Gboard (10B+ installs) and SwiftKey (1B+) lead the Play Store.', 'Samsung Keyboard has no public Play listing, but it is what ships on this phone, so it is the one you will really compare against.', 'Fourth place is a three-way tie at 100M+ (Emoji keyboard, Facemoji, Fonts Keyboard). Emoji keyboard has the most ratings of the three, about 2.5M, so it is here. Grammarly and Bobble (50M+) just miss.']],
+  ['How to read the table', ['Yes, Partly and No come from the Play listing, the Data safety label or the maker\'s own help page.', 'Not found means those pages did not mention it. It is not the same as No.', '3rd party marks sizes and a few claims taken from trackers and mirrors. Treat them as soft.', 'The internet permission of the four apps was not checked; network use above comes from their help pages. Store pages change.']],
+].map(c => `<div class="card"><h3>${c[0]}</h3><ul>${c[1].map(x => `<li>${x}</li>`).join('')}</ul></div>`).join('');
+const CMP_PLAY = 'https://play.google.com/store/apps/';
+const CMP_SRC = [
+  ['Gboard', [['Play listing', CMP_PLAY + 'details?id=com.google.android.inputmethod.latin'], ['Data safety', CMP_PLAY + 'datasafety?id=com.google.android.inputmethod.latin'], ['Emoji and suggestions', 'https://support.google.com/gboard/answer/7068415'], ['Clipboard', 'https://support.google.com/gboard/answer/10742542'], ['Settings, themes, vibration', 'https://support.google.com/gboard/answer/6102154'], ['Writing tools', 'https://support.google.com/gboard/answer/16515540'], ['Learned data', 'https://support.google.com/gboard/answer/12373137'], ['Clipboard clearing thread', 'https://support.google.com/gboard/thread/475636121'], ['Height resize', 'https://9to5google.com/2023/10/05/gboard-keyboard-height-resize/'], ['500 languages', 'https://www.blog.google/products/search/say-mrhb-msawa-mihofnima-or-hello-500-languages-gboard/']]],
+  ['Microsoft SwiftKey', [['Play listing', CMP_PLAY + 'details?id=com.touchtype.swiftkey'], ['Data safety', CMP_PLAY + 'datasafety?id=com.touchtype.swiftkey'], ['Using the keyboard', 'https://support.microsoft.com/en-us/swiftkey-keyboard/how-to-use-the-microsoft-swiftkey-keyboard'], ['Keyboard modes', 'https://support.microsoft.com/en-us/swiftkey-keyboard/how-to-change-your-keyboard-mode-on-microsoft-swiftkey-keyboard'], ['Toolbar', 'https://support.microsoft.com/en-us/topic/how-do-i-access-toolbar-in-microsoft-swiftkey-keyboard-62c63625-ff2a-4e97-bb9b-0004d8a5b6b5'], ['Clipboard', 'https://support.microsoft.com/en-us/topic/how-does-the-clipboard-work-with-microsoft-swiftkey-keyboard-322f9977-dab7-4edb-a7aa-e1c0611cf7eb'], ['Backup and sync', 'https://support.microsoft.com/en-us/topic/swiftkey-backup-and-sync-with-onedrive-c4124048-e64a-42c9-b8c8-24d2febca1bb'], ['Copilot changes FAQ', 'https://support.microsoft.com/topic/faqs-for-copilot-changes-in-swiftkey-c02289e6-c5b3-401c-af8d-f6c88409a2d2'], ['Swipe on delete', 'https://support.microsoft.com/en-au/topic/how-to-use-swipe-on-the-delete-key-to-select-and-delete-text-in-microsoft-swiftkey-keyboard-33c366e5-77b6-4cee-8a44-22955f363031'], ['Account change report', 'https://www.windowscentral.com/software-apps/swiftkey-will-soon-require-a-microsoft-account-data-to-be-moved-to-onedrive']]],
+  ['Samsung Keyboard', [['Play listing (not found)', CMP_PLAY + 'details?id=com.samsung.android.honeyboard'], ['Galaxy Store', 'https://galaxystore.samsung.com/detail/com.samsung.android.honeyboard'], ['Keyboard support page', 'https://www.samsung.com/us/support/answer/ANS10001592/'], ['Useful features', 'https://www.samsung.com/latin_en/support/mobile-devices/how-to-find-the-useful-features-of-the-samsung-keyboard-on-your-galaxy-phone/'], ['Typing efficiency', 'https://www.samsung.com/ae/support/mobile-devices/boost-your-typing-efficiency-with-samsung-keyboard/'], ['Using the keyboard', 'https://www.samsung.com/uk/support/mobile-devices/how-do-i-use-the-keyboard-on-my-phone/'], ['User report, One UI 8', 'https://community.samsung.com/au/conversations/galaxy-a/predictive-text-amp-swipe-to-type-issues/r1_36079913'], ['Version listing (3rd party)', 'https://www.apkmirror.com/apk/samsung-electronics-co-ltd/samsung-honey-board/samsung-keyboard-5-9-30-4-release/']]],
+  ['Emoji keyboard (Themes, Fonts)', [['Play listing', CMP_PLAY + 'details?id=com.emoji.coolkeyboard'], ['Data safety', CMP_PLAY + 'datasafety?id=com.emoji.coolkeyboard']]],
+  ['App sizes (3rd party tracker)', [['Gboard', 'https://mixrank.com/playstore/apps/com.google.android.inputmethod.latin'], ['SwiftKey', 'https://mixrank.com/playstore/apps/com.touchtype.swiftkey'], ['Emoji keyboard', 'https://mixrank.com/playstore/apps/com.emoji.coolkeyboard']]],
+];
+$('#cmpSrc').innerHTML = CMP_SRC.map(s => `<li><b>${s[0]}</b>: ${s[1].map(l => `<a href="${l[1]}" target="_blank" rel="noopener">${l[0]}</a>`).join(', ')}</li>`).join('');
 
 /* ------------------------------------------------------------------ go */
 renderKb(); renderField(); renderBar();
