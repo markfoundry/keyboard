@@ -83,6 +83,8 @@ android {
         // The release hygiene test reads the backup rules and the manifest.
         unitTests.all { it.inputs.dir("src/main/res/xml").withPropertyName("backupRules") }
         unitTests.all { it.inputs.file("src/main/AndroidManifest.xml").withPropertyName("manifest") }
+        // ...and the root gradle.properties, to check the personal icon flag is never committed there.
+        unitTests.all { it.inputs.file(rootProject.file("gradle.properties")).withPropertyName("gradleProperties") }
     }
 }
 
