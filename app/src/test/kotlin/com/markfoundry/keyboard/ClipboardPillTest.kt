@@ -19,8 +19,9 @@ class ClipboardPillTest {
     private var now = 1_000L
     private val user = UserWords(null)
     private val suggester = Suggester(Assets.dict, Assets.whitelist, user, Assets.next)
+    private val sync = SyncScheduler()
     private val controller = InputController(
-        editor, ui, { suggester }, { GlideMatcher(Assets.dict, Assets.next) }, { null }, user, SyncScheduler(), { now }, TextReplacements(null),
+        editor, ui, { suggester }, { GlideMatcher(Assets.dict, Assets.next) }, { null }, user, sync, { now }, TextReplacements(null),
     )
     private val on = FieldConfig(suggest = true, learn = true, autoCap = false, autocorrect = true, doubleSpace = true, action = 0, clipboard = true)
 
@@ -107,6 +108,9 @@ class ClipboardPillTest {
         controller.setClip("teh", 60_000)
         controller.onPaste()
         controller.onUpdateSelection(editor.cursor, editor.cursor)
+        // The quiet-time check re-reads the field, and finds the pasted word at the cursor as if it were being typed.
+        now += 1_000
+        sync.runDelayed()
         type(" ")
         assertEquals("teh ", editor.text.toString())
     }

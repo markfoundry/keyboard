@@ -1766,9 +1766,11 @@ class KeyboardView(context: Context) : View(context) {
         val words = if (dx < start) 0 else (((dx - start) / dp(REACH_STEP_DP)).toInt() + 1).coerceAtMost(MAX_REACH_WORDS)
         if (words == p.swipeWords) return
         if (words > p.swipeWords) buzz(Tap.DELETE)
+        // Sliding back gives words back, the ones a hold added included.
+        if (words < p.swipeWords) p.holdSteps = 0
         p.swipeWords = words
         handler.removeCallbacks(p.holdRun)
-        if (words == 0) p.holdSteps = 0 else handler.postDelayed(p.holdRun, REACH_HOLD_MS)
+        if (words > 0) handler.postDelayed(p.holdRun, REACH_HOLD_MS)
         pushReach(p)
     }
 
@@ -2066,7 +2068,7 @@ class KeyboardView(context: Context) : View(context) {
         const val REACH_START_DP = 22f
         const val REACH_STEP_DP = 30f
         const val MAX_REACH_WORDS = 40
-        const val REACH_HOLD_MS = 450L
+        const val REACH_HOLD_MS = 900L
         const val REACH_WORD_MS = 300L
         const val REACH_LINE_MS = 420L
         const val REACH_HOLD_WORDS = 5

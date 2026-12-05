@@ -120,7 +120,7 @@ class SettingsActivity : Activity() {
         root.addView(section("Keyboard"))
         root.addView(card(
             toggle("Voice Typing Key", "A microphone key that switches to your phone's own voice typing. This keyboard never records anything.", prefs.voice) { prefs.voice = it },
-            toggle("Hide from Apps", "Remove the icon from your app list. Settings stay one tap away: hold the emoji key on this keyboard and tap the gear.", iconHidden()) { hide ->
+            toggle("Hide from Apps", "Remove the icon from your app list. Some phones keep a plain icon that opens App Info. Settings stay one tap away: hold the emoji key on this keyboard and tap the gear.", iconHidden()) { hide ->
                 if (hide) confirmHide() else setIconHidden(false)
             }.also { hideSwitch = it as Switch },
         ))
@@ -313,7 +313,7 @@ class SettingsActivity : Activity() {
     private fun confirmHide() {
         hideDialog = AlertDialog.Builder(this, if (dark) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
             .setTitle("Hide from your apps?")
-            .setMessage("The icon leaves your app list. To open these settings again, hold the emoji key on the keyboard and tap the gear, or use your phone's keyboard settings.")
+            .setMessage("The icon leaves your app list (some phones keep a plain one that opens App Info). To open these settings again, hold the emoji key on the keyboard and tap the gear, or use your phone's keyboard settings.")
             .setNegativeButton("Cancel") { _, _ -> hideSwitch?.isChecked = false }
             .setOnCancelListener { hideSwitch?.isChecked = false }
             .setPositiveButton("Hide") { _, _ -> setIconHidden(true) }

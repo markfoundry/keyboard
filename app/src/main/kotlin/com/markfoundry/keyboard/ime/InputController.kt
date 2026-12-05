@@ -926,10 +926,12 @@ class InputController(
         spaceAfterPick = false
         commit(text)
         clip = null
-        // A pasted text is whole: nothing of it is a word still being typed.
+        // A pasted text is whole: nothing of it is a word still being typed. The check that reads the field once typing
+        // pauses would find its last word at the cursor and take it for one, so that word is left exactly as pasted.
         word.clear()
         prevWord = null
         atSentenceStart = false
+        keepAsTyped = SmartPunctuation.straighten(text.takeLastWhile(::isTokenChar)).takeIf { it.isNotEmpty() }
         refreshShift()
         updateSuggestions()
         return true
