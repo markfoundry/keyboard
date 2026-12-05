@@ -96,4 +96,35 @@ class CorrectionsTest {
         val p99 = CorrectionBench.latencyP99(s, CorrectionBench.sample().map { it.typo } + CorrectionBench.guard())
         assertTrue("p99 $p99 ms", p99 <= 10.0)
     }
+
+    /** A name typed in lowercase gets its capital; a word that is just as common in lowercase does not. */
+    @Test fun namesAreCapitalised() {
+        for ((typed, name) in listOf("india" to "India", "monday" to "Monday", "american" to "American", "april" to "April",
+            "english" to "English", "sunday" to "Sunday", "london" to "London", "i'm" to "I'm")) {
+            val r = s.suggest(typed)
+            assertTrue(typed, r.typedValid)
+            assertEquals(typed, name, r.autocorrect)
+            assertEquals(name, r.items.first())
+        }
+        assertNull(s.suggest("INDIA").autocorrect)
+        assertNull(s.suggest("iNDIA").autocorrect)
+        assertNull(s.suggest("India").autocorrect)
+        assertNull(s.suggest("nasa").autocorrect) // acronyms are not names
+        assertNull(Suggester(Assets.dict, Assets.whitelist, UserWords(null)).suggest("india").autocorrect) // no table, no names
+    }
+
+    @Test fun aNameTheUserKeepsInLowercaseStaysLowercase() {
+        val user = UserWords(null)
+        val s = Suggester(Assets.dict, Assets.whitelist, user, Assets.next)
+        assertEquals("Dev", s.suggest("dev").autocorrect)
+        user.learn("dev", 2) // what the keyboard does when the capital is taken back
+        assertNull(s.suggest("dev").autocorrect)
+    }
+
+    @Test fun ordinaryWordsWithACapitalFormStayLowercase() {
+        for (w in listOf("march", "may", "will", "bill", "mark", "polish", "turkey", "states", "god", "apple", "jack",
+            "frank", "grace", "hope", "rose", "lord")) {
+            assertNull("$w -> ${s.suggest(w).autocorrect}", s.suggest(w).autocorrect)
+        }
+    }
 }

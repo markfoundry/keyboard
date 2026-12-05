@@ -111,4 +111,16 @@ class HinglishTest {
         val out = m.match(p.xs, p.ys, p.n, Qwerty.geometry).map { it.lowercase() }
         assertTrue("kaise not in $out", "kaise" in out)
     }
+
+    /** Names the annotators capitalise get a capital; English names that are Hinglish words ("Maine", "Sir") do not. */
+    @Test fun capitalisesNamesButNotHinglishWords() {
+        for ((typed, name) in listOf("india" to "India", "delhi" to "Delhi", "modi" to "Modi", "monday" to "Monday")) {
+            assertEquals(typed, name, suggester.suggest(typed).autocorrect)
+        }
+        for (w in listOf("kal", "sab", "sir", "maine", "karna", "jo", "matlab", "ko", "rha", "kia", "agr", "god")) {
+            val r = suggester.suggest(w)
+            assertNull("$w -> ${r.autocorrect}", r.autocorrect)
+            assertEquals(w, r.items.first())
+        }
+    }
 }

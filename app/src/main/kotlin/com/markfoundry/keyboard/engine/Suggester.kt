@@ -2,7 +2,8 @@ package com.markfoundry.keyboard.engine
 
 /**
  * What the suggestion bar needs for the word being typed.
- * [items] is best first (at most 3). [autocorrect] is what a space or punctuation key would replace the word with.
+ * [items] is best first (at most 3). [autocorrect] is what a space or punctuation key would replace the word with. It is
+ * also set for a valid word: a name typed in lowercase gets its capital ("india" -> "India").
  *
  * [split] is set when the word looks like two words with the space missed: "helloworld" gives ("hello", "world").
  * Both halves are dictionary words, as a pair they outscore every single-word candidate, and the guess passes its
@@ -70,6 +71,7 @@ class Suggester(
         val whitelisted = best != null && best.isCorrection && best.score >= WHITELIST_SCORE
         val split = if (valid || whitelisted || !mayAutocorrect(typed)) null else split(key, typed, best?.score ?: Int.MIN_VALUE)
         val autocorrect = when {
+            isLowercaseName(typed, key, exact) -> dict.display(exact)
             valid || best == null || !best.isCorrection -> null
             whitelisted -> best.text
             split != null || key.length < 3 || !mayAutocorrect(typed) -> null
@@ -89,6 +91,13 @@ class Suggester(
         for (w in if (atStart) STARTERS else COMMON) if (out.size < 3 && out.none { it.equals(w, ignoreCase = true) }) out += w
         return out.take(3)
     }
+
+    /**
+     * "india" -> "India": a name typed all in lowercase. Ordinary words with a capital ("march", "polish") are not names,
+     * and neither is one the user has taught the keyboard in lowercase (learning it after an undo keeps "dev" as typed).
+     */
+    private fun isLowercaseName(typed: String, key: String, exact: Int): Boolean =
+        exact >= 0 && typed == key && next?.isName(exact) == true && dict.display(exact) != key && !user.isKnown(key)
 
     private fun followers(prev: String?): IntArray {
         if (prev == null || next == null) return NO_IDS
