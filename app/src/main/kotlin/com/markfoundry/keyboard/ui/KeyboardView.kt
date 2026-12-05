@@ -7,7 +7,6 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -56,7 +55,13 @@ class KeyboardView(context: Context) : View(context) {
 
     var callbacks: Callbacks? = null
     var hapticsOn = true
+    /** A soft click on every key. Turning it on loads the sounds, so the first press is not silent. */
     var soundOn = false
+        set(v) {
+            field = v
+            if (v && clicks == null) clicks = KeyClicks(context)
+        }
+    private var clicks: KeyClicks? = null
     var debug = false
     /** Slide to type, for this field and the user's setting. */
     var glideOn = true
@@ -135,7 +140,6 @@ class KeyboardView(context: Context) : View(context) {
     private val path = Path()
     private val rect = RectF()
     private val handler = Handler(Looper.getMainLooper())
-    private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
     private var layer: Bitmap? = null
     private var layerCanvas: Canvas? = null
@@ -692,7 +696,7 @@ class KeyboardView(context: Context) : View(context) {
     // Icons are drawn from a few lines so they cost no assets.
     private fun drawShift(c: Canvas, cx: Float, cy0: Float, pressed: Boolean) {
         val s = dp(9f)
-        val cy = cy0 - dp(1f)
+        val cy = cy0 + 0.075f * s // the arrow spans -s..0.85s, so this puts its middle on the key's
         path.reset()
         path.moveTo(cx, cy - s)
         path.lineTo(cx + s, cy - 0.1f * s)
@@ -717,11 +721,11 @@ class KeyboardView(context: Context) : View(context) {
     private fun drawDelete(c: Canvas, cx: Float, cy: Float, pressed: Boolean) {
         icon.color = theme.text
         path.reset()
-        path.moveTo(cx - dp(11f), cy)
-        path.lineTo(cx - dp(4f), cy - dp(8f))
-        path.lineTo(cx + dp(10f), cy - dp(8f))
-        path.lineTo(cx + dp(10f), cy + dp(8f))
-        path.lineTo(cx - dp(4f), cy + dp(8f))
+        path.moveTo(cx - dp(10.5f), cy)
+        path.lineTo(cx - dp(3.5f), cy - dp(8f))
+        path.lineTo(cx + dp(10.5f), cy - dp(8f))
+        path.lineTo(cx + dp(10.5f), cy + dp(8f))
+        path.lineTo(cx - dp(3.5f), cy + dp(8f))
         path.close()
         if (pressed) icon.style = Paint.Style.FILL_AND_STROKE
         c.drawPath(path, icon)
@@ -1275,18 +1279,18 @@ class KeyboardView(context: Context) : View(context) {
     private fun feedback(k: Key) {
         if (hapticsOn) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         if (soundOn) {
-            val fx = when (k.kind) {
-                KeyKind.SPACE -> AudioManager.FX_KEYPRESS_SPACEBAR
-                KeyKind.DELETE -> AudioManager.FX_KEYPRESS_DELETE
-                KeyKind.RETURN -> AudioManager.FX_KEYPRESS_RETURN
-                else -> AudioManager.FX_KEYPRESS_STANDARD
-            }
-            audio.playSoundEffect(fx)
+            clicks?.play(when (k.kind) {
+                KeyKind.CHAR, KeyKind.TAB -> ClickSynth.LETTER
+                KeyKind.DELETE -> ClickSynth.DELETE
+                else -> ClickSynth.MODIFIER
+            })
         }
     }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        clicks?.release()
+        clicks = null
         ptrs.forEach { cancelTimers(it); it.reset() }
         rows.forEach { r -> r.forEach { it.pressed = false } }
         barReturn.pressed = false

@@ -42,6 +42,15 @@ class KeyboardService : InputMethodService() {
     private var loaded: Language? = null // worker thread only
     private var userLoaded = false // worker thread only
     private val resetSpaceLabel = Runnable { view?.setSpaceLabel("space") }
+    /** The settings screen lives in this process, so a change there reaches a keyboard that is already open. SharedPreferences holds listeners weakly, hence the field. */
+    private val prefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        view?.let { v ->
+            v.setLook(prefs.theme, prefs.heightScale)
+            v.hapticsOn = prefs.haptics
+            v.soundOn = prefs.sound
+            v.previewOn = prefs.preview
+        }
+    }
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "keyboard-worker").apply { isDaemon = true } }
@@ -68,6 +77,7 @@ class KeyboardService : InputMethodService() {
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this)
+        prefs.listen(prefsListener)
         user = UserWords(File(filesDir, USER_WORDS_FILE))
         replacements = TextReplacements(File(filesDir, TextReplacements.FILE_NAME))
         controller = InputController(editor, ui, { suggester }, { glide }, { emojiIndex }, user, scheduler, replacements = replacements)
@@ -224,6 +234,7 @@ class KeyboardService : InputMethodService() {
     override fun onEvaluateFullscreenMode() = false
 
     override fun onDestroy() {
+        prefs.stopListening(prefsListener)
         worker.shutdown()
         super.onDestroy()
     }

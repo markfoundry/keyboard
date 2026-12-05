@@ -77,7 +77,7 @@ class SettingsActivity : Activity() {
         root.addView(section("Feel"))
         root.addView(card(
             toggle("Haptic feedback", "A tick on every key. Follows your phone's touch feedback setting.", prefs.haptics) { prefs.haptics = it },
-            toggle("Key click sound", "Follows your phone's touch sounds setting.", prefs.sound) { prefs.sound = it },
+            toggle("Key click sound", "A soft click on every key, at your phone's system volume. Silent mode mutes it.", prefs.sound) { prefs.sound = it },
         ))
         root.addView(section("Typing"))
         root.addView(card(

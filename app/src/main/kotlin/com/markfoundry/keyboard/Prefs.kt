@@ -1,6 +1,7 @@
 package com.markfoundry.keyboard
 
 import android.content.Context
+import android.content.SharedPreferences
 
 val HEIGHT_NAMES = listOf("Shortest", "Shorter", "Default", "Taller", "Tallest")
 val HEIGHT_SCALES = floatArrayOf(0.86f, 0.93f, 1f, 1.08f, 1.16f)
@@ -88,6 +89,10 @@ class Prefs(context: Context) {
     var clearWordsRequested: Boolean
         get() = sp.getBoolean(CLEAR_WORDS, false)
         set(v) = sp.edit().putBoolean(CLEAR_WORDS, v).apply()
+
+    /** Called on the main thread whenever a setting changes, so the open keyboard can follow the settings screen. */
+    fun listen(l: SharedPreferences.OnSharedPreferenceChangeListener) = sp.registerOnSharedPreferenceChangeListener(l)
+    fun stopListening(l: SharedPreferences.OnSharedPreferenceChangeListener) = sp.unregisterOnSharedPreferenceChangeListener(l)
 
     private companion object {
         const val HAPTICS = "haptics"
