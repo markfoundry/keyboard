@@ -34,6 +34,7 @@ class Lang:
     rescue_floor: int = 30   # an AOSP word below min_freq but at least this frequent is kept when sentences use it ...
     rescue_uses: int = 4     # ... at least this many times (see corpus.Scan.uses)
     corpus_uses: int = 20    # a word missing from the AOSP list is added when sentences use it this many times
+    corpus_skip: str = ""    # ... unless it has one of these letters (German: the sentences keep the old "daß", "muß")
     min_prev: int = 4        # next-word table: a word seen fewer times than this has no row
     min_pair: int = 2        # ... and a follower seen fewer times than this is not listed
     probes: tuple = ()       # words whose next-word predictions are printed as a spot-check
@@ -102,7 +103,7 @@ LANGS = {l.id: l for l in [
     ENGLISH,
     Lang("es", "es", "spa", 80, "áéíóúüñ", min_prev=8, min_pair=2, probes=("gracias", "buenos", "por", "no", "me")),
     Lang("fr", "fr", "fra", 80, "àâäçéèêëîïôöùûüÿœæ", apostrophes=True, min_prev=12, min_pair=3, probes=("merci", "je", "c'est", "bonne", "s'il")),
-    Lang("de", "de", "deu", 80, "äöüßé", capitals=True, name_margin=20, determiners=_DE_DETERMINERS, min_prev=12, min_pair=3, probes=("danke", "ich", "guten", "wie", "bitte")),
+    Lang("de", "de", "deu", 80, "äöüßé", capitals=True, corpus_skip="ß", name_margin=20, determiners=_DE_DETERMINERS, min_prev=12, min_pair=3, probes=("danke", "ich", "guten", "wie", "bitte")),
     Lang("pt_BR", "pt_BR", "por", 80, "áàâãçéêíóôõúü", min_prev=8, min_pair=2, probes=("obrigado", "eu", "bom", "você", "muito")),
     Lang("it", "it", "ita", 80, "àèéìíòóùú", apostrophes=True, min_prev=16, min_pair=3, probes=("grazie", "buon", "io", "non", "come")),
     Lang("nl", "nl", "nld", 80, "áâäçéèêëíîïóôöúûüñ", apostrophes=True, min_prev=4, min_pair=2, probes=("dank", "ik", "goede", "hoe", "wat")),

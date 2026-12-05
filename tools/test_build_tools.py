@@ -408,6 +408,11 @@ class RescueTest(unittest.TestCase):
         self.assertEqual(sorted(found), ["uomo", "vi"])  # "raro" too rare, "x" one letter, "tom" a name, "fuß" not Italian
         self.assertEqual(found["vi"], ("vi", bd.estimate_freq(8000)))
 
+    def test_german_words_with_eszett_come_from_the_aosp_list_only(self):
+        scan = FakeScan(lower={"daß": 8000, "muß": 900, "dass": 9000})
+        found = bd.corpus_words(langs.get("de"), scan, {"dass": []})
+        self.assertEqual(found, {})  # "dass" is known already; the old spellings are not taken from the sentences
+
     def test_a_german_noun_is_added_capitalised(self):
         scan = FakeScan(lower={"überhaupt": 1800, "überraschung": 30}, mid={"überraschung": 700})
         scan.written_lowercase = lambda k: scan.low[k] + scan.cap_mid[k]

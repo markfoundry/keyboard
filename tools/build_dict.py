@@ -115,6 +115,8 @@ def corpus_words(lang: langs.Lang, scan, known):
         n = scan.written_lowercase(key)
         if n < lang.corpus_uses or len(key) < 2 or key in known or not lang.keep(key):
             continue
+        if any(c in key for c in lang.corpus_skip):
+            continue
         freq = estimate_freq(n)
         noun = lang.capitals and scan.cap_mid[key] > scan.low[key]
         out[key] = (key[:1].upper() + key[1:] if noun else key, freq)
