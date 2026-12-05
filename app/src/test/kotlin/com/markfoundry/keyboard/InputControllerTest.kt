@@ -102,6 +102,16 @@ class InputControllerTest {
         assertEquals("So Sagar Withb ", editor.text.toString())
     }
 
+    @Test fun aGermanOrFrenchOpeningQuoteKeepsTheSentenceStart() {
+        for (quote in listOf("Go. „", "«\u00A0", "Go. «\u202F")) {
+            open(smart)
+            type(quote)
+            now += 1_000; runDelayed() // typing paused: the field is read again
+            type("Hte ")
+            assertEquals(quote + "The ", editor.text.toString())
+        }
+    }
+
     @Test fun deleteRightAfterACorrectionRestoresTheTypedWord() {
         type("so teh ")
         del()

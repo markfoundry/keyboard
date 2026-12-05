@@ -790,10 +790,12 @@ class InputController(
         isTokenChar(s[at]) || (SmartPunctuation.isApostrophe(s[at]) && at >= 1 && isTokenChar(s[at - 1]))
 
     /**
-     * [rest] is everything before the current word. Quotes and brackets count the way the field's auto-capital counts
+     * [text] is everything before the current word. Quotes and brackets count the way the field's auto-capital counts
      * them: a sentence still starts after an opening one, and a closing one after a full stop still ends a sentence.
      */
-    private fun parseContext(rest: String) {
+    private fun parseContext(text: String) {
+        // French keeps a no-break space inside its quotes: after "« " the word still follows the opening quote.
+        val rest = text.trimEnd('\u00A0', '\u202F').takeIf { it.endsWith('«') } ?: text
         var j = rest.trimEnd { it in QUOTES_AND_BRACKETS }.length
         val quoted = j < rest.length
         var sawSpace = false
@@ -1259,7 +1261,7 @@ class InputController(
 
     private companion object {
         /** Auto-capital looks past these: before a word, as in (Hello, and after a sentence end. */
-        const val QUOTES_AND_BRACKETS = "\"'“”‘’«»()[]{}"
+        const val QUOTES_AND_BRACKETS = "\"'“”‘’„‚«»()[]{}"
         const val DOUBLE_SPACE_MS = 500L
         const val DOUBLE_TAP_MS = 350L
         const val STARTUP_RECHECK_MS = 150L
