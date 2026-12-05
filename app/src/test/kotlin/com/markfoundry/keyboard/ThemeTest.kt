@@ -32,6 +32,8 @@ class ThemeTest {
      * to 7:1: text, subtle text, glyphs, tab icons, on-accent text (resting and pressed), accent marks and the key outline.
      * The return key's label is 16 dp regular, not large text, so on-accent text is held to 4.5:1 and no 3:1 exception is
      * taken. A tab icon is checked at the strength it is drawn with over its highlight, the search box at its own strength.
+     * Accent marks sit on a key (the glide trail's solid line, a pin on a pressed card) but never on the pressed bar: a
+     * pressed Clear or pin takes the text colour.
      */
     private fun failures(c: Case, accent: Int): List<String> {
         val t = c.theme(accent)
@@ -39,7 +41,7 @@ class ThemeTest {
         val mark = if (c.highContrast) 7.0 else 3.0
         val pill = over(t.specialKey, t.searchPillAlpha, t.background)
         val searching = over(t.specialKey, 150, t.background)
-        val bar = over(0xFFFFFF, if (t.dark) 0x33 else 0xB3, t.background)
+        val bar = over(t.barHighlight, t.barHighlight ushr 24, t.background)
         val tab = over(t.accent, 70, t.background)
         return listOf(
             Triple("text on letter key", ratio(t.text, t.letterKey), text), Triple("text on special key", ratio(t.text, t.specialKey), text),
@@ -52,7 +54,8 @@ class ThemeTest {
             Triple("open tab icon", ratio(over(t.text, 0xD0, tab), tab), mark),
             Triple("on-accent text on accent", ratio(t.onAccent, t.accent), text), Triple("on-accent text on pressed accent", ratio(t.onAccent, t.accentPressed), text),
             Triple("accent mark as text on background", ratio(t.accentInk, t.background), text),
-            Triple("accent mark on letter key", ratio(t.accentInk, t.letterKey), mark), Triple("accent mark on search pill", ratio(t.accentInk, pill), mark),
+            Triple("accent mark on letter key", ratio(t.accentInk, t.letterKey), mark), Triple("accent mark on special key", ratio(t.accentInk, t.specialKey), mark),
+            Triple("accent mark on search pill", ratio(t.accentInk, pill), mark),
             Triple("accent mark in the search box", ratio(t.accentInk, searching), mark),
         ).plus(if (c.highContrast) listOf(Triple("key outline on background", ratio(t.outline, t.background), 7.0)) else emptyList())
             .filter { it.second < it.third }.map { "${c.name} accent $accent: ${it.first} ${"%.2f".format(it.second)} < ${it.third}" }
@@ -108,5 +111,7 @@ class ThemeTest {
         assertNotEquals(Theme.of(Theme.CLASSIC, 1, 0, false), Theme.of(Theme.PAPER, 0, 0, false))
         assertTrue(cases.filter { it.highContrast }.all { it.theme(0).outline != 0 })
         assertTrue(cases.filter { !it.highContrast }.all { it.theme(0).outline == 0 })
+        // A pressed flat key and the idle emoji search pill are the special key on the backdrop, with no outline.
+        assertTrue(looks.all { ratio(it.specialKey, it.background) >= 1.2 })
     }
 }
