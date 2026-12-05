@@ -91,12 +91,12 @@ data class Theme(
         )
         // High contrast: fill and ink are one colour, 7:1 against the text on it and the surfaces under it.
         private val HC_LIGHT_TONES = listOf(
-            tone(0x0A45B0, WHITE, 0x0A45B0), tone(0x0B5D26, WHITE, 0x0B5D26), tone(0x8A3200, WHITE, 0x8A3200),
-            tone(0x9C0A44, WHITE, 0x9C0A44), tone(0x5B2AA8, WHITE, 0x5B2AA8), tone(0xA01414, WHITE, 0xA01414),
+            tone(0x0A42A9, WHITE, 0x0A42A9), tone(0x0A5623, WHITE, 0x0A5623), tone(0x822F00, WHITE, 0x822F00),
+            tone(0x930940, WHITE, 0x930940), tone(0x5B2AA8, WHITE, 0x5B2AA8), tone(0x931212, WHITE, 0x931212),
         )
         private val HC_DARK_TONES = listOf(
             tone(0x86C0FF, BLACK, 0x86C0FF), tone(0x6EE79A, BLACK, 0x6EE79A), tone(0xFFB066, BLACK, 0xFFB066),
-            tone(0xFF9CC0, BLACK, 0xFF9CC0), tone(0xD0B4FF, BLACK, 0xD0B4FF), tone(0xFFA098, BLACK, 0xFFA098),
+            tone(0xFF9FC2, BLACK, 0xFF9FC2), tone(0xD0B4FF, BLACK, 0xD0B4FF), tone(0xFFA49C, BLACK, 0xFFA49C),
         )
 
         private val CLASSIC_LIGHT = Look(
@@ -146,7 +146,7 @@ data class Theme(
         )
         private val HC_DARK = Look(
             Theme(
-                dark = true, background = rgb(0x000000), letterKey = rgb(0x202020), specialKey = rgb(0x000000),
+                dark = true, background = rgb(0x000000), letterKey = rgb(0x202020), specialKey = rgb(0x2E2E2E),
                 shiftOnKey = rgb(0xFFFFFF), shiftOnGlyph = rgb(0x000000), keyShadow = rgb(0xFFFFFF), outline = rgb(0xFFFFFF),
                 text = rgb(0xFFFFFF), subtleText = rgb(0xFFFFFF), divider = rgb(0xA6A6A6), pressedBar = rgb(0x404040),
                 barHighlight = 0x33FFFFFF,
