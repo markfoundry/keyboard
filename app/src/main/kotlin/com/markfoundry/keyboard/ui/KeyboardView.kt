@@ -175,8 +175,9 @@ class KeyboardView(context: Context) : View(context) {
         var downX = 0f
         var downY = 0f
         var lastX = 0f
+        var lastY = 0f
         var cursorMode = false
-        var cursorAcc = 0f
+        val pad = Trackpad(view.dp(9f), view.dp(TRACKPAD_LINE_DP))
         var longFired = false
         var deleteCount = 0
         /** The press began in the system's gesture zone under the keys: its click and first delete wait until it is clearly a key press. */
@@ -207,7 +208,7 @@ class KeyboardView(context: Context) : View(context) {
 
         fun reset() {
             active = false; key = null; barTarget = -1; grid = false; emoji = null; dragging = false
-            cursorMode = false; cursorAcc = 0f; longFired = false; deleteCount = 0; deferred = false; downDone = false
+            cursorMode = false; pad.reset(); longFired = false; deleteCount = 0; deferred = false; downDone = false
             alt = null; altIndex = 0; altEmoji = false; altSmall = false; altHand = false; arrow = false
             noGlide = false; glide = false; pathLen = 0f; gn = 0
         }
@@ -976,6 +977,7 @@ class KeyboardView(context: Context) : View(context) {
         p.downX = x
         p.downY = y
         p.lastX = x
+        p.lastY = y
         if (handNow != Hand.NONE && (x < 0f || x >= kbW)) { // beside the keys there is only the arrow
             p.arrow = true
             arrowPressed = true
@@ -1049,13 +1051,19 @@ class KeyboardView(context: Context) : View(context) {
         if (!p.active || p.arrow) return
         if (p.grid) { gridMove(p, x); return }
         if (p.cursorMode) {
-            p.cursorAcc += x - p.lastX
+            p.pad.move(x - p.lastX, y - p.lastY)
             p.lastX = x
-            val step = dp(9f)
-            val steps = (p.cursorAcc / step).toInt()
-            if (steps != 0) { callbacks?.onCursorMove(steps); p.cursorAcc -= steps * step }
+            p.lastY = y
+            if (p.pad.steps != 0) callbacks?.onCursorMove(p.pad.steps)
+            if (p.pad.lines != 0) {
+                if (debug) Log.d(TAG, "trackpad: lines=${p.pad.lines}")
+                callbacks?.onCursorMoveLines(p.pad.lines)
+            }
             return
         }
+        // Followed while the key is held, so the trackpad starts from where the finger is when the hold turns into it.
+        p.lastX = x
+        p.lastY = y
         val chars = p.alt
         if (chars != null) {
             val cell = ((x - p.altLeft) / p.altCell).toInt().coerceIn(0, chars.size - 1)
@@ -1288,6 +1296,7 @@ class KeyboardView(context: Context) : View(context) {
         when (k.kind) {
             KeyKind.SPACE -> {
                 p.cursorMode = true
+                p.pad.reset()
                 p.longFired = true
                 cursorActive = true
                 layerDirty = true
@@ -1382,6 +1391,8 @@ class KeyboardView(context: Context) : View(context) {
         const val ONE_HAND_WIDTH = 0.8f
         const val SIDE_SLOP_DP = 12f
         const val LABEL_DP = 16f
+        /** Finger travel per line on the trackpad: more than the 9 dp per character, as lines are a bigger jump. */
+        const val TRACKPAD_LINE_DP = 24f
         val HAND_ORDER = intArrayOf(Hand.LEFT, Hand.NONE, Hand.RIGHT)
         val HAND_ITEMS = listOf("left", "normal", "right")
         const val BAR_PILL = 10
