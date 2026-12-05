@@ -305,7 +305,7 @@ class KeyboardView(context: Context) : View(context) {
 
     fun setPage(p: Int) {
         pendingRecents?.let { grid.setRecents(it); pendingRecents = null }
-        if (p != Page.CLIPBOARD && clips.isNotEmpty()) { clips = emptyList(); clipPainter.forget() } // a closed page keeps no copy of the history
+        if (p != Page.CLIPBOARD) forgetClips()
         page = p
         searchMode = false
         searchQuery = ""
@@ -337,7 +337,7 @@ class KeyboardView(context: Context) : View(context) {
     fun setKeySet(keys: KeySet) {
         if (keys == keySet) return
         keySet = keys
-        if (keys.pad && page == Page.CLIPBOARD) page = Page.LETTERS
+        if (keys.pad && page == Page.CLIPBOARD) { page = Page.LETTERS; forgetClips() }
         updateMetrics()
         rebuild()
     }
@@ -440,6 +440,11 @@ class KeyboardView(context: Context) : View(context) {
         clipPage.reset()
         reloadClips()
         setPage(Page.CLIPBOARD)
+    }
+
+    /** A closed page keeps no copy of the history. */
+    private fun forgetClips() {
+        if (clips.isNotEmpty()) { clips = emptyList(); clipPainter.forget() }
     }
 
     /** Back to the letters; nothing happens on any other page. */
