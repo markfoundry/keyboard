@@ -33,7 +33,16 @@ class CorrectionsTest {
     @Test fun leavesDigitsAndCapitalsAlone() {
         assertNull(s.suggest("h3llo").autocorrect)
         assertNull(s.suggest("TEH").autocorrect)
-        assertEquals("I'M", s.suggest("IM").autocorrect) // the whitelist always applies
+        assertEquals("I'M", s.suggest("IM").autocorrect) // the whitelist may still add a missing apostrophe
+    }
+
+    /** "OS" was "IS" and "AMD" was "AND": in capitals the whitelist may not change a letter. */
+    @Test fun capitalsAreNotWhitelistedIntoAnotherWord() {
+        for (w in listOf("OS", "AMD", "UF", "WIERD", "MoT", "oS")) assertNull(w, s.suggest(w).autocorrect)
+        assertEquals("A LOT", s.suggest("ALOT").autocorrect)
+        assertEquals("Is", s.suggest("Os", null, true).autocorrect) // one capital at a sentence start is ordinary typing
+        assertEquals("is", s.suggest("os").autocorrect)
+        assertNull(s.suggest("tEh").autocorrect) // a capital past the first letter is not ordinary typing
     }
 
     @Test fun neverAutocorrectsIntoAnAcronym() {
@@ -86,5 +95,36 @@ class CorrectionsTest {
     @Test fun suggestStaysFast() {
         val p99 = CorrectionBench.latencyP99(s, CorrectionBench.sample().map { it.typo } + CorrectionBench.guard())
         assertTrue("p99 $p99 ms", p99 <= 10.0)
+    }
+
+    /** A name typed in lowercase gets its capital; a word that is just as common in lowercase does not. */
+    @Test fun namesAreCapitalised() {
+        for ((typed, name) in listOf("india" to "India", "monday" to "Monday", "american" to "American", "april" to "April",
+            "english" to "English", "sunday" to "Sunday", "london" to "London", "i'm" to "I'm")) {
+            val r = s.suggest(typed)
+            assertTrue(typed, r.typedValid)
+            assertEquals(typed, name, r.autocorrect)
+            assertEquals(name, r.items.first())
+        }
+        assertNull(s.suggest("INDIA").autocorrect)
+        assertNull(s.suggest("iNDIA").autocorrect)
+        assertNull(s.suggest("India").autocorrect)
+        assertNull(s.suggest("nasa").autocorrect) // acronyms are not names
+        assertNull(Suggester(Assets.dict, Assets.whitelist, UserWords(null)).suggest("india").autocorrect) // no table, no names
+    }
+
+    @Test fun aNameTheUserKeepsInLowercaseStaysLowercase() {
+        val user = UserWords(null)
+        val s = Suggester(Assets.dict, Assets.whitelist, user, Assets.next)
+        assertEquals("Dev", s.suggest("dev").autocorrect)
+        user.learn("dev", 2) // what the keyboard does when the capital is taken back
+        assertNull(s.suggest("dev").autocorrect)
+    }
+
+    @Test fun ordinaryWordsWithACapitalFormStayLowercase() {
+        for (w in listOf("march", "may", "will", "bill", "mark", "polish", "turkey", "states", "god", "apple", "jack",
+            "frank", "grace", "hope", "rose", "lord")) {
+            assertNull("$w -> ${s.suggest(w).autocorrect}", s.suggest(w).autocorrect)
+        }
     }
 }

@@ -2,7 +2,8 @@ package com.markfoundry.keyboard.engine
 
 /**
  * What the suggestion bar needs for the word being typed.
- * [items] is best first (at most 3). [autocorrect] is what a space or punctuation key would replace the word with.
+ * [items] is best first (at most 3). [autocorrect] is what a space or punctuation key would replace the word with. It is
+ * also set for a valid word: a name typed in lowercase gets its capital ("india" -> "India").
  *
  * [split] is set when the word looks like two words with the space missed: "helloworld" gives ("hello", "world").
  * Both halves are dictionary words, as a pair they outscore every single-word candidate, and the guess passes its
@@ -23,7 +24,10 @@ class Suggester(
     private val whitelist: Map<String, String>,
     private val user: UserWords,
     private val next: NextWords? = null,
-    /** Words offered when nothing else fits (empty bar, no prefix); null keeps the English default. */
+    /**
+     * Words offered when nothing else fits (empty bar, no prefix), at the start of a sentence too; null keeps the
+     * English default ([STARTERS] at a sentence start, "the", "and", "I" elsewhere).
+     */
     private val padding: List<String>? = null,
 ) {
     /** Built on first use per dictionary (under 100 ms on a desktop JVM), so construct this off the main thread. */
@@ -42,10 +46,13 @@ class Suggester(
         val exact = dict.indexOf(key)
         val valid = exact >= 0 || user.isKnown(key) || isPossessiveOfKnown(key)
         val follow = followers(prev)
+        val mine = if (prev == null) emptyList() else user.followers(prev.lowercase())
         val cands = LinkedHashMap<String, Cand>()
 
-        fun add(text: String, score: Int, correction: Boolean, edits: Int) {
+        fun add(text: String, base: Int, correction: Boolean, edits: Int) {
             val k = text.lowercase()
+            // What the user wrote after the previous word at least twice counts for more than a pair from the table.
+            val score = if (!correction && k in mine) base + PERSONAL_BONUS else base
             val c = cands[k]
             if (c == null) cands[k] = Cand(text, score, correction, edits)
             else if (score > c.score) { c.score = score; c.edits = edits }
@@ -57,9 +64,15 @@ class Suggester(
 
         completions(key, exact, follow, if (valid) 0 else COMPLETION_PENALTY).forEach { (i, score) -> add(applyCase(typed, dict.display(i)), score, false, 0) }
         user.withPrefix(key, 3).forEach { (w, n) -> add(applyCase(typed, w), USER_SCORE_BASE + minOf(n, 20), false, 0) }
+        for (w in mine) if (w.length > key.length && w.startsWith(key)) {
+            val id = dict.indexOf(w)
+            if (id >= 0 && !dict.isOffensive(id)) add(applyCase(typed, dict.display(id)), dict.freq(id) - (w.length - key.length) * EXTRA_CHAR_PENALTY, false, 0)
+        }
 
         if (!valid) {
-            whitelist[key]?.let { add(applyCase(typed, it), WHITELIST_SCORE, true, 0) }
+            // Capitals and digits read as a code or an acronym ("OS", "AMD"), so the whitelist may only add the
+            // punctuation it is missing ("IM" -> "I'M"), never change a letter ("OS" -> "IS").
+            whitelist[key]?.takeIf { mayAutocorrect(typed) || sameLetters(key, it) }?.let { add(applyCase(typed, it), WHITELIST_SCORE, true, 0) }
             if (key.length >= 2 && key.length < TypingCost.MAX_LEN) corrections(key, typed, follow, ::add)
         }
 
@@ -68,6 +81,7 @@ class Suggester(
         val whitelisted = best != null && best.isCorrection && best.score >= WHITELIST_SCORE
         val split = if (valid || whitelisted || !mayAutocorrect(typed)) null else split(key, typed, best?.score ?: Int.MIN_VALUE)
         val autocorrect = when {
+            isLowercaseName(typed, key, exact) -> dict.display(exact)
             valid || best == null || !best.isCorrection -> null
             whitelisted -> best.text
             split != null || key.length < 3 || !mayAutocorrect(typed) -> null
@@ -79,14 +93,36 @@ class Suggester(
         return Result(typed, valid, ranked.take(3).map { it.text }, autocorrect, split)
     }
 
-    /** What is likely to come next after [prev] (or at the start of a sentence), padded with common words. */
+    /**
+     * What is likely to come next after [prev] (or at the start of a sentence): the user's own pairs seen at least
+     * twice first, then the next-word table, padded with common words.
+     */
     fun predictNext(prev: String?, atStart: Boolean): List<String> {
-        val ids = if (atStart) next?.startFollowers() ?: NO_IDS else followers(prev)
         val out = ArrayList<String>(3)
-        for (id in ids) if (!dict.isOffensive(id)) out += dict.display(id)
-        for (w in if (atStart) STARTERS else COMMON) if (out.size < 3 && out.none { it.equals(w, ignoreCase = true) }) out += w
-        return out.take(3)
+        fun offer(w: String) { if (out.size < 3 && out.none { it.equals(w, ignoreCase = true) }) out += w }
+        if (!atStart && prev != null) for (w in user.followers(prev.lowercase())) personal(w)?.let(::offer)
+        val ids = if (atStart) next?.startFollowers() ?: NO_IDS else followers(prev)
+        for (id in ids) if (id < dict.size && !dict.isOffensive(id)) offer(dict.display(id))
+        for (w in padding ?: if (atStart) STARTERS else COMMON) offer(w)
+        return out
     }
+
+    /** A word from the user's pairs as it should be offered, or null when it is not (or no longer) a word. */
+    private fun personal(w: String): String? {
+        val id = dict.indexOf(w)
+        return when {
+            id >= 0 -> if (dict.isOffensive(id)) null else dict.display(id)
+            user.isKnown(w) -> w
+            else -> null
+        }
+    }
+
+    /**
+     * "india" -> "India": a name typed all in lowercase. Ordinary words with a capital ("march", "polish") are not names,
+     * and neither is one the user has taught the keyboard in lowercase (learning it after an undo keeps "dev" as typed).
+     */
+    private fun isLowercaseName(typed: String, key: String, exact: Int): Boolean =
+        exact >= 0 && typed == key && next?.isName(exact) == true && dict.display(exact) != key && !user.isKnown(key)
 
     private fun followers(prev: String?): IntArray {
         if (prev == null || next == null) return NO_IDS
@@ -219,12 +255,20 @@ class Suggester(
         private const val USER_SCORE_BASE = 140
         private const val WHITELIST_SCORE = 1000
         private const val CONTEXT_BONUS = 12
+        private const val PERSONAL_BONUS = 40
 
         private val STANDALONE_I = Regex("^i('(m|ll|ve|d))?$")
 
-        /** LatinIME never autocorrects a word with a digit or with more than one capital (likely a code or acronym). */
+        /**
+         * LatinIME never autocorrects a word with a digit or with more than one capital (likely a code or acronym).
+         * A capital anywhere but first ("iOS", "eBay") is left alone too.
+         */
         private fun mayAutocorrect(typed: String): Boolean =
-            typed.none { it.isDigit() } && typed.count { it.isUpperCase() } <= 1
+            typed.none { it.isDigit() } && (typed.length < 2 || typed.substring(1).none { it.isUpperCase() })
+
+        /** "im" and "I'm", "alot" and "a lot": the same letters, only punctuation or spaces differ. */
+        private fun sameLetters(key: String, fix: String): Boolean =
+            fix.filter { it.isLetter() }.equals(key.filter { it.isLetter() }, ignoreCase = true)
 
         /**
          * "NASA", "FBI": never an autocorrect target. A word typed with more than one capital is not autocorrected at

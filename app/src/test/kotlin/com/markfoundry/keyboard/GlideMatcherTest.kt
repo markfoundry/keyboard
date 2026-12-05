@@ -1,8 +1,10 @@
 package com.markfoundry.keyboard
 
 import com.markfoundry.keyboard.engine.GlideMatcher
+import com.markfoundry.keyboard.engine.UserWords
 import java.util.Random
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -101,5 +103,38 @@ class GlideMatcherTest {
         val ms = (System.nanoTime() - t0) / 10_000_000.0
         println("glide match time: ${"%.1f".format(ms)} ms per call (JVM on this Mac, not the phone)")
         assertTrue("took $ms ms", ms < 60)
+    }
+
+    /** Contractions are matched on their letters alone: the finger never visits an apostrophe. */
+    @Test fun contractionsGlideWithoutTheApostrophe() {
+        for ((path, word) in listOf("dont" to "don't", "cant" to "can't", "didnt" to "didn't", "isnt" to "isn't", "youre" to "you're")) {
+            val p = Qwerty.clean(path)
+            val r = matcher.match(p.xs, p.ys, p.n, geo)
+            assertEquals("$path -> $r", word, r.first())
+        }
+        val p = Qwerty.clean("were") // "were" and "we're" trace the same line: both are offered
+        val r = matcher.match(p.xs, p.ys, p.n, geo).map { it.lowercase() }
+        assertTrue(r.toString(), "were" in r && "we're" in r)
+    }
+
+    @Test fun learnedWordsAreGlided() {
+        val user = UserWords(null)
+        val m = GlideMatcher(dict, Assets.next, user)
+        val p = Qwerty.clean("zorblax")
+        user.learn("zorblax")
+        assertFalse(m.match(p.xs, p.ys, p.n, geo).contains("zorblax")) // typed once: not a word yet
+        user.learn("zorblax")
+        assertEquals("zorblax", m.match(p.xs, p.ys, p.n, geo).first())
+        user.learn("hello", 2) // already a dictionary word: offered once, not twice
+        val h = Qwerty.clean("hello")
+        assertEquals(1, m.match(h.xs, h.ys, h.n, geo).count { it.lowercase() == "hello" })
+        user.forget("zorblax")
+        assertFalse(m.match(p.xs, p.ys, p.n, geo).contains("zorblax"))
+    }
+
+    @Test fun noRoomForResultsIsNotACrash() {
+        val p = Qwerty.clean("hello")
+        assertTrue(matcher.match(p.xs, p.ys, p.n, geo, limit = 0).isEmpty())
+        assertEquals(1, matcher.match(p.xs, p.ys, p.n, geo, limit = 1).size)
     }
 }

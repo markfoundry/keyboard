@@ -46,15 +46,23 @@ internal class GlideTuning {
  * finger moved over the keys matters, not how fast. The best assignment is found by dynamic programming over tables
  * filled once per path, so a candidate costs a few hundred additions.
  *
- * Candidates are pruned first (the word must start near where the finger went down and end near where it lifted, its
+ * Candidates are the dictionary's words, read without their apostrophes ("dont" finds "don't"), and the user's learned
+ * words when a [UserWords] is given. They are pruned first (the word must start near where the finger went down and end
+ * near where it lifted, its
  * line must be about as long as the path, and its letters must all be near the path), then ranked by that cost minus a
  * bonus for common words and for words that commonly follow the previous one.
  */
 class GlideMatcher internal constructor(
-    private val dict: Dictionary, private val next: NextWords?, private val t: GlideTuning,
+    private val dict: Dictionary, private val next: NextWords?, private val t: GlideTuning, private val user: UserWords? = null,
 ) {
-    @Suppress("UNUSED_PARAMETER")
-    constructor(dict: Dictionary, next: NextWords?, user: UserWords? = null) : this(dict, next, GlideTuning())
+    /** [user]: the user's learned words are candidates too, ranked like fairly common words. */
+    constructor(dict: Dictionary, next: NextWords?, user: UserWords? = null) : this(dict, next, GlideTuning(), user)
+
+    /** A learned word as a candidate: its letters as bytes and a frequency on the dictionary's 0..255 scale. */
+    private class Learned(val word: String, val bytes: ByteArray, val freq: Int)
+
+    private var learned: List<Learned> = emptyList()
+    private var learnedVersion = -1
 
     // Scratch space, reused by every call (match is synchronized).
     private var px = FloatArray(0)          // the finger path, in key widths
@@ -72,12 +80,20 @@ class GlideMatcher internal constructor(
     private val minDist = FloatArray(26)    // how close the path ever gets to each key
     private val letters = IntArray(MAX_LETTERS)
     private val cost = FloatArray(MAX_LETTERS)
+    // Per call: the best candidates so far, where the path ends, how long a word's line may be, the learned words.
+    private var topIdx = IntArray(0)        // dictionary ids, or -1 - index into [mine]
+    private var topCost = FloatArray(0)
+    private var top = 0
+    private var ends = BooleanArray(26)
+    private var minLen = 0f
+    private var maxLen = 0f
+    private var mine: List<Learned> = emptyList()
 
     @Synchronized
     fun match(
         xs: FloatArray, ys: FloatArray, n: Int, g: GlideGeometry, prev: String? = null, limit: Int = 3,
     ): List<String> {
-        if (n < 2 || !g.valid) return emptyList()
+        if (n < 2 || !g.valid || limit <= 0) return emptyList()
         val s = t.samples
         val inv = 1f / g.keyW
 
@@ -114,63 +130,86 @@ class GlideMatcher internal constructor(
         if (++stamp == Int.MAX_VALUE) { stamp = 1; segStamp.fill(0) }
 
         val starts = nearLetters(ux[0], uy[0], t.firstRadius)
-        val ends = nearLetters(ux[s - 1], uy[s - 1], t.lastRadius)
+        ends = nearLetters(ux[s - 1], uy[s - 1], t.lastRadius)
         val follow = followers(prev)
-        val cornerWeight = t.cornerWeight
-        val cornerPow = t.cornerPow
-        val startWeight = t.startWeight
-        val endWeight = t.endWeight
-        val freqWeight = t.freqWeight / 255f
-        val contextWeight = t.contextWeight
-        val minLen = len * t.minRatio
-        val maxLen = len * t.maxRatio
-
-        val topIdx = IntArray(limit)
-        val topCost = FloatArray(limit)
-        var top = 0
+        minLen = len * t.minRatio
+        maxLen = len * t.maxRatio
+        if (topIdx.size != limit) { topIdx = IntArray(limit); topCost = FloatArray(limit) }
+        top = 0
+        mine = learnedWords()
 
         for (c in 0 until 26) {
             if (!starts[c]) continue
             for (i in dict.firstLetterRange('a' + c)) {
-                val kl = dict.keyLen(i)
-                if (kl < 2 || kl > MAX_LETTERS) continue
-                val last = dict.keyByte(i, kl - 1) - 'a'.code
-                if (last < 0 || last > 25 || !ends[last] || dict.isOffensive(i)) continue
-
-                // The word's letters (doubles once), the length of its line, and how far the path stays from them.
-                var w = 0
-                var prevLetter = -1
-                var tl = 0f
-                var far = 0f
-                var ok = true
-                for (k in 0 until kl) {
-                    val l = dict.keyByte(i, k) - 'a'.code
-                    if (l < 0 || l > 25) { ok = false; break }
-                    if (l == prevLetter) continue
-                    if (w > 0) { tl += dist(kx[l] - kx[prevLetter], ky[l] - ky[prevLetter]); far += minDist[l] }
-                    letters[w++] = l
-                    prevLetter = l
-                }
-                if (!ok || w < 2 || tl < minLen || tl > maxLen) continue
-                far -= minDist[prevLetter] // the last letter is paid for by the end weight, not as a corner
-
-                var prior = -freqWeight * dict.freq(i)
-                if (follow.contains(i)) prior -= contextWeight
-                val cornerScale = if (w > 2) cornerWeight / Math.pow((w - 2).toDouble(), cornerPow.toDouble()).toFloat() else 0f
-                val fixed = prior + startWeight * letterDist[letters[0] * s] + endWeight * letterDist[prevLetter * s + s - 1]
-                val worst = if (top == limit) topCost[top - 1] else Float.MAX_VALUE
-                if (fixed + cornerScale * far >= worst) continue
-
-                val shape = align(w, s, cornerScale, worst - fixed)
-                val total = fixed + shape
-                if (total >= worst) continue
-                var pos = if (top < limit) top else top - 1
-                while (pos > 0 && topCost[pos - 1] > total) { topCost[pos] = topCost[pos - 1]; topIdx[pos] = topIdx[pos - 1]; pos-- }
-                topCost[pos] = total; topIdx[pos] = i
-                if (top < limit) top++
+                if (!dict.isOffensive(i)) consider(i, dict.keyLen(i), dict.freq(i), follow.contains(i), s)
             }
         }
-        return List(top) { dict.display(topIdx[it]) }
+        for (k in mine.indices) {
+            val first = (mine[k].bytes[0].toInt() and 0xFF) - 'a'.code
+            if (first in 0..25 && starts[first]) consider(-1 - k, mine[k].bytes.size, mine[k].freq, false, s)
+        }
+        return List(top) { val id = topIdx[it]; if (id >= 0) dict.display(id) else mine[-1 - id].word }
+    }
+
+    /** One byte of candidate [id]'s key: a dictionary word, or (when negative) a learned word. */
+    private fun byteAt(id: Int, k: Int): Int = if (id >= 0) dict.keyByte(id, k) else mine[-1 - id].bytes[k].toInt() and 0xFF
+
+    /**
+     * Scores candidate [id] of [kl] key bytes and keeps it if it is among the best. Apostrophes are skipped, so "dont"
+     * glides to "don't"; any other character that is not a-z rules the word out.
+     */
+    private fun consider(id: Int, kl: Int, freq: Int, inContext: Boolean, s: Int) {
+        if (kl < 2 || kl > MAX_LETTERS) return
+        var end = kl - 1
+        while (end > 0 && byteAt(id, end) == APOSTROPHE) end--
+        val last = byteAt(id, end) - 'a'.code
+        if (last < 0 || last > 25 || !ends[last]) return
+
+        // The word's letters (doubles once), the length of its line, and how far the path stays from them.
+        var w = 0
+        var prevLetter = -1
+        var tl = 0f
+        var far = 0f
+        for (k in 0 until kl) {
+            val b = byteAt(id, k)
+            if (b == APOSTROPHE) continue
+            val l = b - 'a'.code
+            if (l < 0 || l > 25) return
+            if (l == prevLetter) continue
+            if (w > 0) { tl += dist(kx[l] - kx[prevLetter], ky[l] - ky[prevLetter]); far += minDist[l] }
+            letters[w++] = l
+            prevLetter = l
+        }
+        if (w < 2 || tl < minLen || tl > maxLen) return
+        far -= minDist[prevLetter] // the last letter is paid for by the end weight, not as a corner
+
+        var prior = -t.freqWeight / 255f * freq
+        if (inContext) prior -= t.contextWeight
+        val cornerScale = if (w > 2) t.cornerWeight / Math.pow((w - 2).toDouble(), t.cornerPow.toDouble()).toFloat() else 0f
+        val fixed = prior + t.startWeight * letterDist[letters[0] * s] + t.endWeight * letterDist[prevLetter * s + s - 1]
+        val limit = topIdx.size
+        val worst = if (top == limit) topCost[top - 1] else Float.MAX_VALUE
+        if (fixed + cornerScale * far >= worst) return
+
+        val shape = align(w, s, cornerScale, worst - fixed)
+        val total = fixed + shape
+        if (total >= worst) return
+        var pos = if (top < limit) top else top - 1
+        while (pos > 0 && topCost[pos - 1] > total) { topCost[pos] = topCost[pos - 1]; topIdx[pos] = topIdx[pos - 1]; pos-- }
+        topCost[pos] = total; topIdx[pos] = id
+        if (top < limit) top++
+    }
+
+    /** The user's known words that the dictionary lacks, rebuilt only when they changed. */
+    private fun learnedWords(): List<Learned> {
+        val u = user ?: return emptyList()
+        val v = u.version
+        if (v != learnedVersion) {
+            learned = u.known().filter { (w, _) -> dict.indexOf(w) < 0 }
+                .map { (w, n) -> Learned(w, w.toByteArray(Charsets.UTF_8), minOf(MAX_FREQ, LEARNED_FREQ + minOf(n, 20))) }
+            learnedVersion = v
+        }
+        return learned
     }
 
     /**
@@ -278,5 +317,10 @@ class GlideMatcher internal constructor(
         val NO_IDS = IntArray(0)
         const val MAX_LETTERS = 24
         const val MIN_LENGTH_KEYS = 1.3f
+        const val APOSTROPHE = '\''.code
+        const val MAX_FREQ = 255
+
+        /** A learned word ranks like a dictionary word this common, plus its count (the Suggester does the same). */
+        const val LEARNED_FREQ = 140
     }
 }
