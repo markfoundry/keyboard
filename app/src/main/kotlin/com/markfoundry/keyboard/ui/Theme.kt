@@ -23,12 +23,12 @@ class Theme(
 ) {
     companion object {
         val LIGHT = Theme(
-            background = Color.parseColor("#D1D4D9"),
+            background = Color.parseColor("#D0D3DA"),
             letterKey = Color.parseColor("#FFFFFF"),
-            specialKey = Color.parseColor("#ACB1BA"),
+            specialKey = Color.parseColor("#A9B0BA"),
             shiftOnKey = Color.parseColor("#FFFFFF"),
             shiftOnGlyph = Color.parseColor("#000000"),
-            keyShadow = Color.parseColor("#898A8D"),
+            keyShadow = Color.parseColor("#8A8B90"),
             text = Color.parseColor("#000000"),
             subtleText = Color.parseColor("#60636B"),
             divider = Color.parseColor("#B9BCC2"),
