@@ -28,9 +28,10 @@ class ThemeTest {
     )
 
     /**
-     * WCAG 2.x, every look in every accent. Text is 4.5:1 and icons and marks 3:1; High contrast is 7:1 for all of them.
-     * The return key's label is 16 dp regular, not large text, so on-accent text is held to 4.5:1, not 3:1. The search
-     * pill is checked at both strengths it is drawn with; a tab icon at the strength it is drawn with over its highlight.
+     * WCAG 2.x, every look in every accent. Text is 4.5:1 and icons and marks 3:1. High contrast holds every pair below
+     * to 7:1: text, subtle text, glyphs, tab icons, on-accent text (resting and pressed), accent marks and the key outline.
+     * The return key's label is 16 dp regular, not large text, so on-accent text is held to 4.5:1 and no 3:1 exception is
+     * taken. A tab icon is checked at the strength it is drawn with over its highlight, the search box at its own strength.
      */
     private fun failures(c: Case, accent: Int): List<String> {
         val t = c.theme(accent)
