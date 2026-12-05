@@ -580,7 +580,7 @@ class KeyboardView(context: Context) : View(context) {
         if (oneHanded) c.clipRect(0f, 0f, kbW, height.toFloat())
         drawBar(c)
         if (page == Page.EMOJI) {
-            grid.draw(c, theme)
+            grid.draw(c)
             drawTabHighlight(c)
         }
         for (row in rows) for (k in row) if (k.pressed && k.kind != KeyKind.SPACER) drawKey(c, k, true)
@@ -714,12 +714,24 @@ class KeyboardView(context: Context) : View(context) {
         return (base and 0x00FFFFFF) or (alpha shl 24)
     }
 
+    /** The idle search field of the emoji page: a lens and the hint at the left, on a full pill in the dark theme. */
     private fun drawSearchPill(c: Canvas) {
         rect.set(dp(10f), dp(7f), kbW - dp(10f), m.barH - dp(7f))
-        fill.color = pillFill(150, barPressed == BAR_PILL)
-        c.drawRoundRect(rect, dp(10f), dp(10f), fill)
-        barText.color = theme.subtleText
-        drawCentered(c, "Search Emoji", kbW / 2f, m.barH / 2f, barText)
+        fill.color = pillFill(if (theme === Theme.DARK) 255 else 150, barPressed == BAR_PILL)
+        c.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, fill)
+        val cy = m.barH / 2f
+        drawLens(c, rect.left + dp(22f), cy)
+        queryText.color = theme.subtleText
+        c.drawText("Search Emoji", rect.left + dp(42f), cy - (queryText.ascent() + queryText.descent()) / 2f, queryText)
+    }
+
+    /** A magnifying glass about 16 dp across, centred on (cx, cy). */
+    private fun drawLens(c: Canvas, cx: Float, cy: Float) {
+        icon.color = theme.subtleText
+        icon.strokeWidth = dp(1.8f)
+        c.drawCircle(cx - dp(1.6f), cy - dp(1.6f), dp(6f), icon)
+        c.drawLine(cx + dp(2.8f), cy + dp(2.8f), cx + dp(7.6f), cy + dp(7.6f), icon)
+        icon.strokeWidth = dp(1.7f)
     }
 
     private fun searchPillRight() = kbW * 0.4f
@@ -818,11 +830,19 @@ class KeyboardView(context: Context) : View(context) {
         val cx = k.x + k.w / 2f
         val cy = k.y + k.h / 2f
         if (k.kind == KeyKind.TAB) {
-            drawTabIcon(c, Layouts.EMOJI_TABS.indexOf(k.label), cx, cy)
+            val tab = Layouts.EMOJI_TABS.indexOf(k.label)
+            drawTabIcon(c, tab, cx, cy, tab == grid.currentSection())
             return
         }
-        // A pad's delete is only its glyph, straight on the backdrop.
-        if (!(keySet.pad && k.kind == KeyKind.DELETE)) {
+        // A pad's delete, and the emoji page's ABC and delete, are only their glyphs, straight on the backdrop.
+        val flat = (keySet.pad && k.kind == KeyKind.DELETE) ||
+            (page == Page.EMOJI && (k.kind == KeyKind.DELETE || k.kind == KeyKind.MODE_ABC))
+        if (flat) {
+            if (pressed && !(keySet.pad && k.kind == KeyKind.DELETE)) {
+                fill.color = theme.specialKey
+                c.drawRoundRect(k.x, k.y, k.x + k.w, k.y + k.h, radius, radius, fill)
+            }
+        } else {
             fill.color = theme.keyShadow
             c.drawRoundRect(k.x, k.y + shadowDy, k.x + k.w, k.y + k.h + shadowDy, radius, radius, fill)
             fill.color = keyFill(k, pressed)
@@ -905,12 +925,16 @@ class KeyboardView(context: Context) : View(context) {
     /** A key pops up a bubble when pressed; keys without one (".com") darken instead. */
     private fun showsBubble(k: Key) = previewOn && !keySet.pad && k.label.length == 1
 
-    /** The emoji tabs as line icons about 18 dp across: clock, face, bear, burger, ball, car, bulb, heart, flag. */
-    private fun drawTabIcon(c: Canvas, tab: Int, cx: Float, cy: Float) {
+    /**
+     * The emoji tabs as line icons about 18 dp across: clock, face, bear, burger, ball, car, bulb, heart, flag. The
+     * open section's is lit, the rest are dimmer.
+     */
+    private fun drawTabIcon(c: Canvas, tab: Int, cx: Float, cy: Float, selected: Boolean) {
         val u = density
-        icon.color = theme.subtleText
+        val tone = if (selected) (theme.text and 0x00FFFFFF) or (0xD0 shl 24) else (theme.subtleText and 0x00FFFFFF) or (0xB8 shl 24)
+        icon.color = tone
         icon.strokeWidth = 1.6f * u
-        fill.color = theme.subtleText
+        fill.color = tone
         path.reset()
         when (tab) {
             0 -> {
@@ -998,8 +1022,8 @@ class KeyboardView(context: Context) : View(context) {
     private fun drawTabHighlight(c: Canvas) {
         val tabs = rows.lastOrNull() ?: return
         val k = tabs.getOrNull(1 + grid.currentSection()) ?: return
-        fill.color = (theme.text and 0x00FFFFFF) or (34 shl 24)
-        c.drawRoundRect(k.x, k.y + dp(2f), k.x + k.w, k.y + k.h - dp(2f), dp(8f), dp(8f), fill)
+        fill.color = (theme.text and 0x00FFFFFF) or (46 shl 24)
+        c.drawCircle(k.x + k.w / 2f, k.y + k.h / 2f, minOf(k.w, k.h) / 2f - dp(1f), fill)
     }
 
     private fun drawCentered(c: Canvas, s: String, cx: Float, cy: Float, p: Paint) {

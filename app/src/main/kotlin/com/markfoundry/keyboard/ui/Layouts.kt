@@ -76,7 +76,7 @@ class Metrics(
         fun landscape(d: Float, scale: Float = 1f) = Metrics(38 * d, 4 * d, 34 * d * scale, 8 * d, 8 * d, 5 * d, 4 * d)
     }
 
-    /** The emoji grid's top (under its section label) and bottom (above the tab row), for a screen of density [d]. */
+    /** The emoji grid's top (under the search pill) and bottom (above the tab row), for a screen of density [d]. */
     fun emojiTop(d: Float) = barH + 20 * d
     fun emojiBottom(d: Float) = barH + topPad + 3 * (keyH + vGap) - 4 * d
 

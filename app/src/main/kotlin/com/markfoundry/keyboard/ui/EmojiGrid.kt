@@ -10,9 +10,9 @@ import com.markfoundry.keyboard.engine.Emoji
 import com.markfoundry.keyboard.engine.EmojiIndex
 
 /**
- * The scrolling emoji page: nine sections (Frequently Used plus the eight groups) laid out in columns of up to five
- * cells of about 30 dp, scrolling sideways, as dense as the iPhone's. Pictures come from the phone's own emoji font;
- * each one is drawn once into a small bitmap and reused, so flinging only copies bitmaps.
+ * The scrolling emoji page: nine sections (Frequently Used plus the eight groups) laid out in columns of three to five
+ * large, nearly square cells (four rows and about eight columns on a phone), scrolling sideways. Pictures come from the
+ * phone's own emoji font; each one is drawn once into a small bitmap and reused, so flinging only copies bitmaps.
  */
 class EmojiGrid(private val density: Float) {
     private fun dp(v: Float) = v * density
@@ -32,8 +32,8 @@ class EmojiGrid(private val density: Float) {
     private var rows = 3
 
     private var glyphSize = dp(36f).toInt()
-    private val emojiPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(28f) }
-    private val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dp(11f); isFakeBoldText = true; letterSpacing = 0.08f }
+    // The filter flag matters: a colour-bitmap emoji font is scaled down to the text size, and without it the edges come out jagged.
+    private val emojiPaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(28f) }
     private val cache = LruCache<String, Bitmap>(CACHE_SIZE)
 
     fun setData(index: EmojiIndex, recentList: List<String>) {
@@ -72,7 +72,7 @@ class EmojiGrid(private val density: Float) {
         cellH = (bottom - top) / n
         cellW = width / columnsFor(width, cellH)
         // The pictures are sized to the cells, so a new size redraws them.
-        val text = minOf(cellH, cellW) * 0.8f
+        val text = minOf(cellH, cellW) * GLYPH_SHARE
         if (text > 0f && text != emojiPaint.textSize) {
             emojiPaint.textSize = text
             glyphSize = Math.ceil(text * 1.3).toInt().coerceAtLeast(1)
@@ -122,32 +122,28 @@ class EmojiGrid(private val density: Float) {
         c.drawBitmap(glyph(s), cx - glyphSize / 2f, cy - glyphSize / 2f, null)
     }
 
-    fun draw(c: Canvas, theme: Theme) {
+    fun draw(c: Canvas) {
         val first = Math.floor((scrollX / cellW).toDouble()).toInt().coerceAtLeast(0)
         val last = Math.ceil(((scrollX + width) / cellW).toDouble()).toInt()
         for (col in first..last) for (row in 0 until rows) {
             val e = slots.getOrNull(col * rows + row) ?: continue
             drawGlyph(c, e.char, col * cellW - scrollX + cellW / 2f, top + row * cellH + cellH / 2f)
         }
-        labelPaint.color = theme.subtleText
-        c.drawText(SECTION_NAMES[sectionOfColumn(first)], dp(12f), top - dp(7f), labelPaint)
     }
 
     companion object {
         const val SECTIONS = 9
         /** The cell height the grid aims for, and how much wider than tall a cell is. */
-        private const val CELL_DP = 30f
-        private const val CELL_ASPECT = 1.15f
+        private const val CELL_DP = 36.5f
+        private const val CELL_ASPECT = 1.4f
+        /** How much of the smaller cell side the emoji's text size takes (the picture is a little wider than the text size). */
+        private const val GLYPH_SHARE = 0.72f
         private const val CACHE_SIZE = 220
 
-        /** Rows for a grid [height] pixels tall: about 30 dp each, three to five (five upright, fewer when short). */
+        /** Rows for a grid [height] pixels tall: about 36 dp each, three to five (four upright, fewer when short). */
         fun rowsFor(height: Float, density: Float): Int = Math.round(height / (CELL_DP * density)).coerceIn(3, 5)
 
         /** Whole columns across [width] for cells [cellH] tall, each a little wider than tall. */
         fun columnsFor(width: Float, cellH: Float): Int = Math.round(width / (cellH * CELL_ASPECT)).coerceAtLeast(6)
-        val SECTION_NAMES = listOf(
-            "FREQUENTLY USED", "SMILEYS & PEOPLE", "ANIMALS & NATURE", "FOOD & DRINK", "ACTIVITY", "TRAVEL & PLACES",
-            "OBJECTS", "SYMBOLS", "FLAGS",
-        )
     }
 }
