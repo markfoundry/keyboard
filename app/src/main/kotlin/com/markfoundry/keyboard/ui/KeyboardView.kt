@@ -6,7 +6,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -19,6 +21,10 @@ import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowInsets
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeProvider
 import android.widget.OverScroller
 import com.markfoundry.keyboard.engine.Emoji
 import com.markfoundry.keyboard.engine.EmojiIndex
@@ -278,6 +284,7 @@ class KeyboardView(context: Context) : View(context) {
         returnLabel = label; returnAccent = accent
         layerDirty = true
         invalidate()
+        nodesChanged()
     }
 
     /**
@@ -296,12 +303,14 @@ class KeyboardView(context: Context) : View(context) {
         shiftState = state
         layerDirty = true
         invalidate()
+        nodesChanged()
     }
 
     fun setSuggestions(left: String?, center: String?, right: String?, boldCenter: Boolean) {
         if (left == suggestions[0] && center == suggestions[1] && right == suggestions[2] && boldCenter == suggestionBold) return
         suggestions[0] = left; suggestions[1] = center; suggestions[2] = right; suggestionBold = boldCenter
         invalidate()
+        nodesChanged()
     }
 
     fun setEmojiData(index: EmojiIndex, recents: List<String>) {
@@ -402,6 +411,8 @@ class KeyboardView(context: Context) : View(context) {
         layerDirty = true
         requestLayout()
         invalidate()
+        hovered = View.NO_ID
+        nodesChanged()
     }
 
     // ------------------------------------------------------------------ geometry
@@ -1384,6 +1395,7 @@ class KeyboardView(context: Context) : View(context) {
         hasSpaceKey = rows.any { r -> r.any { it.kind == KeyKind.SPACE } }
         layoutKeys(width)
         layerDirty = true
+        nodesChanged()
         p.slideFrom = from
         p.key = null
         slideMove(p, x, y)
@@ -1569,6 +1581,192 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun click(kind: Int) {
         if (soundOn) clicks?.play(kind)
+    }
+
+    // ------------------------------------------------------------------ accessibility
+
+    private val a11y: AccessibilityManager? = context.getSystemService(AccessibilityManager::class.java)
+    private var a11yFocus = View.NO_ID
+    private var hovered = View.NO_ID
+    private val screenLoc = IntArray(2)
+
+    /** Keys, suggestions and bar buttons as virtual nodes; built only when a screen reader asks, never while drawing. */
+    private val nodeProvider = object : AccessibilityNodeProvider() {
+        override fun createAccessibilityNodeInfo(id: Int): AccessibilityNodeInfo? = nodeInfo(id)
+        override fun performAction(id: Int, action: Int, args: Bundle?): Boolean =
+            if (id == View.NO_ID) performAccessibilityAction(action, args) else nodeAction(id, action)
+    }
+
+    override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider = nodeProvider
+
+    /** Touch exploration: the node under the finger is announced as it moves over the keys. */
+    override fun onHoverEvent(e: MotionEvent): Boolean {
+        if (a11y?.isTouchExplorationEnabled != true) return super.onHoverEvent(e)
+        when (e.actionMasked) {
+            MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> setHovered(nodeAt(e.x - kbLeft, e.y))
+            MotionEvent.ACTION_HOVER_EXIT -> setHovered(View.NO_ID)
+        }
+        return true
+    }
+
+    private fun setHovered(id: Int) {
+        if (id == hovered) return
+        val old = hovered
+        hovered = id
+        if (id != View.NO_ID) sendNodeEvent(id, AccessibilityEvent.TYPE_VIEW_HOVER_ENTER)
+        if (old != View.NO_ID) sendNodeEvent(old, AccessibilityEvent.TYPE_VIEW_HOVER_EXIT)
+    }
+
+    private val barShowsSuggestions get() = !searchMode && !keySet.pad && page != Page.EMOJI && !languagePill
+
+    /** The node at (x, y) in the keys' frame, or [View.NO_ID]. */
+    private fun nodeAt(x: Float, y: Float): Int {
+        if (y < m.barH && !keySet.pad) {
+            if (page == Page.EMOJI && !searchMode) return KeyA11y.SEARCH_PILL
+            val slot = if (barShowsSuggestions) barTargetAt(x) else -1
+            return if (slot in 0..2) KeyA11y.SUGGESTION0 + slot else View.NO_ID
+        }
+        if (page == Page.EMOJI && y < gridBottom) return View.NO_ID
+        return keyAt(x, y)?.let { nodeOf(it) } ?: View.NO_ID
+    }
+
+    private fun nodeOf(k: Key): Int {
+        if (k === barReturn) return KeyA11y.BAR_RETURN
+        if (k === stripGlobe) return KeyA11y.STRIP_GLOBE
+        for ((r, row) in rows.withIndex()) for ((c, key) in row.withIndex()) if (key === k) return KeyA11y.keyId(r, c)
+        return View.NO_ID
+    }
+
+    private fun keyOf(id: Int): Key? = when {
+        id == KeyA11y.BAR_RETURN -> if (keySet.pad) barReturn else null
+        id == KeyA11y.STRIP_GLOBE -> if (globeInStrip && page != Page.EMOJI) stripGlobe else null
+        KeyA11y.isKey(id) -> rows.getOrNull(KeyA11y.rowOf(id))?.getOrNull(KeyA11y.colOf(id))?.takeIf { it.kind != KeyKind.SPACER }
+        else -> null
+    }
+
+    private fun describeNode(id: Int): String? {
+        keyOf(id)?.let { return KeyA11y.describe(it.kind, it.label, shiftState, returnLabel) }
+        return when {
+            KeyA11y.isSuggestion(id) -> if (barShowsSuggestions) suggestions[id - KeyA11y.SUGGESTION0] else null
+            id == KeyA11y.SEARCH_PILL -> if (page == Page.EMOJI && !searchMode) "search emoji" else null
+            else -> null
+        }
+    }
+
+    /** The node's bounds in the view, or null when it is not on screen. */
+    private fun nodeBounds(id: Int): Rect? {
+        val k = keyOf(id)
+        val l = kbLeft
+        return when {
+            k != null -> Rect((l + k.x).toInt(), k.y.toInt(), (l + k.x + k.w).toInt(), (k.y + k.h).toInt())
+            KeyA11y.isSuggestion(id) -> {
+                val slotW = kbW / 3f
+                val i = id - KeyA11y.SUGGESTION0
+                Rect((l + slotW * i).toInt(), 0, (l + slotW * (i + 1)).toInt(), m.barH.toInt())
+            }
+            id == KeyA11y.SEARCH_PILL -> Rect((l + dp(10f)).toInt(), dp(7f).toInt(), (l + kbW - dp(10f)).toInt(), (m.barH - dp(7f)).toInt())
+            else -> null
+        }
+    }
+
+    private fun nodeInfo(id: Int): AccessibilityNodeInfo? {
+        if (id == View.NO_ID) {
+            val info = AccessibilityNodeInfo(this)
+            onInitializeAccessibilityNodeInfo(info)
+            forEachNode { info.addChild(this, it) }
+            return info
+        }
+        val desc = describeNode(id) ?: return null
+        val bounds = nodeBounds(id) ?: return null
+        getLocationOnScreen(screenLoc)
+        bounds.offset(screenLoc[0], screenLoc[1])
+        return AccessibilityNodeInfo(this, id).apply {
+            packageName = context.packageName
+            className = KeyA11y.KEY_CLASS
+            contentDescription = desc
+            setParent(this@KeyboardView)
+            setBoundsInScreen(bounds)
+            isVisibleToUser = true
+            isEnabled = true
+            isClickable = true
+            isAccessibilityFocused = id == a11yFocus
+            addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
+            addAction(
+                if (id == a11yFocus) AccessibilityNodeInfo.AccessibilityAction.ACTION_CLEAR_ACCESSIBILITY_FOCUS
+                else AccessibilityNodeInfo.AccessibilityAction.ACTION_ACCESSIBILITY_FOCUS,
+            )
+        }
+    }
+
+    private inline fun forEachNode(add: (Int) -> Unit) {
+        if (barShowsSuggestions) for (i in 0..2) if (suggestions[i] != null) add(KeyA11y.SUGGESTION0 + i)
+        if (page == Page.EMOJI && !searchMode && !keySet.pad) add(KeyA11y.SEARCH_PILL)
+        if (keySet.pad) add(KeyA11y.BAR_RETURN)
+        for ((r, row) in rows.withIndex()) for ((c, k) in row.withIndex()) if (k.kind != KeyKind.SPACER) add(KeyA11y.keyId(r, c))
+        if (globeInStrip && page != Page.EMOJI) add(KeyA11y.STRIP_GLOBE)
+    }
+
+    private fun nodeAction(id: Int, action: Int): Boolean = when (action) {
+        AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS -> {
+            if (a11yFocus == id) false else {
+                val old = a11yFocus
+                a11yFocus = id
+                if (old != View.NO_ID) sendNodeEvent(old, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
+                sendNodeEvent(id, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED)
+                true
+            }
+        }
+        AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS -> {
+            if (a11yFocus != id) false else {
+                a11yFocus = View.NO_ID
+                sendNodeEvent(id, AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED)
+                true
+            }
+        }
+        AccessibilityNodeInfo.ACTION_CLICK -> activateNode(id).also { if (it) sendNodeEvent(id, AccessibilityEvent.TYPE_VIEW_CLICKED) }
+        else -> false
+    }
+
+    /** A double tap from a screen reader: the same actions as a touch, through the same paths. */
+    private fun activateNode(id: Int): Boolean {
+        val k = keyOf(id)
+        when {
+            k != null -> {
+                feedback(k)
+                if (k.kind == KeyKind.DELETE) callbacks?.onDelete(false) else perform(k)
+            }
+            KeyA11y.isSuggestion(id) -> {
+                val slot = id - KeyA11y.SUGGESTION0
+                if (!barShowsSuggestions || suggestions[slot] == null) return false
+                click(ClickSynth.LETTER)
+                callbacks?.onSuggestion(slot)
+            }
+            id == KeyA11y.SEARCH_PILL && page == Page.EMOJI && !searchMode -> callbacks?.onEmojiSearch(true)
+            else -> return false
+        }
+        return true
+    }
+
+    private fun sendNodeEvent(id: Int, type: Int) {
+        if (a11y?.isEnabled != true) return
+        val parent = parent ?: return
+        val e = AccessibilityEvent(type)
+        e.packageName = context.packageName
+        e.className = KeyA11y.KEY_CLASS
+        e.contentDescription = describeNode(id)
+        e.isEnabled = true
+        e.setSource(this, id)
+        parent.requestSendAccessibilityEvent(this, e)
+    }
+
+    /** The keys, their words or the bar changed: a screen reader reads the nodes again. Nothing happens without one. */
+    private fun nodesChanged() {
+        if (a11y?.isEnabled != true) return
+        val parent = parent ?: return
+        val e = AccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+        onInitializeAccessibilityEvent(e)
+        e.contentChangeTypes = AccessibilityEvent.CONTENT_CHANGE_TYPE_SUBTREE
+        parent.requestSendAccessibilityEvent(this, e)
     }
 
     override fun onDetachedFromWindow() {
