@@ -140,7 +140,7 @@ data class Theme(
                 dark = false, background = rgb(0xFFFFFF), letterKey = rgb(0xFFFFFF), specialKey = rgb(0xE6E6E6),
                 shiftOnKey = rgb(0x000000), shiftOnGlyph = rgb(0xFFFFFF), keyShadow = rgb(0x000000), outline = rgb(0x000000),
                 text = rgb(0x000000), subtleText = rgb(0x000000), divider = rgb(0x595959), pressedBar = rgb(0xC8C8C8),
-                barHighlight = rgb(0xE6E6E6), // solid: white over the white backdrop would not show the pick
+                barHighlight = rgb(0xD0D0D0), // solid and clearly grey: white over the white backdrop would not show the pick
             ),
             HC_LIGHT_TONES,
         )
