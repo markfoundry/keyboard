@@ -24,7 +24,10 @@ class Suggester(
     private val whitelist: Map<String, String>,
     private val user: UserWords,
     private val next: NextWords? = null,
-    /** Words offered when nothing else fits (empty bar, no prefix); null keeps the English default. */
+    /**
+     * Words offered when nothing else fits (empty bar, no prefix), at the start of a sentence too; null keeps the
+     * English default ([STARTERS] at a sentence start, "the", "and", "I" elsewhere).
+     */
     private val padding: List<String>? = null,
 ) {
     /** Built on first use per dictionary (under 100 ms on a desktop JVM), so construct this off the main thread. */
@@ -88,7 +91,7 @@ class Suggester(
         val ids = if (atStart) next?.startFollowers() ?: NO_IDS else followers(prev)
         val out = ArrayList<String>(3)
         for (id in ids) if (id < dict.size && !dict.isOffensive(id)) out += dict.display(id)
-        for (w in if (atStart) STARTERS else COMMON) if (out.size < 3 && out.none { it.equals(w, ignoreCase = true) }) out += w
+        for (w in padding ?: if (atStart) STARTERS else COMMON) if (out.size < 3 && out.none { it.equals(w, ignoreCase = true) }) out += w
         return out.take(3)
     }
 

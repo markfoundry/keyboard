@@ -77,6 +77,18 @@ class EngineTest {
         assertEquals(listOf("the", "and", "I"), suggester.suggest("").items)
     }
 
+    @Test fun paddingWordsReplaceTheEnglishDefault() {
+        val pad = listOf("main", "hai", "aap")
+        val s = Suggester(dict, whitelist, user, null, pad)
+        assertEquals(pad, s.suggest("").items)
+        assertEquals(pad, s.suggest("", null, true).items)
+        val withTable = Suggester(dict, whitelist, user, Assets.next, pad).predictNext("zzzzqqqq", false)
+        assertEquals(pad, withTable) // an unknown word has no followers
+        val afterThank = Suggester(dict, whitelist, user, Assets.next, pad).predictNext("thank", false)
+        assertEquals("you", afterThank.first())
+        assertEquals(3, afterThank.size)
+    }
+
     @Test fun nextWordTableDrivesWhatIsOfferedAfterAWord() {
         val s = Suggester(dict, whitelist, user, Assets.next)
         assertTrue(s.predictNext("thank", false).toString(), s.predictNext("thank", false).contains("you"))
