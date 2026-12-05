@@ -8,6 +8,7 @@ import android.os.Looper
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowInsetsController
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import com.markfoundry.keyboard.Prefs
@@ -21,9 +22,13 @@ import com.markfoundry.keyboard.engine.Suggester
 import com.markfoundry.keyboard.engine.UserWords
 import com.markfoundry.keyboard.ui.KeyboardView
 import com.markfoundry.keyboard.ui.Page
+import com.markfoundry.keyboard.ui.Theme
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
+
+/** What typing in one language needs: built together from the same word list, and swapped together. */
+class Engine(val suggester: Suggester, val glide: GlideMatcher)
 
 /** The Android side: connects the view and the controller to whichever text field is being typed into. */
 class KeyboardService : InputMethodService() {
@@ -34,35 +39,46 @@ class KeyboardService : InputMethodService() {
     private lateinit var controller: InputController
     private val editor = IcEditor()
     private var view: KeyboardView? = null
-    @Volatile private var suggester: Suggester? = null
-    @Volatile private var glide: GlideMatcher? = null
     @Volatile private var emojiIndex: EmojiIndex? = null
-    /** The language the latest request asked for; a load that finds this changed underneath it gives up. */
-    @Volatile private var wanted = Language.ENGLISH
-    private var loaded: Language? = null // worker thread only
-    private var userLoaded = false // worker thread only
+    private var userLoaded = false // loader thread only
+    private var whitelist: Map<String, String>? = null // loader thread only
+    /** The field being typed into, as last decided, and what it said about itself, so a settings change can decide again. */
+    private var config = FieldConfig.PLAIN
+    private var fieldInputType = 0
+    private var fieldImeOptions = 0
+    private var inputOpen = false
     private val resetSpaceLabel = Runnable { view?.setSpaceLabel("space") }
     /** The settings screen lives in this process, so a change there reaches a keyboard that is already open. SharedPreferences holds listeners weakly, hence the field. */
-    private val prefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
-        view?.let { v ->
-            v.setLook(prefs.theme, prefs.heightScale)
-            v.hapticsOn = prefs.haptics
-            v.soundOn = prefs.sound
-            v.previewOn = prefs.preview
-        }
-    }
+    private val prefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> applyPrefs() }
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    /** Lookups for the key just pressed. Nothing slow may run here, or the suggestion bar and glide typing stall. */
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "keyboard-worker").apply { isDaemon = true } }
+    /** Reading word lists and building their indexes, which takes a noticeable moment. */
+    private val loader = Executors.newSingleThreadExecutor { r -> Thread(r, "keyboard-loader").apply { isDaemon = true } }
     private val debuggable by lazy { (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0 }
 
     private val scheduler = object : Scheduler {
-        override fun background(block: () -> Unit) {
-            try { worker.execute(block) } catch (_: RejectedExecutionException) { /* service is shutting down */ }
-        }
+        override fun background(block: () -> Unit) = runOn(worker, block)
         override fun main(block: () -> Unit) { mainHandler.post(block) }
         override fun mainDelayed(delayMs: Long, block: () -> Unit) { mainHandler.postDelayed(block, delayMs) }
     }
+
+    /** An exception on either thread would otherwise end the process, and the keyboard with it. */
+    private fun runOn(executor: java.util.concurrent.Executor, block: () -> Unit) {
+        try {
+            executor.execute {
+                try { block() } catch (e: Exception) { Log.w(TAG, "runOn: ${Thread.currentThread().name}: $e") }
+            }
+        } catch (_: RejectedExecutionException) { /* service is shutting down */ }
+    }
+
+    private val engines = LanguageEngines(
+        build = ::buildEngine,
+        runBuild = { runOn(loader, it) },
+        onActive = { mainHandler.post { controller.onEngineReady() } },
+        onFailure = { lang, e -> Log.w(TAG, "loadEngine: ${lang.id} failed: ${e.message}") },
+    )
 
     private val ui = object : KeyboardUi {
         override fun setShift(state: Int) { view?.setShift(state) }
@@ -80,56 +96,80 @@ class KeyboardService : InputMethodService() {
         prefs.listen(prefsListener)
         user = UserWords(File(filesDir, USER_WORDS_FILE))
         replacements = TextReplacements(File(filesDir, TextReplacements.FILE_NAME))
-        controller = InputController(editor, ui, { suggester }, { glide }, { emojiIndex }, user, scheduler, replacements = replacements)
-        useLanguage(currentLanguage())
-        scheduler.background { loadEmoji() }
+        controller = InputController(
+            editor, ui, { engines.active?.suggester }, { engines.active?.glide }, { emojiIndex }, user, scheduler, replacements = replacements,
+        )
+        engines.use(currentLanguage())
+        runOn(loader) { loadEmoji() }
     }
 
     private fun currentLanguage() = if (prefs.hinglish) Language.byId(prefs.language) else Language.ENGLISH
 
-    private fun useLanguage(lang: Language) {
-        wanted = lang
-        scheduler.background { loadEngine(lang) }
-    }
-
-    /** Builds the word engine for [lang] and swaps it in; until it is ready the previous language keeps answering. */
-    private fun loadEngine(lang: Language) {
-        if (wanted != lang || loaded == lang) return
-        try {
-            buildEngine(lang)
-        } catch (e: Exception) {
-            // A missing or damaged word list must not take the keyboard down: fall back to English.
-            Log.w(TAG, "loadEngine: ${lang.id} failed: ${e.message}")
-            if (lang != Language.ENGLISH && wanted == lang) { wanted = Language.ENGLISH; loadEngine(Language.ENGLISH) }
-        }
-    }
-
-    private fun buildEngine(lang: Language) {
+    /** A language's word engine. Runs on the loader thread; an exception here makes [engines] fall back to English. */
+    private fun buildEngine(lang: Language): Engine {
         val dict = assets.open("dict/${lang.id}.bin").use { Dictionary.load(it) }
         // Contractions and the like are shared: Hinglish is typed with English words mixed in.
-        val whitelist = assets.open("dict/en_US.whitelist.tsv").bufferedReader().useLines { lines ->
+        val shared = whitelist ?: assets.open("dict/en_US.whitelist.tsv").bufferedReader().useLines { lines ->
             lines.map { it.split('\t') }.filter { it.size == 2 }.associate { it[0] to it[1] }
-        }
+        }.also { whitelist = it }
         if (!userLoaded) { user.load(); userLoaded = true }
         val next = try { assets.open("dict/${lang.id}.next.bin").use { NextWords.load(it, dict.crc) } } catch (e: Exception) { null }
-        if (next == null) Log.w(TAG, "loadEngine: ${lang.id} next-word table missing or built for another dictionary")
-        val built = Suggester(dict, whitelist, user, next)
-        val matcher = GlideMatcher(dict, next)
-        if (wanted != lang) return
-        suggester = built
-        glide = matcher
-        loaded = lang
-        scheduler.main { controller.onEngineReady() }
+        if (next == null) Log.w(TAG, "buildEngine: ${lang.id} next-word table missing or built for another dictionary")
+        return Engine(Suggester(dict, shared, user, next, LanguageEngines.padding(lang)), GlideMatcher(dict, next, user))
     }
 
     /** Globe tap: the other language, named on the space bar for a moment. */
     private fun switchLanguage() {
-        val next = wanted.other
+        val next = engines.language.other
         prefs.language = next.id
-        useLanguage(next)
+        engines.use(next)
         view?.setSpaceLabel(next.label)
         mainHandler.removeCallbacks(resetSpaceLabel)
         mainHandler.postDelayed(resetSpaceLabel, SPACE_LABEL_MS)
+    }
+
+    /** "Forget learned words" in settings. The file is rewritten off the main thread, then the bar is looked up afresh. */
+    private fun forgetWords() {
+        scheduler.background {
+            user.clear()
+            mainHandler.post { controller.onEngineReady() }
+        }
+    }
+
+    /**
+     * A setting changed, in the settings screen or by the keyboard itself (recent emoji, the language). Every step
+     * here does nothing when its own setting is unchanged, so the whole lot is applied to the keyboard that is open.
+     */
+    private fun applyPrefs() {
+        if (prefs.clearWordsRequested) { prefs.clearWordsRequested = false; forgetWords() }
+        engines.use(currentLanguage())
+        val v = view
+        if (v != null) {
+            v.setLook(prefs.theme, prefs.heightScale)
+            v.hapticsOn = prefs.haptics
+            v.soundOn = prefs.sound
+            v.previewOn = prefs.preview
+            v.setKeyConfig(emoji = true, globe = showGlobe())
+        }
+        if (inputOpen) {
+            val now = FieldRules.config(fieldInputType, fieldImeOptions, typingPrefs())
+            if (now != config) {
+                config = now
+                controller.updateConfig(now)
+                v?.glideOn = now.glide
+            }
+        }
+        applyNavBar()
+    }
+
+    private fun showGlobe() = prefs.hinglish || shouldOfferSwitchingToNextInputMethod()
+
+    /** Light or dark buttons in the navigation bar under the keys, following the keyboard's theme, not the app's. */
+    private fun applyNavBar() {
+        val controller = window?.window?.insetsController ?: return
+        val dark = Theme.forMode(resources.configuration, prefs.theme) === Theme.DARK
+        val light = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        controller.setSystemBarsAppearance(if (dark) 0 else light, light)
     }
 
     /** Emoji the phone's font cannot draw (newer than its Android version) are left out. */
@@ -148,7 +188,9 @@ class KeyboardService : InputMethodService() {
 
     private fun recentEmoji(): List<String> = prefs.recentEmoji.split('\n').filter { it.isNotEmpty() }
 
+    /** Adds to the recent emoji, except from a password or incognito field, which must leave no trace. */
     private fun remember(emoji: String) {
+        if (!config.remember) return
         val list = (listOf(emoji) + recentEmoji().filter { it != emoji }).take(MAX_RECENTS)
         prefs.recentEmoji = list.joinToString("\n")
         view?.setRecents(list)
@@ -191,13 +233,16 @@ class KeyboardService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        if (prefs.clearWordsRequested) { user.clear(); prefs.clearWordsRequested = false }
+        if (prefs.clearWordsRequested) { prefs.clearWordsRequested = false; forgetWords() }
         if (prefs.replacementsVersion != replacementsVersion) { replacementsVersion = prefs.replacementsVersion; replacements.load() }
-        val config = FieldRules.config(info.inputType, info.imeOptions, typingPrefs())
+        fieldInputType = info.inputType
+        fieldImeOptions = info.imeOptions
+        inputOpen = true
+        val config = FieldRules.config(info.inputType, info.imeOptions, typingPrefs()).also { config = it }
         editor.inputType = info.inputType
         // The controller goes first: it drops a stale emoji search on a new field, and the view then resets its own page.
         controller.startInput(config, info.initialSelStart, info.initialSelEnd, restarting)
-        currentLanguage().let { if (it != wanted) useLanguage(it) }
+        engines.use(currentLanguage())
         view?.let { v ->
             v.hapticsOn = prefs.haptics
             v.soundOn = prefs.sound
@@ -205,7 +250,7 @@ class KeyboardService : InputMethodService() {
             v.previewOn = prefs.preview
             v.setLook(prefs.theme, prefs.heightScale)
             v.refreshTheme()
-            v.setKeyConfig(emoji = true, globe = prefs.hinglish || shouldOfferSwitchingToNextInputMethod())
+            v.setKeyConfig(emoji = true, globe = showGlobe())
             v.setKeySet(FieldRules.keySet(info.inputType))
             v.setOneHanded(prefs.oneHanded)
             // Apps restart input all the time. Only a genuinely new field resets the page, so someone typing numbers
@@ -213,6 +258,7 @@ class KeyboardService : InputMethodService() {
             if (!restarting) v.setPage(if (FieldRules.startsOnNumbers(info.inputType)) Page.NUMBERS else Page.LETTERS)
             v.setReturn(FieldRules.returnLabel(config.action), FieldRules.returnAccent(config.action))
         }
+        applyNavBar()
         if (debuggable) {
             Log.d(TAG, "onStartInputView: inputType=0x${Integer.toHexString(info.inputType)} restarting=$restarting " +
                 "initialSel=${info.initialSelStart},${info.initialSelEnd} ic=${currentInputConnection != null} " +
@@ -222,7 +268,13 @@ class KeyboardService : InputMethodService() {
 
     override fun onFinishInput() {
         super.onFinishInput()
+        inputOpen = false
         controller.finishInput()
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyNavBar() // the phone went dark or light, and the keyboard may have followed
     }
 
     override fun onUpdateSelection(
@@ -238,6 +290,7 @@ class KeyboardService : InputMethodService() {
     override fun onDestroy() {
         prefs.stopListening(prefsListener)
         worker.shutdown()
+        loader.shutdown()
         super.onDestroy()
     }
 
