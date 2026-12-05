@@ -120,9 +120,7 @@ class SettingsActivity : Activity() {
         root.addView(section("Keyboard"))
         root.addView(card(
             toggle("Voice Typing Key", "A microphone at the right end of the bar that switches to your phone's own voice typing. This keyboard never records anything.", prefs.voice) { prefs.voice = it },
-            toggle("Hide from Apps", "Remove the icon from your app list. Some phones keep a plain icon that opens App Info. Settings stay one tap away: hold the emoji key on this keyboard and tap the gear.", iconHidden()) { hide ->
-                if (hide) confirmHide() else setIconHidden(false)
-            }.also { hideSwitch = it as Switch },
+            toggle("Show in Apps", "Put this keyboard's icon in your app list. Off by default: the list stays clean and these settings are one tap away. Hold the emoji key on this keyboard and tap the gear, or use your phone's keyboard settings.", iconShown()) { setIconShown(it) },
         ))
         root.addView(section("Text Replacement"))
         root.addView(replacementsCard())
@@ -160,7 +158,6 @@ class SettingsActivity : Activity() {
 
     override fun onDestroy() {
         forgetDialog?.dismiss()
-        hideDialog?.dismiss()
         super.onDestroy()
     }
 
@@ -297,27 +294,20 @@ class SettingsActivity : Activity() {
 
     private val launcher get() = ComponentName(packageName, "$packageName.LauncherAlias")
 
-    private fun iconHidden() = packageManager.getComponentEnabledSetting(launcher) == PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+    /**
+     * The icon is an alias that is switched off in the manifest. That is deliberate: since Android 10 an app that asks for
+     * any permission and ships a launcher entry that is on by default gets a plain App Info icon back when that entry is
+     * switched off at run time, so "hide" can only work as "never on by default". Showing it is the switch; putting it back
+     * to the default removes the icon completely.
+     */
+    private fun iconShown() = packageManager.getComponentEnabledSetting(launcher) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
 
-    private fun setIconHidden(hide: Boolean) {
+    private fun setIconShown(show: Boolean) {
         packageManager.setComponentEnabledSetting(
             launcher,
-            if (hide) PackageManager.COMPONENT_ENABLED_STATE_DISABLED else PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            if (show) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
             PackageManager.DONT_KILL_APP,
         )
-    }
-
-    private var hideDialog: AlertDialog? = null
-    private var hideSwitch: Switch? = null
-
-    private fun confirmHide() {
-        hideDialog = AlertDialog.Builder(this, if (dark) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
-            .setTitle("Hide from your apps?")
-            .setMessage("The icon leaves your app list (some phones keep a plain one that opens App Info). To open these settings again, hold the emoji key on the keyboard and tap the gear, or use your phone's keyboard settings.")
-            .setNegativeButton("Cancel") { _, _ -> hideSwitch?.isChecked = false }
-            .setOnCancelListener { hideSwitch?.isChecked = false }
-            .setPositiveButton("Hide") { _, _ -> setIconHidden(true) }
-            .show()
     }
 
     private fun confirmForget() {
