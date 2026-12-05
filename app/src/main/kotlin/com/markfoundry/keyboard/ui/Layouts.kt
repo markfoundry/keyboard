@@ -74,6 +74,50 @@ class Metrics(
     fun pad(): Metrics = Metrics(barH, topPad, (keysHeight - 3 * hGap) / 4f, hGap, bottomPad, hGap, margin)
 }
 
+/**
+ * The strip under the bottom row, which the keyboard shares with the system's navigation. Plain numbers in pixels so
+ * the rules can be tested; the view feeds it the window insets.
+ */
+object Strip {
+    /** The globe's band when it has one of its own: the height of the iPhone's row under the keys. */
+    const val GLOBE_BAND_DP = 44f
+    /** How far below the keys a press still counts (with its effects held back until release). */
+    const val SLOP_DP = 8f
+    /**
+     * Navigation buttons make a bar about 48 dp tall; a gesture handle is 14 to 24 dp (39 px on a Galaxy S24, 63 px on
+     * the emulator). Both report a tappable bottom inset while a keyboard shows, since the system's hide-keyboard arrow
+     * is a button, so the bar's height is what tells them apart.
+     */
+    private const val BUTTON_BAR_MIN_DP = 40f
+
+    enum class Zone { KEYS, SLOP, OUTSIDE }
+
+    /** True for three- or two-button navigation, from the navigation bar's bottom inset (ignoring visibility) and the tappable one. */
+    fun buttonBar(navBottom: Int, tappableBottom: Int, density: Float): Boolean =
+        tappableBottom > 0 && navBottom >= BUTTON_BAR_MIN_DP * density
+
+    /**
+     * The strip's height. Without the globe it is the system's [inset] alone. With it, a gesture handle shares the
+     * globe's [band] (the taller wins, today's look), while a bar of buttons gets the band on top of it so the globe
+     * is never under the system's back button.
+     */
+    fun height(inset: Float, buttons: Boolean, globe: Boolean, band: Float): Float = when {
+        !globe -> inset
+        buttons -> inset + band
+        else -> maxOf(inset, band)
+    }
+
+    /** The globe's band, measured down from the top of a strip [stripH] tall. */
+    fun globeBand(stripH: Float, buttons: Boolean, band: Float): Float = if (buttons) band else stripH
+
+    /** Where a touch at [y] falls against the bottom of the keys ([keysBottom], the keyboard's height without the strip). */
+    fun zone(y: Float, keysBottom: Float, slop: Float): Zone = when {
+        y < keysBottom -> Zone.KEYS
+        y < keysBottom + slop -> Zone.SLOP
+        else -> Zone.OUTSIDE
+    }
+}
+
 object Layouts {
     private val ALTS = mapOf(
         "a" to "àáâäæãåā", "e" to "èéêëēėę", "i" to "îïíīįì", "o" to "ôöòóœøōõ", "u" to "ûüùúū",
@@ -190,6 +234,25 @@ object Layouts {
                 x += wp
             }
         }
+    }
+
+    /**
+     * The key nearest to (x, y) in the row band [y] falls in, for [rows] placed with [m]. Gaps and screen edges belong
+     * to the closest key: on the letters the half-key gaps belong to the next key, while a pad's empty corner is no key.
+     */
+    fun hitKey(rows: List<List<Key>>, m: Metrics, x: Float, y: Float, pad: Boolean): Key? {
+        if (rows.isEmpty()) return null
+        val band = Math.floor(((y - m.barH - m.topPad + m.vGap / 2f) / (m.keyH + m.vGap)).toDouble()).toInt()
+        var row = rows[band.coerceIn(0, rows.size - 1)]
+        if (row.isEmpty()) row = rows.lastOrNull { it.isNotEmpty() } ?: return null
+        var best: Key? = null
+        var bestD = Float.MAX_VALUE
+        for (k in row) {
+            if (k.kind == KeyKind.SPACER) { if (pad && x >= k.x && x < k.x + k.w + m.hGap) return null; continue }
+            val d = if (x < k.x) k.x - x else if (x > k.x + k.w) x - (k.x + k.w) else 0f
+            if (d < bestD) { bestD = d; best = k }
+        }
+        return best
     }
 
     /** The cell width of a pop-up strip of [n] cells: [wanted], or less when the strip would not fit in [avail]. */

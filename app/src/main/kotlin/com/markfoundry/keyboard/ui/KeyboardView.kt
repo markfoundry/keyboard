@@ -94,9 +94,11 @@ class KeyboardView(context: Context) : View(context) {
     private var suggestionBold = false
     private var barPressed = -1
     private var navInset = 0
+    /** Button navigation: the system's back, home and recents sit in a bar of their own at the bottom. */
+    private var navButtons = false
     /** The iPhone puts the globe in a strip under the bottom row, beside the home bar. Landscape and the pads keep it in the row. */
     private val globeInStrip get() = showGlobe && !land && !keySet.pad
-    private val stripH get() = if (globeInStrip) maxOf(navInset.toFloat(), dp(44f)) else navInset.toFloat()
+    private val stripH get() = Strip.height(navInset.toFloat(), navButtons, globeInStrip, dp(Strip.GLOBE_BAND_DP))
     private val stripGlobe = Key(KeyKind.GLOBE, "", 1f)
     private var cursorActive = false
     /** One-handed typing: what the user chose, and what applies right now (never in landscape or on the pads). */
@@ -174,6 +176,9 @@ class KeyboardView(context: Context) : View(context) {
         var cursorAcc = 0f
         var longFired = false
         var deleteCount = 0
+        /** The press began in the system's gesture zone under the keys: its click and first delete wait until it is clearly a key press. */
+        var deferred = false
+        var downDone = false
 
         var alt: List<String>? = null
         var altIndex = 0
@@ -199,7 +204,7 @@ class KeyboardView(context: Context) : View(context) {
 
         fun reset() {
             active = false; key = null; barTarget = -1; grid = false; emoji = null; dragging = false
-            cursorMode = false; cursorAcc = 0f; longFired = false; deleteCount = 0
+            cursorMode = false; cursorAcc = 0f; longFired = false; deleteCount = 0; deferred = false; downDone = false
             alt = null; altIndex = 0; altEmoji = false; altSmall = false; altHand = false; arrow = false
             noGlide = false; glide = false; pathLen = 0f; gn = 0
         }
@@ -219,9 +224,18 @@ class KeyboardView(context: Context) : View(context) {
             // clear of the gesture zone itself.
             val nav = insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom
             val gesture = insets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom
+            val tappable = insets.getInsets(WindowInsets.Type.tappableElement()).bottom
             val bottom = maxOf(nav, gesture)
-            if (debug) Log.d(TAG, "insets: nav=$nav (visible ${insets.getInsets(WindowInsets.Type.navigationBars()).bottom}) gesture=$gesture density=$density")
-            if (bottom != navInset) { navInset = bottom; requestLayout() }
+            val buttons = Strip.buttonBar(nav, tappable, density)
+            if (debug) Log.d(TAG, "insets: nav=$nav (visible ${insets.getInsets(WindowInsets.Type.navigationBars()).bottom}) gesture=$gesture tappable=$tappable buttons=$buttons density=$density")
+            if (bottom != navInset || buttons != navButtons) {
+                navInset = bottom
+                navButtons = buttons
+                layoutKeys(width)
+                layerDirty = true
+                requestLayout()
+                invalidate()
+            }
             insets
         }
     }
@@ -422,29 +436,24 @@ class KeyboardView(context: Context) : View(context) {
             barReturn.y = dp(6f)
         }
         stripGlobe.w = dp(64f)
-        stripGlobe.h = stripH
+        stripGlobe.h = Strip.globeBand(stripH, navButtons, dp(Strip.GLOBE_BAND_DP))
         stripGlobe.x = maxOf(dp(36f), kbW * 0.115f) - stripGlobe.w / 2f
         stripGlobe.y = m.totalHeight
         grid.layout(kbW, gridTop, gridBottom)
     }
 
-    /** The key nearest to the touch in the row it is in. Gaps and screen edges belong to the closest key. */
+    /**
+     * The key nearest to the touch in the row it is in. Gaps and screen edges belong to the closest key, but the
+     * system's zone under the bottom row does not: a home swipe starting there must not press anything.
+     */
     private fun keyAt(x: Float, y: Float): Key? {
         if (rows.isEmpty()) return null
         if (keySet.pad && y < m.barH) return if (x >= barReturn.x - m.hGap) barReturn else null
-        if (globeInStrip && y >= m.totalHeight) return if (page != Page.EMOJI && x < kbW * 0.26f) stripGlobe else null
-        val band = Math.floor(((y - m.barH - m.topPad + m.vGap / 2f) / (m.keyH + m.vGap)).toDouble()).toInt()
-        var row = rows[band.coerceIn(0, rows.size - 1)]
-        if (row.isEmpty()) row = rows.last { it.isNotEmpty() }
-        var best: Key? = null
-        var bestD = Float.MAX_VALUE
-        for (k in row) {
-            // On the letters the half-key gaps belong to the next key; a pad's empty corner is not a key at all.
-            if (k.kind == KeyKind.SPACER) { if (keySet.pad && x >= k.x && x < k.x + k.w + m.hGap) return null; continue }
-            val d = if (x < k.x) k.x - x else if (x > k.x + k.w) x - (k.x + k.w) else 0f
-            if (d < bestD) { bestD = d; best = k }
+        if (globeInStrip && y >= m.totalHeight) {
+            return if (page != Page.EMOJI && x < kbW * 0.26f && y < stripGlobe.y + stripGlobe.h) stripGlobe else null
         }
-        return best
+        if (Strip.zone(y, m.totalHeight, dp(Strip.SLOP_DP)) == Strip.Zone.OUTSIDE) return null
+        return Layouts.hitKey(rows, m, x, y, keySet.pad)
     }
 
     // ------------------------------------------------------------------ drawing
@@ -769,10 +778,13 @@ class KeyboardView(context: Context) : View(context) {
         c.drawLine(cx - dp(7f) * u, cy + dp(4.5f) * u, cx + dp(7f) * u, cy + dp(4.5f) * u, icon)
     }
 
-    /** The globe under the bottom row, level with the system's own bottom buttons; a soft disc shows while it is held. */
+    /**
+     * The globe under the bottom row: level with a gesture handle, or in its own band above a bar of navigation
+     * buttons. A soft disc shows while it is held.
+     */
     private fun drawStripGlobe(c: Canvas, pressed: Boolean) {
         val cx = stripGlobe.x + stripGlobe.w / 2f
-        val cy = stripGlobe.y + stripH / 2f
+        val cy = stripGlobe.y + stripGlobe.h / 2f
         if (pressed) {
             fill.color = theme.pressedBar
             c.drawCircle(cx, cy, dp(22f), fill)
@@ -986,12 +998,12 @@ class KeyboardView(context: Context) : View(context) {
         val k = keyAt(x, y) ?: return
         p.key = k
         k.pressed = true
-        feedback(k)
+        // Below the keys the system may yet take the touch for a home swipe (and cancel it), so nothing happens there
+        // until the finger lifts or holds still.
+        p.deferred = k !== stripGlobe && Strip.zone(y, m.totalHeight, dp(Strip.SLOP_DP)) == Strip.Zone.SLOP
+        if (!p.deferred) downEffects(p, k)
         when (k.kind) {
-            KeyKind.DELETE -> {
-                callbacks?.onDelete(false)
-                handler.postDelayed(p.repeatRun, REPEAT_START_MS)
-            }
+            KeyKind.DELETE -> handler.postDelayed(p.repeatRun, REPEAT_START_MS)
             KeyKind.SPACE, KeyKind.GLOBE -> handler.postDelayed(p.longRun, LONG_PRESS_MS)
             KeyKind.EMOJI -> if (handAllowed()) handler.postDelayed(p.longRun, LONG_PRESS_MS)
             KeyKind.CHAR -> {
@@ -1138,6 +1150,7 @@ class KeyboardView(context: Context) : View(context) {
         k.pressed = false
         val wasCursor = p.cursorMode
         val chars = p.alt
+        if (!cancel && !p.downDone) downEffects(p, k)
         if (!cancel && !wasCursor) {
             if (chars != null) {
                 if (p.altHand) chooseHand(HAND_ORDER[p.altIndex]) else callbacks?.onText(chars[p.altIndex])
@@ -1251,6 +1264,7 @@ class KeyboardView(context: Context) : View(context) {
             return
         }
         val k = p.key ?: return
+        p.downDone = true // a held key is no swipe; the long press gives its own tick
         when (k.kind) {
             KeyKind.SPACE -> {
                 p.cursorMode = true
@@ -1292,11 +1306,20 @@ class KeyboardView(context: Context) : View(context) {
 
     /** Held delete: repeats, speeding up, then deletes whole words. */
     private fun onRepeat(p: Ptr) {
-        if (!p.active || p.key?.kind != KeyKind.DELETE) return
+        val k = p.key ?: return
+        if (!p.active || k.kind != KeyKind.DELETE) return
+        if (!p.downDone) downEffects(p, k)
         p.deleteCount++
         callbacks?.onDelete(p.deleteCount > WORD_DELETE_AFTER)
         val delay = if (p.deleteCount > WORD_DELETE_AFTER) 120L else maxOf(35L, 70L - p.deleteCount * 2L)
         handler.postDelayed(p.repeatRun, delay)
+    }
+
+    /** What a press does the moment it lands: the tick and click, and delete's first character. */
+    private fun downEffects(p: Ptr, k: Key) {
+        p.downDone = true
+        feedback(k)
+        if (k.kind == KeyKind.DELETE) callbacks?.onDelete(false)
     }
 
     private fun feedback(k: Key) {
