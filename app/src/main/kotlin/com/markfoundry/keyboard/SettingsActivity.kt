@@ -14,17 +14,21 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.provider.Settings
+import android.text.Editable
 import android.text.InputType
 import android.text.Spannable
 import android.text.SpannableStringBuilder
+import android.text.TextWatcher
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.text.util.Linkify
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
@@ -53,10 +57,9 @@ class SettingsActivity : Activity() {
 
     private lateinit var prefs: Prefs
     private lateinit var p: Palette
-    private lateinit var statusDot: View
-    private lateinit var statusTitle: TextView
-    private lateinit var statusBody: TextView
-    private lateinit var statusButton: Button
+    private lateinit var setupCard: LinearLayout
+    private lateinit var tryField: EditText
+    private var shownSetup: SetupSteps.State? = null
     private lateinit var replacements: TextReplacements
     private lateinit var replacementsList: LinearLayout
     private lateinit var replacementsNote: TextView
@@ -66,7 +69,7 @@ class SettingsActivity : Activity() {
     private var dark = false
     private var density = 1f
 
-    private fun dp(v: Int) = (v * density).toInt()
+    private fun dp(v: Int) = Sizing.px(v, density)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -81,12 +84,14 @@ class SettingsActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(28), dp(20), dp(32))
         }
-        root.addView(label("Keyboard", 32f, p.text, bold = true))
+        root.addView(label("Keyboard", 32f, p.text, bold = true).apply { isAccessibilityHeading = true })
         root.addView(label("Fast and clean. Nothing you type ever leaves this phone.", 16f, p.subtle, top = 6))
 
-        root.addView(statusCard())
+        root.addView(setupCard())
         root.addView(section("Try it"))
         root.addView(card(tryField()))
+        root.addView(section("Tips"))
+        root.addView(tipsSection())
         addLanguages(root)
         root.addView(section("Look"))
         root.addView(card(
@@ -121,21 +126,15 @@ class SettingsActivity : Activity() {
         root.addView(clipboardSection())
         replacements = TextReplacements(File(filesDir, TextReplacements.FILE_NAME)).also { it.load() }
         root.addView(section("Keyboard"))
-        root.addView(card(
-            toggle("Voice Typing Key", "A microphone at the right end of the bar that switches to your phone's own voice typing. This keyboard never records anything.", prefs.voice) { prefs.voice = it },
-            toggle("Show in Apps", "Put this keyboard's icon in your app list. Off by default: the list stays clean and these settings are one tap away. Hold the emoji key on this keyboard and tap the gear, or use your phone's keyboard settings.", iconShown()) { setIconShown(it) },
-        ))
+        root.addView(keyboardSection())
         root.addView(section("Text Replacement"))
         root.addView(replacementsCard())
         root.addView(replacementsNote)
         showReplacements()
         root.addView(section("Privacy"))
-        root.addView(card(
-            textRow("This keyboard has no internet permission, so nothing can be sent anywhere. Words it learns stay on this phone."),
-            actionRow("Forget learned words") { confirmForget() },
-        ))
-        root.addView(section("Licences"))
-        root.addView(card(*CREDITS.map(::creditRow).toTypedArray()))
+        root.addView(card(actionRow("Forget learned words") { confirmForget() }))
+        root.addView(section("About"))
+        root.addView(aboutSection())
 
         setContentView(ScrollView(this).apply {
             id = R.id.settings_scroll
@@ -170,36 +169,140 @@ class SettingsActivity : Activity() {
         if (hasFocus) refreshStatus()
     }
 
+    /** Re-reads what the phone says and redraws the set-up card if that changed; also the one place the typed-once flag is first decided. */
     private fun refreshStatus() {
         val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
         val enabled = imm.enabledInputMethodList.any { it.packageName == packageName }
-        val selected = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
-            ?.startsWith("$packageName/") == true
-        val dot = statusDot.background as GradientDrawable
-        when {
-            selected -> {
-                dot.setColor(p.ok)
-                statusTitle.text = "Ready"
-                statusBody.text = "This is your keyboard. Open any app and start typing."
-                statusButton.visibility = View.GONE
-            }
-            enabled -> {
-                dot.setColor(0xFFFF9F0A.toInt())
-                statusTitle.text = "One more step"
-                statusBody.text = "Pick this keyboard from the list that appears."
-                statusButton.text = "Switch to this keyboard"
-                statusButton.setOnClickListener { imm.showInputMethodPicker() }
-                statusButton.visibility = View.VISIBLE
-            }
-            else -> {
-                dot.setColor(0xFFFF453A.toInt())
-                statusTitle.text = "Not turned on yet"
-                statusBody.text = "Turn on Keyboard in your phone's keyboard list, then come back."
-                statusButton.text = "Turn on keyboard"
-                statusButton.setOnClickListener { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
-                statusButton.visibility = View.VISIBLE
-            }
+        val selected = keyboardSelected()
+        SetupSteps.firstLook(prefs.typedOnceKnown, enabled, selected)?.let { prefs.typedOnce = it }
+        val state = SetupSteps.state(enabled, selected, prefs.typedOnce)
+        if (state == shownSetup) return
+        shownSetup = state
+        showSetup(state)
+    }
+
+    private fun keyboardSelected() =
+        Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)?.startsWith("$packageName/") == true
+
+    // ------------------------------------------------------------------ set-up
+
+    /** The card at the top: three steps that follow the phone's state, and once all are done a single "Keyboard is ready" row. */
+    private fun setupCard(): View {
+        setupCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(p.card, 14)
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = dp(22) }
         }
+        return setupCard
+    }
+
+    private fun showSetup(state: SetupSteps.State) {
+        setupCard.removeAllViews()
+        if (state.ready) {
+            setupCard.addView(readyRow())
+            return
+        }
+        setupCard.addView(label("Set up your keyboard", 18f, p.text, bold = true).apply { isAccessibilityHeading = true })
+        SetupSteps.Step.entries.forEach { setupCard.addView(setupStep(it, state)) }
+    }
+
+    private fun readyRow(): View = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        isScreenReaderFocusable = true
+        addView(marker("\u2713", p.ok, Color.BLACK))
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(label("Keyboard is ready", 18f, p.text, bold = true))
+            addView(label("Open any app and start typing.", 15f, p.subtle, top = 2))
+        })
+    }
+
+    /** One step: a number or a check, its name, and for the next one what to do and the button that does it. One screen reader node for the text, one for the button. */
+    private fun setupStep(step: SetupSteps.Step, state: SetupSteps.State): View {
+        val done = state.done(step)
+        val next = step == state.current
+        val text = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            addView(label(step.title, 17f, if (done || next) p.text else p.subtle, bold = next))
+            if (next) addView(label(step.body, 15f, p.subtle, top = 2))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(if (step.ordinal == 0) 12 else 8), 0, dp(4))
+            isScreenReaderFocusable = true
+            contentDescription = SetupSteps.describe(step, state)
+            addView(if (done) marker("\u2713", p.ok, Color.BLACK) else marker("${step.ordinal + 1}", p.field, p.text))
+            addView(text)
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(row)
+            if (next) addView(primaryButton(step.action) { runStep(step) })
+        }
+    }
+
+    /** A round badge of fixed size (in dp, so large text does not stretch it): its glyph is spoken by the row it sits in. */
+    private fun marker(glyph: String, fill: Int, ink: Int) = TextView(this).apply {
+        text = glyph
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16f)
+        setTypeface(typeface, Typeface.BOLD)
+        setTextColor(ink)
+        gravity = Gravity.CENTER
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(fill) }
+        layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)).apply { rightMargin = dp(12) }
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    private fun primaryButton(title: String, onClick: () -> Unit) = Button(this).apply {
+        text = title
+        isAllCaps = false
+        textSize = 16f
+        setTextColor(Color.WHITE)
+        setTypeface(typeface, Typeface.BOLD)
+        stateListAnimator = null
+        background = rounded(p.accent, 12)
+        // Grows with the text instead of clipping it at large font sizes.
+        minHeight = dp(50)
+        setPadding(dp(16), dp(12), dp(16), dp(12))
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
+        setOnClickListener { onClick() }
+    }
+
+    private fun runStep(step: SetupSteps.Step) {
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+        when (step) {
+            SetupSteps.Step.ENABLE -> startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+            SetupSteps.Step.CHOOSE -> imm.showInputMethodPicker()
+            SetupSteps.Step.TRY -> { tryField.requestFocus(); imm.showSoftInput(tryField, InputMethodManager.SHOW_IMPLICIT) }
+        }
+    }
+
+    // ------------------------------------------------------------------ tips and about
+
+    private fun tipsSection(): View = card(*Tips.ALL.map { tip ->
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            isScreenReaderFocusable = true
+            addView(label(tip.title, 17f, p.text))
+            addView(label(tip.body, 15f, p.subtle, top = 2))
+        }
+    }.toTypedArray())
+
+    /** The version as the package manager reports it, what the keyboard does about privacy, and where its parts come from. */
+    @Suppress("DEPRECATION")
+    private fun aboutSection(): View {
+        val info = packageManager.getPackageInfo(packageName, 0)
+        return card(
+            textRow(About.versionLine(info.versionName, info.longVersionCode)),
+            textRow("This keyboard has no internet permission, so nothing can be sent anywhere. Words it learns stay on this phone."),
+            *CREDITS.map(::creditRow).toTypedArray(),
+        )
     }
 
     // ------------------------------------------------------------------ text replacement
@@ -243,6 +346,7 @@ class SettingsActivity : Activity() {
             contentDescription = "Remove ${e.shortcut}"
             foreground = ripple()
             setOnClickListener { replacements.remove(e.shortcut); saveReplacements() }
+            callButton()
         }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -297,11 +401,23 @@ class SettingsActivity : Activity() {
 
     private val launcher get() = ComponentName(packageName, "$packageName.LauncherAlias")
 
+    /** The mic key, and the icon switch in a build that hides the app-list icon by default (see [LauncherIcon]). */
+    private fun keyboardSection(): View = card(*listOfNotNull(
+        toggle("Voice Typing Key", "A microphone at the right end of the bar that switches to your phone's own voice typing. This keyboard never records anything.", prefs.voice) { prefs.voice = it },
+        if (!LauncherIcon.offerSwitch(manifestIconEnabled())) null
+        else toggle("Show in Apps", "Put this keyboard's icon in your app list. Off by default: the list stays clean and these settings are one tap away. Hold the emoji key on this keyboard and tap the gear, or use your phone's keyboard settings.", iconShown()) { setIconShown(it) },
+    ).toTypedArray())
+
+    /** The alias's own `android:enabled`, which the build sets; MATCH_DISABLED_COMPONENTS lets a hidden alias be found. */
+    @Suppress("DEPRECATION")
+    private fun manifestIconEnabled(): Boolean? =
+        try { packageManager.getActivityInfo(launcher, PackageManager.MATCH_DISABLED_COMPONENTS).enabled } catch (_: PackageManager.NameNotFoundException) { null }
+
     /**
-     * The icon is an alias that is switched off in the manifest. That is deliberate: since Android 10 an app that asks for
-     * any permission and ships a launcher entry that is on by default gets a plain App Info icon back when that entry is
-     * switched off at run time, so "hide" can only work as "never on by default". Showing it is the switch; putting it back
-     * to the default removes the icon completely.
+     * Only offered where the manifest hides the icon: since Android 10 an app that asks for any permission and ships a
+     * launcher entry that is on by default gets a plain App Info icon back when that entry is switched off at run time,
+     * so "hide" can only work as "never on by default". Showing it is the switch; putting it back to the default removes
+     * the icon completely.
      */
     private fun iconShown() = packageManager.getComponentEnabledSetting(launcher) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
 
@@ -513,46 +629,8 @@ class SettingsActivity : Activity() {
         return try { a.getDrawable(0) } finally { a.recycle() }
     }
 
-    private fun statusCard(): View {
-        statusDot = View(this).apply {
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(p.ok) }
-            layoutParams = LinearLayout.LayoutParams(dp(12), dp(12)).apply { rightMargin = dp(10); topMargin = dp(2) }
-        }
-        statusTitle = label("", 18f, p.text, bold = true)
-        statusBody = label("", 15f, p.subtle, top = 4)
-        statusButton = Button(this).apply {
-            isAllCaps = false
-            textSize = 16f
-            setTextColor(Color.WHITE)
-            setTypeface(typeface, Typeface.BOLD)
-            stateListAnimator = null
-            background = rounded(p.accent, 12)
-            // Grows with the text instead of clipping it at large font sizes.
-            minHeight = dp(50)
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(16) }
-        }
-        val head = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(statusDot)
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(statusTitle)
-                addView(statusBody)
-            })
-        }
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = rounded(p.card, 14)
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = dp(22) }
-            addView(head)
-            addView(statusButton)
-        }
-    }
-
     private fun tryField() = EditText(this).apply {
+        tryField = this
         id = R.id.settings_try_field
         hint = "Tap here and type"
         setHintTextColor(p.subtle)
@@ -563,6 +641,16 @@ class SettingsActivity : Activity() {
         gravity = Gravity.TOP
         background = null
         setPadding(dp(16), dp(14), dp(16), dp(14))
+        addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun afterTextChanged(s: Editable?) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                if (SetupSteps.countsAsTyped(prefs.typedOnce, keyboardSelected(), hasFocus(), count)) {
+                    prefs.typedOnce = true
+                    post { refreshStatus() }
+                }
+            }
+        })
     }
 
     private fun textRow(s: String) = label(s, 15f, p.subtle).apply { setPadding(dp(16), dp(14), dp(16), dp(14)) }
@@ -576,19 +664,33 @@ class SettingsActivity : Activity() {
         setPadding(dp(16), dp(10), dp(16), dp(10))
         foreground = ripple()
         setOnClickListener { onClick() }
+        callButton()
     }
 
-    /** A row of connected choices (a segmented control). */
+    /** Has a screen reader say "button" for a tappable text. */
+    private fun TextView.callButton() {
+        accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.className = Button::class.java.name
+            }
+        }
+    }
+
+    /** A row of connected choices (a segmented control). With large text the longest name no longer fits its share of the row, so the choices wrap onto a second row instead of breaking a word. */
     private fun choiceRow(title: String, options: List<String>, selected: Int, onChange: (Int) -> Unit): View {
         val dark = p.bg == 0xFF000000.toInt()
         val chosen = if (dark) 0xFF636366.toInt() else Color.WHITE
         val segments = ArrayList<TextView>()
+        val probe = TextView(this).apply { textSize = SEGMENT_SP; setTypeface(typeface, Typeface.BOLD) }.paint
+        val strip = SwatchStrip(this, (options.maxOf { probe.measureText(it) } + dp(20)).toInt(), 0)
         val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = LinearLayout.VERTICAL
             background = rounded(p.field, 9)
             clipToOutline = true
             setPadding(dp(2), dp(2), dp(2), dp(2))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
+            addView(strip)
         }
         fun paint(sel: Int) = segments.forEachIndexed { i, t ->
             t.background = if (i == sel) rounded(chosen, 7) else null
@@ -598,14 +700,13 @@ class SettingsActivity : Activity() {
         options.forEachIndexed { i, name ->
             segments += TextView(this).apply {
                 text = name
-                textSize = 14f
+                textSize = SEGMENT_SP
                 gravity = Gravity.CENTER
                 setTextColor(p.text)
                 minHeight = dp(48)
                 foreground = ripple()
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 setOnClickListener { paint(i); onChange(i) }
-            }.also { bar.addView(it) }
+            }.also { strip.addView(it) }
         }
         paint(selected)
         return LinearLayout(this).apply {
@@ -642,6 +743,8 @@ class SettingsActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             addView(label(title, 17f, p.text).apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
             addView(value.apply { layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT) })
+            // The slider already says the title and the value, so a screen reader reads this row once.
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         }
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -684,6 +787,8 @@ class SettingsActivity : Activity() {
     }
 
     private companion object {
+        const val SEGMENT_SP = 14f
+
         val CREDITS = listOf(
             Credit(
                 "Word list: The Android Open Source Project (LatinIME), copyright 2008",

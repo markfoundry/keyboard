@@ -137,6 +137,17 @@ class Prefs(context: Context) {
         get() = Theme.accentOf(sp.getInt(ACCENT, 0))
         set(v) = sp.edit().putInt(ACCENT, v).apply()
 
+    /**
+     * Text has been typed on this keyboard in the settings screen's Try it field (or the phone was already set up when
+     * this was added): the last step of the set-up card. See [SetupSteps.firstLook].
+     */
+    var typedOnce: Boolean
+        get() = sp.getBoolean(TYPED_ONCE, false)
+        set(v) = sp.edit().putBoolean(TYPED_ONCE, v).apply()
+
+    /** Whether [typedOnce] was ever saved, which is how the settings screen knows it has looked at this phone before. */
+    val typedOnceKnown: Boolean get() = sp.contains(TYPED_ONCE)
+
     /** Key height step, an index into [HEIGHT_NAMES]. */
     var height: Int
         get() = sp.getInt(HEIGHT, DEFAULT_HEIGHT).coerceIn(0, HEIGHT_NAMES.size - 1)
@@ -217,6 +228,7 @@ class Prefs(context: Context) {
         const val THEME_PRESET = "theme_preset"
         const val ACCENT = "accent"
         const val HEIGHT = "height"
+        const val TYPED_ONCE = "typed_once"
         const val HINGLISH = "hinglish"
         const val LANGUAGE = "language"
         const val REPLACEMENTS_VERSION = "replacements_version"

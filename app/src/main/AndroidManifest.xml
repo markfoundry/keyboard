@@ -41,13 +41,15 @@
             android:windowSoftInputMode="adjustResize" />
 
         <!--
-            The app-list icon, off by default on purpose. Android 10+ puts a plain App Info icon in the launcher for an app that
-            asks for any permission and has a launcher activity on by default, even after it is switched off. With this off in
-            the manifest the app has no icon at all, and Settings > Show in Apps switches it on.
+            The app-list icon, on by default so a new user can find the app. The build property launcherIcon (-PlauncherIcon=false)
+            turns the default off for the author's own phone: Android 10+ puts a plain App Info icon in the launcher for an app that
+            asks for any permission and has a launcher activity on by default, even after it is switched off at run time, so hiding
+            only works as "never on by default". In that build Settings > Show in Apps switches the icon on; the switch is not
+            offered when the default is on.
         -->
         <activity-alias
             android:name=".LauncherAlias"
-            android:enabled="false"
+            android:enabled="${launcherIcon}"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
             android:label="@string/app_name"
