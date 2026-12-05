@@ -15,6 +15,7 @@ import com.markfoundry.keyboard.ime.InputController
 import com.markfoundry.keyboard.ime.SmartPunctuation
 import com.markfoundry.keyboard.ime.TextReplacements
 import com.markfoundry.keyboard.ui.Shift
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -47,6 +48,18 @@ class LanguageTypingTest {
         assertEquals("über", suggester("de", german).suggest("uber").autocorrect)
         assertEquals("perché", suggester("it", italian).suggest("perche").autocorrect)
         assertEquals("école", suggester("fr", french).suggest("ecole").autocorrect)
+    }
+
+    /** The fix is cased like the typed word, and only Turkish lowercasing finds "Işık" or "İyi" in the list again. */
+    @Test fun aCapitalisedTurkishSlipIsFixedAtASentenceStart() {
+        val tr = suggester("tr", turkish)
+        assertEquals("İyi", tr.suggest("İiy", null, true).autocorrect)
+        assertEquals("Işık", tr.suggest("Işkı", null, true).autocorrect)
+        assertEquals("ışık", tr.suggest("ışkı").autocorrect)
+        val shipped = Dictionary.load(File("src/main/assets/dict/tr.bin").inputStream())
+        assertEquals("İstanbul", suggester("tr", shipped).suggest("İstabnul", null, true).autocorrect)
+        assertEquals("Zeit", suggester("de", german).suggest("Zeti", null, true).autocorrect)
+        assertEquals("The", Suggester(Assets.dict, Assets.whitelist, UserWords(null), Assets.next).suggest("Hte", null, true).autocorrect)
     }
 
     @Test fun moreAccentsThanAShortWordAllowsEditsAreStillPutBack() {

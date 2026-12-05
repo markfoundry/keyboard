@@ -85,6 +85,33 @@ class InputControllerTest {
         assertEquals("Go.\" (The ", editor.text.toString())
     }
 
+    /** A field that capitalises every word: those capitals are automatic, so a slip is fixed as at a sentence start. */
+    @Test fun anAutomaticCapitalMidFieldIsStillCorrected() {
+        editor.capWords = true
+        type("go withb hte th")
+        now += 1_000; runDelayed() // typing paused: the field is read again, the word being typed is still the same one
+        type("gis ")
+        assertEquals("Go With The This ", editor.text.toString())
+    }
+
+    /** A capital the user asked for mid-sentence says a name was meant: "Sagar" is not "Sugar", "Withb" stays too. */
+    @Test fun aCapitalTheUserChoseMidSentenceIsKept() {
+        type("so ")
+        controller.onShift(); type("sagar ")
+        controller.onShiftHold(true); type("w"); controller.onShiftHold(false); type("ithb ")
+        assertEquals("So Sagar Withb ", editor.text.toString())
+    }
+
+    @Test fun aGermanOrFrenchOpeningQuoteKeepsTheSentenceStart() {
+        for (quote in listOf("Go. „", "«\u00A0", "Go. «\u202F")) {
+            open(smart)
+            type(quote)
+            now += 1_000; runDelayed() // typing paused: the field is read again
+            type("Hte ")
+            assertEquals(quote + "The ", editor.text.toString())
+        }
+    }
+
     @Test fun deleteRightAfterACorrectionRestoresTheTypedWord() {
         type("so teh ")
         del()

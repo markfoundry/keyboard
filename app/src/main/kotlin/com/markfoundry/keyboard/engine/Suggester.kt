@@ -40,8 +40,12 @@ class Suggester(
     private val index = DeleteIndex.of(dict)
     private val costs = TypingCost.of(lang.layout)
 
-    /** [edits] is the edit distance from the typed word for a correction, 0 otherwise. */
-    private class Cand(val text: String, var score: Int, val isCorrection: Boolean, var edits: Int)
+    /**
+     * [edits] is the edit distance from the typed word for a correction, 0 otherwise. [id] is the dictionary word a
+     * correction came from (-1 for anything else): [text] is cased like the typed word, and lowercasing it again
+     * does not give the key back in every language (Turkish "Işık" is filed under "ışık").
+     */
+    private class Cand(val text: String, var score: Int, val isCorrection: Boolean, var edits: Int, val id: Int)
 
     /**
      * Suggestions for [typed]. [prev] is the word before it (lowercase) and [atStart] says it begins a sentence;
@@ -57,12 +61,12 @@ class Suggester(
         val mine = if (prev == null) emptyList() else user.followers(lang.lower(prev))
         val cands = LinkedHashMap<String, Cand>()
 
-        fun add(text: String, base: Int, correction: Boolean, edits: Int) {
+        fun add(text: String, base: Int, correction: Boolean, edits: Int, id: Int = -1) {
             val k = lang.lower(text)
             // What the user wrote after the previous word at least twice counts for more than a pair from the table.
             val score = if (!correction && k in mine) base + PERSONAL_BONUS else base
             val c = cands[k]
-            if (c == null) cands[k] = Cand(text, score, correction, edits)
+            if (c == null) cands[k] = Cand(text, score, correction, edits, id)
             else if (score > c.score) { c.score = score; c.edits = edits }
         }
 
@@ -82,8 +86,9 @@ class Suggester(
             // punctuation it is missing ("IM" -> "I'M"), never change a letter ("OS" -> "IS").
             whitelist[key]?.takeIf { mayAutocorrect(typed) || sameLetters(key, it) }?.let { add(cased(typed, it), WHITELIST_SCORE, true, 0) }
             if (key.length >= 2 && key.length < TypingCost.MAX_LEN) {
-                corrections(key, typed, follow, ::add)
-                accentCorrections(key, typed, follow, ::add)
+                val fix = { text: String, score: Int, edits: Int, id: Int -> add(text, score, true, edits, id) }
+                corrections(key, typed, follow, fix)
+                accentCorrections(key, typed, follow, fix)
             }
         }
 
@@ -98,7 +103,7 @@ class Suggester(
             split != null || key.length < 3 || !mayAutocorrect(typed) -> null
             isAcronym(best.text) -> null
             ranked.size > 1 && best.score - ranked[1].score < MIN_MARGIN -> null
-            confidence(best.score, key.length, best.edits, best.text.length) >= threshold(typed, best.text, atStart) -> best.text
+            confidence(best.score, key.length, best.edits, best.text.length) >= threshold(typed, best.id, atStart) -> best.text
             else -> null
         }
         return Result(typed, valid, ranked.take(3).map { it.text }, autocorrect, split)
@@ -154,15 +159,14 @@ class Suggester(
         exact >= 0 && typed == key && next?.isName(exact) == true && dict.display(exact) != key && !user.isKnown(key)
 
     /**
-     * How sure ([confidence]) a correction of the unknown word [typed] into [fix] must be before it is applied
-     * without asking. Never into a rare name: what was typed is as likely a name the dictionary lacks ("Pooja" is not
+     * How sure ([confidence]) a correction of the unknown word [typed] into the dictionary word [id] must be before it
+     * is applied without asking. Never into a rare name: what was typed is as likely a name the dictionary lacks ("Pooja" is not
      * "Poona"); a rare word is fine ("exagerate"), and in Hinglish most words are rare. A capital the user chose
      * (auto-capital comes at the start of a sentence) says a name was meant, so anything but a name must be much
      * surer: "Jhon" becomes "John" and "Teh" "The", "Sagar" does not become "Sugar". A short unknown word is more
      * often slang or an abbreviation ("pls", "bruh") than a long one.
      */
-    private fun threshold(typed: String, fix: String, atStart: Boolean): Float {
-        val id = dict.indexOf(fix.lowercase())
+    private fun threshold(typed: String, id: Int, atStart: Boolean): Float {
         val name = id >= 0 && dict.display(id)[0].isUpperCase()
         return when {
             id < 0 || name && dict.freq(id) < MIN_NAME_FREQ -> Float.MAX_VALUE
@@ -212,7 +216,7 @@ class Suggester(
      * Dictionary words within one edit of [key] (two when both are at least [DeleteIndex.LONG_WORD] letters), scored
      * as frequency minus the typing cost of getting from the word to what was typed.
      */
-    private fun corrections(key: String, typed: String, follow: IntArray, add: (String, Int, Boolean, Int) -> Unit) {
+    private fun corrections(key: String, typed: String, follow: IntArray, add: (String, Int, Int, Int) -> Unit) {
         val long = key.length >= DeleteIndex.LONG_WORD
         val scratch = TypingCost.Scratch()
         for (id in index.candidates(key, if (long) 2 else 1)) {
@@ -221,7 +225,7 @@ class Suggester(
             val edits = TypingCost.edits(key, word, max, scratch)
             if (edits == 0 || edits > max) continue
             val penalty = Math.round(costs.cost(key, word, scratch) * UNITS_PER_COST)
-            add(cased(typed, dict.display(id)), dict.freq(id) - penalty + context(follow, id), true, edits)
+            add(cased(typed, dict.display(id)), dict.freq(id) - penalty + context(follow, id), edits, id)
         }
     }
 
@@ -232,7 +236,7 @@ class Suggester(
      * begins with, so the search stays a handful of dictionary probes. However many accents were put back, it counts
      * as one edit: it is one habit, not several slips.
      */
-    private fun accentCorrections(key: String, typed: String, follow: IntArray, add: (String, Int, Boolean, Int) -> Unit) {
+    private fun accentCorrections(key: String, typed: String, follow: IntArray, add: (String, Int, Int, Int) -> Unit) {
         val accents = lang.accents
         if (accents.isEmpty()) return
         val buf = ByteArray(key.length * 2)
@@ -243,7 +247,7 @@ class Suggester(
                 val id = dict.firstWithPrefix(buf, len)
                 if (!changed || id < 0 || dict.keyLen(id) != len || dict.isOffensive(id)) return
                 val penalty = Math.round(costs.cost(key, dict.key(id), scratch) * UNITS_PER_COST)
-                add(cased(typed, dict.display(id)), dict.freq(id) - penalty + context(follow, id), true, 1)
+                add(cased(typed, dict.display(id)), dict.freq(id) - penalty + context(follow, id), 1, id)
                 return
             }
             val c = key[i]
