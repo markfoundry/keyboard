@@ -59,11 +59,12 @@ class KeyboardView(context: Context) : View(context) {
 
     var callbacks: Callbacks? = null
     var hapticsOn = true
-    /** A soft click on every key. Turning it on loads the sounds, so the first press is not silent. */
+    /** A soft click on every key. Turning it on loads the sounds in the background; turning it off frees them. */
     var soundOn = false
         set(v) {
             field = v
             if (v && clicks == null) clicks = KeyClicks(context)
+            if (!v) { clicks?.release(); clicks = null }
         }
     private var clicks: KeyClicks? = null
     var debug = false

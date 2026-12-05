@@ -3,7 +3,9 @@ package com.markfoundry.keyboard.ui
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.SoundPool
+import android.util.Log
 import java.io.File
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
@@ -62,32 +64,88 @@ object ClickSynth {
     }
 }
 
+/** The three click files on disk. The sounds never change between runs, so files that still match are reused. */
+object ClickFiles {
+    /** The files for [ClickSynth.LETTER], [ClickSynth.DELETE] and [ClickSynth.MODIFIER], or null when they cannot be written (full storage, no directory). Never throws. */
+    fun ensure(dir: File): Array<File>? = try {
+        if (!dir.isDirectory && !dir.mkdirs()) null
+        else Array(3) { kind ->
+            val bytes = ClickSynth.wav(ClickSynth.pcm(kind))
+            val f = File(dir, "click$kind.wav")
+            if (!(f.isFile && f.length() == bytes.size.toLong() && f.readBytes().contentEquals(bytes))) {
+                // Written beside the real name and renamed, so a write cut short never leaves a broken sound behind.
+                val tmp = File(dir, "click$kind.wav.tmp")
+                tmp.writeBytes(bytes)
+                if (!tmp.renameTo(f)) { f.delete(); if (!tmp.renameTo(f)) throw IOException("cannot rename ${tmp.name}") }
+            }
+            f
+        }
+    } catch (e: Exception) {
+        null
+    }
+}
+
+/**
+ * Plays the clicks. The files are checked and the sounds loaded on a background thread, so a slow or full disk never
+ * holds up opening the keyboard; until they are ready (or if they never load) presses are simply silent.
+ */
 class KeyClicks(context: Context) {
-    private val pool = SoundPool.Builder()
-        .setMaxStreams(4)
-        .setAudioAttributes(
-            AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build(),
-        )
-        .build()
+    private val cacheDir = context.applicationContext.cacheDir
+    private val lock = Any()
+    @Volatile private var pool: SoundPool? = null
+    private var released = false // guarded by lock
     private val ids = IntArray(3)
-    private val loaded = BooleanArray(3)
+    private val loaded = BooleanArray(3) // written and read on the main thread (SoundPool reports there)
 
     init {
-        pool.setOnLoadCompleteListener { _, id, status -> if (status == 0) ids.indexOf(id).let { if (it >= 0) loaded[it] = true } }
-        val dir = File(context.cacheDir, "clicks").apply { mkdirs() }
-        for (kind in 0..2) {
-            val f = File(dir, "click$kind.wav")
-            f.writeBytes(ClickSynth.wav(ClickSynth.pcm(kind)))
-            ids[kind] = pool.load(f.path, 1)
+        Thread({ build() }, "key-clicks").apply { isDaemon = true }.start()
+    }
+
+    private fun build() {
+        try {
+            val files = ClickFiles.ensure(File(cacheDir, "clicks")) ?: run { Log.w(TAG, "build: click files unavailable"); return }
+            val p = SoundPool.Builder()
+                .setMaxStreams(4)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build(),
+                )
+                .build()
+            synchronized(lock) {
+                if (released) { p.release(); return }
+                p.setOnLoadCompleteListener { _, id, status ->
+                    if (status == 0) synchronized(lock) { ids.indexOf(id).let { if (it >= 0) loaded[it] = true } }
+                }
+                for (kind in 0..2) ids[kind] = p.load(files[kind].path, 1)
+                pool = p
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "build: ${t.message}")
         }
     }
 
     fun play(kind: Int) {
-        if (loaded[kind]) pool.play(ids[kind], 1f, 1f, 1, 0, 1f)
+        val p = pool ?: return
+        try {
+            if (loaded[kind]) p.play(ids[kind], 1f, 1f, 1, 0, 1f)
+        } catch (e: Exception) {
+            // A released or broken pool only means no click.
+        }
     }
 
-    fun release() = pool.release()
+    /** Frees the sounds; safe to call more than once and before loading has finished. */
+    fun release() {
+        synchronized(lock) {
+            released = true
+            val p = pool
+            pool = null
+            try { p?.release() } catch (e: Exception) { /* nothing left to free */ }
+        }
+    }
+
+    private companion object {
+        const val TAG = "KB"
+    }
 }
