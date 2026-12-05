@@ -1,6 +1,5 @@
 package com.markfoundry.keyboard.ime
 
-import com.markfoundry.keyboard.engine.Emoji
 import com.markfoundry.keyboard.engine.EmojiIndex
 import com.markfoundry.keyboard.engine.GlideGeometry
 import com.markfoundry.keyboard.engine.GlideMatcher
@@ -89,6 +88,9 @@ class InputController(
     /** The bar slot showing an emoji for the word being typed, or -1. Tapping it swaps the word for the emoji. */
     private var emojiSlot = -1
     private val altSlot = BooleanArray(3)
+    // What was just copied, offered in the bar while no word is being typed, until [clipUntil] or until it is pasted.
+    private var clip: String? = null
+    private var clipUntil = 0L
     /** Told when a bar emoji was typed, so the service can add it to the recents. */
     var emojiPicked: (String) -> Unit = {}
 
@@ -113,7 +115,10 @@ class InputController(
 
     private var emojiSearch = false
     private val emojiQuery = StringBuilder()
-    private var emojiResults: List<Emoji> = emptyList()
+    /** What the search bar shows now: the matches, or the recent emoji while nothing is typed. */
+    private var emojiResults: List<String> = emptyList()
+    /** The recent emoji, newest first. Set by the service; shown when the search is opened and while its box is empty. */
+    var recentEmoji: () -> List<String> = { emptyList() }
 
     private val trackWord get() = field.suggest || field.autocorrect || (field.textReplace && !replacements.isEmpty)
 
@@ -895,8 +900,44 @@ class InputController(
         emojiSlot = -1
     }
 
+    /** A copied text for the left slot of the bar, as one short line; null when none is on offer right now. */
+    private fun clipOffer(): String? {
+        val text = clip ?: return null
+        if (!field.clipboard || clock() >= clipUntil || emojiSearch || glideFix != null || word.isNotEmpty()) return null
+        val line = text.trim().lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: return null
+        return if (line.length > CLIP_LABEL_MAX) line.take(CLIP_LABEL_MAX) else line
+    }
+
+    /** What the phone's clipboard holds now: [text] stays on offer for [ttlMs], or goes when null. */
+    fun setClip(text: String?, ttlMs: Long) {
+        clip = text?.takeIf { it.isNotBlank() }
+        clipUntil = clock() + ttlMs
+        ui.setClip(clipOffer())
+    }
+
+    /** The pill was tapped: the copied text goes in. False when there was nothing on offer. */
+    fun onPaste(): Boolean {
+        if (hold { onPaste() }) return true
+        val text = clip?.takeIf { clipOffer() != null } ?: return false
+        needsStartupCheck = false
+        undo = null
+        glideFix = null
+        lastKeyWasSpace = false
+        spaceAfterPick = false
+        commit(text)
+        clip = null
+        // A pasted text is whole: nothing of it is a word still being typed.
+        word.clear()
+        prevWord = null
+        atSentenceStart = false
+        refreshShift()
+        updateSuggestions()
+        return true
+    }
+
     private fun clearBar() {
         clearSlots()
+        ui.setClip(clipOffer())
         ui.setSuggestions(null, null, null, false)
     }
 
@@ -917,6 +958,8 @@ class InputController(
                 slotTexts[1] = items.getOrNull(0)?.let { withShift(it) }
                 if (alts.size > 1) { slotTexts[2] = alts[1]; altSlot[2] = true } else slotTexts[2] = items.getOrNull(1)?.let { withShift(it) }
             }
+            // The copied text takes the left slot, so the guesses move one place right.
+            typed.isEmpty() && clipOffer() != null -> for (i in 1..2) slotTexts[i] = items.getOrNull(i - 1)?.let { withShift(it) }
             typed.isEmpty() -> for (i in 0..2) slotTexts[i] = items.getOrNull(i)?.let { withShift(it) }
             fix != null -> {
                 val tail = typed.substring(typed.trimEnd('\'').length)
@@ -934,6 +977,7 @@ class InputController(
             else -> { slotTexts[1] = items.getOrNull(0); slotTexts[0] = items.getOrNull(1); slotTexts[2] = items.getOrNull(2) }
         }
         offerEmoji(typed, fix?.text)
+        ui.setClip(if (typed.isEmpty()) clipOffer() else null)
         fun shown(i: Int): String? = slotTexts[i]?.let {
             when (i) {
                 emojiSlot -> it
@@ -1095,8 +1139,7 @@ class InputController(
         if (active) {
             emojiSearch = true
             emojiQuery.setLength(0)
-            emojiResults = emptyList()
-            ui.setEmojiSearch(true, "", emptyList())
+            refreshEmojiSearch()
         } else leaveEmojiSearch()
     }
 
@@ -1114,8 +1157,8 @@ class InputController(
     /** A match from the search bar was tapped. Returns the emoji inserted, so it can be added to the recents. */
     fun onEmojiResult(index: Int): String? {
         val e = emojiResults.getOrNull(index) ?: return null
-        onEmoji(e.char)
-        return e.char
+        onEmoji(e)
+        return e
     }
 
     private fun searchType(text: String) {
@@ -1124,8 +1167,9 @@ class InputController(
     }
 
     private fun refreshEmojiSearch() {
-        emojiResults = emoji()?.search(emojiQuery.toString(), 8) ?: emptyList()
-        ui.setEmojiSearch(true, emojiQuery.toString(), emojiResults.map { it.char })
+        emojiResults = if (emojiQuery.isBlank()) recentEmoji().take(SEARCH_RESULTS)
+        else emoji()?.search(emojiQuery.toString(), SEARCH_RESULTS)?.map { it.char } ?: emptyList()
+        ui.setEmojiSearch(true, emojiQuery.toString(), emojiResults)
     }
 
     private fun clearEmojiSearch() {
@@ -1150,6 +1194,9 @@ class InputController(
         const val GLIDE_TIMEOUT_MS = 1500L
         const val MAX_EXPECTED = 32
         const val MAX_HELD = 64
+        const val CLIP_LABEL_MAX = 60
+        /** Matches the emoji search keeps; the bar scrolls through them. */
+        const val SEARCH_RESULTS = 40
         /** How far back a delete swipe can reach, in characters. */
         const val REACH_LOOKBACK = 2000
         const val SENTENCE_END = ".!?"

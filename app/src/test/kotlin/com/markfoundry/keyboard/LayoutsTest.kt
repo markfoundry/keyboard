@@ -77,13 +77,27 @@ class LayoutsTest {
         assertTrue(m.pad().keyH > m.keyH)
     }
 
-    @Test fun heldEmojiKeyOffersTheGlobeFirstThenTheOneHandedChoices() {
-        assertEquals(listOf(Layouts.ITEM_GLOBE, Hand.LEFT, Hand.NONE, Hand.RIGHT), Layouts.emojiStripItems(true, true).toList())
-        assertEquals(listOf(Layouts.ITEM_GLOBE), Layouts.emojiStripItems(true, false).toList())
-        assertEquals(listOf(Hand.LEFT, Hand.NONE, Hand.RIGHT), Layouts.emojiStripItems(false, true).toList())
-        assertTrue(Layouts.emojiStripItems(false, false).isEmpty())
-        // No cell of the strip is mistaken for a one-handed side.
+    @Test fun heldEmojiKeyOffersTheGlobeThenTheOneHandedChoicesThenSettings() {
+        val s = Layouts.ITEM_SETTINGS
+        assertEquals(listOf(Layouts.ITEM_GLOBE, Hand.LEFT, Hand.NONE, Hand.RIGHT, s), Layouts.emojiStripItems(true, true).toList())
+        assertEquals(listOf(Layouts.ITEM_GLOBE, s), Layouts.emojiStripItems(true, false).toList())
+        assertEquals(listOf(Hand.LEFT, Hand.NONE, Hand.RIGHT, s), Layouts.emojiStripItems(false, true).toList())
+        assertEquals(listOf(s), Layouts.emojiStripItems(false, false).toList())
+        // No cell of the strip is mistaken for a one-handed side, and the quick release is never the settings.
         assertTrue(Layouts.ITEM_GLOBE !in listOf(Hand.NONE, Hand.LEFT, Hand.RIGHT))
+        assertTrue(s !in listOf(Hand.NONE, Hand.LEFT, Hand.RIGHT, Layouts.ITEM_GLOBE))
+    }
+
+    @Test fun theMicSitsRightOfTheSpaceBarInPlainTextOnly() {
+        val text = Layouts.build(Page.LETTERS, showEmoji = true, showGlobe = false, showMic = true)
+        assertEquals(listOf("MODE_NUM", "EMOJI", "SPACE", "MIC", "RETURN"), names(text[3]))
+        assertRowsFill(text)
+        val plain = Layouts.build(Page.LETTERS, true, false)[3].first { it.kind == KeyKind.SPACE }.weight
+        assertEquals(plain - 1.25f, text[3].first { it.kind == KeyKind.SPACE }.weight, 0.001f)
+        for (k in listOf(email, url)) assertTrue(Layouts.build(Page.LETTERS, true, false, k, showMic = true)[3].none { it.kind == KeyKind.MIC })
+        assertEquals(names(Layouts.build(Page.LETTERS, true, false)[3]), listOf("MODE_NUM", "EMOJI", "SPACE", "RETURN"))
+        // Every typing page keeps the key, so it does not vanish on the numbers page.
+        for (page in listOf(Page.NUMBERS, Page.SYMBOLS)) assertTrue(Layouts.build(page, true, false, showMic = true)[3].any { it.kind == KeyKind.MIC })
     }
 
     @Test fun theGlobeLivesOnTheEmojiKeyNotInTheBottomRow() {

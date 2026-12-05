@@ -9,6 +9,7 @@ object KeyA11y {
     private const val STRIDE = 32
     const val SUGGESTION0 = 200
     const val BAR_RETURN = 210
+    const val CLIP = 211
     const val SEARCH_PILL = 212
 
     /** Screen readers treat nodes of this class as keyboard keys. */
@@ -50,6 +51,7 @@ object KeyA11y {
         KeyKind.MODE_NUM -> "numbers"
         KeyKind.MODE_ABC -> "letters"
         KeyKind.MODE_SYM -> "symbols"
+        KeyKind.MIC -> "voice typing"
         KeyKind.SPACER -> ""
     }
 }

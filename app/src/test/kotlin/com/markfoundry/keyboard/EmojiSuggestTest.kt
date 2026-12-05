@@ -116,4 +116,53 @@ class EmojiSuggestTest {
         assertEquals("love ", editor.text.toString())
         assertTrue(picked.isEmpty())
     }
+
+    // ---- the search box
+
+    @Test fun openingTheSearchShowsTheRecentEmoji() {
+        open(on)
+        controller.recentEmoji = { listOf("😀", "❤️") }
+        controller.onEmojiSearch(true)
+        assertTrue(ui.searching)
+        assertEquals(listOf("😀", "❤️"), ui.matches)
+    }
+
+    @Test fun typingFindsByNameKeywordAndPlural() {
+        open(on)
+        controller.onEmojiSearch(true)
+        controller.onText("l"); controller.onText("o"); controller.onText("l")
+        assertEquals(listOf("😂"), ui.matches)
+        repeat(3) { controller.onDelete(false) }
+        for (c in "hearts") controller.onText(c.toString())
+        assertEquals(listOf("❤️"), ui.matches)
+    }
+
+    @Test fun nothingFoundIsAnEmptyList() {
+        open(on)
+        controller.onEmojiSearch(true)
+        for (c in "zzzz") controller.onText(c.toString())
+        assertEquals("zzzz", ui.query)
+        assertTrue(ui.matches.isEmpty())
+    }
+
+    @Test fun clearingTheBoxBringsTheRecentsBack() {
+        open(on)
+        controller.recentEmoji = { listOf("😀") }
+        controller.onEmojiSearch(true)
+        controller.onText("l")
+        assertTrue(ui.matches.isEmpty() || ui.matches != listOf("😀"))
+        controller.onDelete(false)
+        assertEquals(listOf("😀"), ui.matches)
+        assertTrue(ui.searching)
+    }
+
+    @Test fun pickingAMatchKeepsTheSearchOpenForTheNextOne() {
+        open(on)
+        controller.onEmojiSearch(true)
+        for (c in "love") controller.onText(c.toString())
+        assertEquals("❤️", controller.onEmojiResult(0))
+        assertEquals("❤️", editor.text.toString())
+        assertTrue(ui.searching)
+        assertEquals("love", ui.query)
+    }
 }

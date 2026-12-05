@@ -110,6 +110,9 @@ class FakeUi : KeyboardUi {
         history += listOf(left, center, right)
     }
 
+    var clipShown: String? = null
+    override fun setClip(label: String?) { clipShown = label }
+
     var searching = false
     var query = ""
     var matches: List<String> = emptyList()

@@ -4,6 +4,13 @@
     <!-- Only VIBRATE, for the key buzz (a normal permission, no prompt). The keyboard never touches the network. -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- Lets the mic key see which other keyboards are turned on (to hand over to the phone's voice typing). Read-only. -->
+    <queries>
+        <intent>
+            <action android:name="android.view.InputMethod" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"

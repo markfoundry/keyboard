@@ -54,10 +54,20 @@ class EmojiIndex(val groups: List<List<Emoji>>) {
         return map
     }
 
-    /** Best matches first. Every word typed must match the start of a name word or keyword. */
+    /**
+     * Best matches first. Every word typed must match the start of a name word or keyword; when nothing does, plural
+     * words are tried again as singular ("cats" finds the cat).
+     */
     fun search(query: String, limit: Int = 12): List<Emoji> {
         val q = query.trim().lowercase()
         if (q.isEmpty()) return emptyList()
+        val found = rank(q, limit)
+        if (found.isNotEmpty()) return found
+        val singular = q.split(' ').filter { it.isNotEmpty() }.joinToString(" ") { if (it.length > 3 && it.endsWith("s")) it.dropLast(1) else it }
+        return if (singular != q) rank(singular, limit) else found
+    }
+
+    private fun rank(q: String, limit: Int): List<Emoji> {
         val tokens = q.split(' ').filter { it.isNotEmpty() }
         val scored = ArrayList<Pair<Int, Emoji>>()
         for ((order, e) in all.withIndex()) {

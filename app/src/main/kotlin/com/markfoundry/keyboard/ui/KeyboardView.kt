@@ -59,6 +59,12 @@ class KeyboardView(context: Context) : View(context) {
         fun onGlideCancel()
         /** The trackpad moved up or down by this many lines (negative is up). */
         fun onCursorMoveLines(lines: Int) {}
+        /** The microphone key: hand over to the phone's own voice typing. */
+        fun onVoice() {}
+        /** The copied-text pill in the bar was tapped. */
+        fun onPaste() {}
+        /** The gear on the emoji key's strip: open the keyboard's settings. */
+        fun onSettings() {}
         /** The delete key was swiped left (and perhaps held): this many words, then lines, back are selected. */
         fun onDeleteReach(words: Int, lines: Int) {}
         /** The finger that swiped delete lifted ([commit]: the selected text goes) or the touch was cancelled. */
@@ -134,6 +140,11 @@ class KeyboardView(context: Context) : View(context) {
     private var searchMode = false
     private var searchQuery = ""
     private var searchResults: List<String> = emptyList()
+    /** How far the results in the bar are scrolled sideways, in pixels. */
+    private var searchScroll = 0f
+    private var showMic = false
+    /** The copied text offered in the bar's left slot, one line, or null when nothing is offered. */
+    private var clipLabel: String? = null
     private var pendingRecents: List<String>? = null
 
     // ---- metrics ----
@@ -284,10 +295,18 @@ class KeyboardView(context: Context) : View(context) {
         rebuild()
     }
 
-    fun setKeyConfig(emoji: Boolean, globe: Boolean) {
-        if (emoji == showEmoji && globe == showGlobe) return
-        showEmoji = emoji; showGlobe = globe
+    fun setKeyConfig(emoji: Boolean, globe: Boolean, mic: Boolean = false) {
+        if (emoji == showEmoji && globe == showGlobe && mic == showMic) return
+        showEmoji = emoji; showGlobe = globe; showMic = mic
         rebuild()
+    }
+
+    /** What was just copied, for the bar to offer; null takes the offer away. */
+    fun setClip(label: String?) {
+        if (label == clipLabel) return
+        clipLabel = label
+        invalidate()
+        nodesChanged()
     }
 
     /** The keys this field gets: email and web addresses change the bottom row, numbers and phones get a pad. */
@@ -355,6 +374,7 @@ class KeyboardView(context: Context) : View(context) {
         val was = searchMode
         searchMode = active
         searchQuery = query
+        if (results != searchResults) searchScroll = 0f
         searchResults = results
         when {
             active && !was -> { page = Page.LETTERS; rebuild() }
@@ -372,7 +392,11 @@ class KeyboardView(context: Context) : View(context) {
 
     /** A cell of the emoji key's strip: the globe switches language (or keyboard), the rest set the one-handed side. */
     private fun chooseItem(item: Int) {
-        if (item == ITEM_GLOBE) callbacks?.onGlobe() else chooseHand(item)
+        when (item) {
+            ITEM_GLOBE -> callbacks?.onGlobe()
+            ITEM_SETTINGS -> callbacks?.onSettings()
+            else -> chooseHand(item)
+        }
     }
 
     private fun chooseHand(mode: Int) {
@@ -429,9 +453,11 @@ class KeyboardView(context: Context) : View(context) {
     /** The phone's country, which decides the endings offered on the dot of a web address. */
     private fun regionCode(): String = resources.configuration.locales.get(0)?.country ?: ""
 
+    private fun buildRows() = Layouts.build(page, showEmoji, showGlobe && !showEmoji, keySet, regionCode(), showMic)
+
     private fun rebuild() {
         dropTouches()
-        rows = Layouts.build(page, showEmoji, showGlobe && !showEmoji, keySet, regionCode())
+        rows = buildRows()
         hasSpaceKey = rows.any { r -> r.any { it.kind == KeyKind.SPACE } }
         layoutKeys(width)
         layerDirty = true
@@ -612,8 +638,9 @@ class KeyboardView(context: Context) : View(context) {
         } else if (barPressed < 0 && (suggestions[0] != null || suggestions[1] != null || suggestions[2] != null)) {
             fill.color = theme.divider
             val hw = 0.35f * density
-            for (i in 1..2) c.drawRect(slotW * i - hw, m.barH * 0.24f, slotW * i + hw, m.barH * 0.76f, fill)
+            for (i in 1..2) if (!(i == 1 && clipLabel != null)) c.drawRect(slotW * i - hw, m.barH * 0.24f, slotW * i + hw, m.barH * 0.76f, fill)
         }
+        clipLabel?.let { drawClipPill(c, it, slotW) }
         barText.color = theme.text
         for (i in 0..2) {
             val s = suggestions[i] ?: continue
@@ -622,6 +649,25 @@ class KeyboardView(context: Context) : View(context) {
             val shown = if (paint.measureText(s) <= max) s else TextUtils.ellipsize(s, paint, max, TextUtils.TruncateAt.END).toString()
             drawCentered(c, shown, slotW * i + slotW / 2f, m.barH / 2f, paint)
         }
+    }
+
+    /** What was just copied, on a soft pill in the left slot: a clipboard glyph and the first line of the text. */
+    private fun drawClipPill(c: Canvas, label: String, slotW: Float) {
+        rect.set(dp(8f), dp(7f), slotW - dp(2f), m.barH - dp(7f))
+        fill.color = pillFill(170, barPressed == BAR_CLIP)
+        c.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, fill)
+        val gx = rect.left + dp(16f)
+        val cy = m.barH / 2f
+        icon.color = theme.subtleText
+        icon.strokeWidth = dp(1.4f)
+        c.drawRoundRect(gx - dp(5f), cy - dp(5.5f), gx + dp(5f), cy + dp(7f), dp(2f), dp(2f), icon)
+        c.drawRoundRect(gx - dp(2.6f), cy - dp(7.5f), gx + dp(2.6f), cy - dp(4f), dp(1.4f), dp(1.4f), icon)
+        icon.strokeWidth = dp(1.7f)
+        queryText.color = theme.text
+        val x = gx + dp(10f)
+        val max = rect.right - x - dp(12f)
+        val shown = if (queryText.measureText(label) <= max) label else TextUtils.ellipsize(label, queryText, max, TextUtils.TruncateAt.END).toString()
+        c.drawText(shown, x, cy - (queryText.ascent() + queryText.descent()) / 2f, queryText)
     }
 
     private fun pillFill(alpha: Int, pressed: Boolean): Int {
@@ -664,29 +710,47 @@ class KeyboardView(context: Context) : View(context) {
         c.drawLine(cx - dp(3.2f), cy - dp(3.2f), cx + dp(3.2f), cy + dp(3.2f), icon)
         c.drawLine(cx - dp(3.2f), cy + dp(3.2f), cx + dp(3.2f), cy - dp(3.2f), icon)
         icon.strokeWidth = dp(1.7f)
-        // matches
-        val rx = right + dp(8f)
-        val cell = (kbW - rx - dp(4f)) / RESULT_SLOTS
-        for (i in 0 until minOf(RESULT_SLOTS, searchResults.size)) {
+        // The caret, so it is plain the box is waiting for letters.
+        fill.color = theme.accent
+        val caretX = dp(20f) + minOf(queryText.measureText(searchQuery), textMax) + dp(1f)
+        c.drawRect(caretX, cy - dp(9f), caretX + dp(1.5f), cy + dp(9f), fill)
+        // matches: a row to slide through
+        val rx = resultsLeft()
+        val cell = searchCell()
+        if (searchResults.isEmpty()) {
+            barText.color = theme.subtleText
+            drawCentered(c, if (searchQuery.isEmpty()) "Type to find an emoji" else "No emoji found", (rx + kbW) / 2f, cy, barText)
+            return
+        }
+        c.save()
+        c.clipRect(rx, 0f, kbW, m.barH)
+        val first = Math.floor((searchScroll / cell).toDouble()).toInt().coerceAtLeast(0)
+        val last = minOf(searchResults.size - 1, Math.ceil(((searchScroll + kbW - rx) / cell).toDouble()).toInt())
+        for (i in first..last) {
+            val left = rx + cell * i - searchScroll
             if (barPressed == BAR_RESULT0 + i) {
-                rect.set(rx + cell * i + dp(2f), dp(4f), rx + cell * (i + 1) - dp(2f), m.barH - dp(4f))
+                rect.set(left + dp(2f), dp(4f), left + cell - dp(2f), m.barH - dp(4f))
                 fill.color = theme.pressedBar
                 c.drawRoundRect(rect, dp(8f), dp(8f), fill)
             }
-            grid.drawGlyph(c, searchResults[i], rx + cell * i + cell / 2f, cy)
+            grid.drawGlyph(c, searchResults[i], left + cell / 2f, cy)
         }
+        c.restore()
     }
+
+    private fun searchCell() = dp(SEARCH_CELL_DP)
+    private fun resultsLeft() = searchPillRight() + dp(8f)
+    private fun maxSearchScroll() = (searchResults.size * searchCell() - (kbW - resultsLeft() - dp(4f))).coerceAtLeast(0f)
 
     private fun barTargetAt(x: Float): Int = when {
         searchMode -> {
             val right = searchPillRight()
-            val rx = right + dp(8f)
-            val cell = (kbW - rx - dp(4f)) / RESULT_SLOTS
+            val rx = resultsLeft()
             when {
                 x >= right - dp(36f) && x <= right + dp(4f) -> BAR_CLOSE
                 x >= rx -> {
-                    val i = ((x - rx) / cell).toInt()
-                    if (i in 0 until minOf(RESULT_SLOTS, searchResults.size)) BAR_RESULT0 + i else -1
+                    val i = Math.floor(((x - rx + searchScroll) / searchCell()).toDouble()).toInt()
+                    if (i in 0 until searchResults.size) BAR_RESULT0 + i else -1
                 }
                 else -> -1
             }
@@ -695,7 +759,7 @@ class KeyboardView(context: Context) : View(context) {
         languagePill -> -1
         else -> {
             val slot = (x / (kbW / 3f)).toInt().coerceIn(0, 2)
-            if (suggestions[slot] != null) slot else -1
+            if (slot == 0 && clipLabel != null) BAR_CLIP else if (suggestions[slot] != null) slot else -1
         }
     }
 
@@ -747,12 +811,46 @@ class KeyboardView(context: Context) : View(context) {
             KeyKind.DELETE -> drawDelete(c, cx, cy, pressed)
             KeyKind.GLOBE -> drawGlobe(c, cx, cy, dp(9f))
             KeyKind.EMOJI -> drawSmiley(c, cx, cy, keyFill(k, pressed))
+            KeyKind.MIC -> drawMic(c, cx, cy)
             KeyKind.SPACE, KeyKind.MODE_NUM, KeyKind.MODE_ABC, KeyKind.MODE_SYM, KeyKind.RETURN -> {
                 labelText.color = if (k.kind == KeyKind.RETURN && returnAccent) 0xFFFFFFFF.toInt() else theme.text
                 drawLabel(c, when (k.kind) { KeyKind.RETURN -> returnLabel; KeyKind.SPACE -> spaceLabel; else -> k.label }, k, cx, cy)
             }
             else -> {}
         }
+    }
+
+    /** A microphone: a capsule, the cradle round it and a stand. */
+    private fun drawMic(c: Canvas, cx: Float, cy: Float) {
+        icon.color = theme.text
+        icon.strokeWidth = dp(1.6f)
+        c.drawRoundRect(cx - dp(3.6f), cy - dp(9.5f), cx + dp(3.6f), cy + dp(1.7f), dp(3.6f), dp(3.6f), icon)
+        rect.set(cx - dp(7f), cy - dp(5.5f), cx + dp(7f), cy + dp(7.5f))
+        c.drawArc(rect, 10f, 160f, false, icon)
+        c.drawLine(cx, cy + dp(7.5f), cx, cy + dp(10f), icon)
+        c.drawLine(cx - dp(3.4f), cy + dp(10f), cx + dp(3.4f), cy + dp(10f), icon)
+        icon.strokeWidth = dp(1.7f)
+    }
+
+    /** A cog: a ring with eight teeth. */
+    private fun drawGear(c: Canvas, cx: Float, cy: Float, color: Int) {
+        icon.color = color
+        val inner = dp(6.2f)
+        val outer = dp(9.2f)
+        path.reset()
+        for (i in 0 until 8) {
+            val a = Math.toRadians(i * 45.0)
+            val cos = Math.cos(a).toFloat()
+            val sin = Math.sin(a).toFloat()
+            path.moveTo(cx + cos * inner, cy + sin * inner)
+            path.lineTo(cx + cos * outer, cy + sin * outer)
+        }
+        icon.strokeWidth = dp(2.8f)
+        c.drawPath(path, icon)
+        icon.strokeWidth = dp(1.6f)
+        c.drawCircle(cx, cy, inner, icon)
+        c.drawCircle(cx, cy, dp(2.6f), icon)
+        icon.strokeWidth = dp(1.7f)
     }
 
     /** A word on a key, made smaller when the key is too narrow for it (one-handed on a small phone: "123" on 26 dp). */
@@ -1058,8 +1156,11 @@ class KeyboardView(context: Context) : View(context) {
             } else altText.color = theme.text
             val items = p.altItems
             if (items != null) {
-                if (items[idx] == ITEM_GLOBE) { drawGlobe(c, cx, top + h / 2f, dp(11f), altText.color) }
-                else drawHandIcon(c, cx, top + h / 2f, items[idx], altText.color)
+                when (items[idx]) {
+                    ITEM_GLOBE -> drawGlobe(c, cx, top + h / 2f, dp(11f), altText.color)
+                    ITEM_SETTINGS -> drawGear(c, cx, top + h / 2f, altText.color)
+                    else -> drawHandIcon(c, cx, top + h / 2f, items[idx], altText.color)
+                }
                 continue
             }
             val s = chars[idx]
@@ -1198,7 +1299,7 @@ class KeyboardView(context: Context) : View(context) {
         when (k.kind) {
             KeyKind.DELETE -> handler.postDelayed(p.repeatRun, REPEAT_START_MS)
             KeyKind.SPACE, KeyKind.GLOBE -> handler.postDelayed(p.longRun, LONG_PRESS_MS)
-            KeyKind.EMOJI -> if (handAllowed() || showGlobe) handler.postDelayed(p.longRun, LONG_PRESS_MS)
+            KeyKind.EMOJI -> handler.postDelayed(p.longRun, LONG_PRESS_MS)
             KeyKind.CHAR -> {
                 if (k.alts.isNotEmpty()) handler.postDelayed(p.longRun, LONG_PRESS_MS)
                 if (canGlide(p)) addPoint(p, x, y)
@@ -1222,6 +1323,7 @@ class KeyboardView(context: Context) : View(context) {
         val p = ptrs.getOrNull(id) ?: return
         if (!p.active || p.arrow) return
         if (p.grid) { gridMove(p, x); return }
+        if (p.barTarget >= BAR_RESULT0) { searchDrag(p, x); return }
         if (p.cursorMode) {
             p.pad.move(x - p.lastX, y - p.lastY)
             p.lastX = x
@@ -1281,6 +1383,19 @@ class KeyboardView(context: Context) : View(context) {
         }
     }
 
+    /** A finger on a match in the bar: sliding it scrolls the matches, and only a tap that stays put picks one. */
+    private fun searchDrag(p: Ptr, x: Float) {
+        if (!p.dragging && Math.abs(x - p.downX) > touchSlop) {
+            p.dragging = true
+            barPressed = -1
+        }
+        if (p.dragging) {
+            searchScroll = (searchScroll - (x - p.lastX)).coerceIn(0f, maxSearchScroll())
+            invalidate()
+        }
+        p.lastX = x
+    }
+
     private fun gridMove(p: Ptr, x: Float) {
         val chars = p.alt
         if (chars != null) {
@@ -1329,10 +1444,11 @@ class KeyboardView(context: Context) : View(context) {
         val target = p.barTarget
         barPressed = -1
         invalidate()
-        if (cancel || y >= m.barH || barTargetAt(x) != target) return
-        if (target in 0..2 || target >= BAR_RESULT0) click(ClickSynth.LETTER)
+        if (cancel || y >= m.barH || p.dragging || barTargetAt(x) != target) return
+        if (target in 0..2 || target == BAR_CLIP || target >= BAR_RESULT0) click(ClickSynth.LETTER)
         when {
             target in 0..2 -> callbacks?.onSuggestion(target)
+            target == BAR_CLIP -> callbacks?.onPaste()
             target == BAR_PILL -> callbacks?.onEmojiSearch(true)
             target == BAR_CLOSE -> callbacks?.onEmojiSearch(false)
             target >= BAR_RESULT0 -> callbacks?.onEmojiResult(target - BAR_RESULT0)
@@ -1404,6 +1520,7 @@ class KeyboardView(context: Context) : View(context) {
             KeyKind.GLOBE -> callbacks?.onGlobe()
             KeyKind.EMOJI -> if (searchMode) callbacks?.onEmojiSearch(false) else setPage(Page.EMOJI)
             KeyKind.TAB -> scrollToTab(k)
+            KeyKind.MIC -> callbacks?.onVoice()
             KeyKind.MODE_NUM, KeyKind.MODE_ABC, KeyKind.MODE_SYM -> setPage(pageOf(k.kind))
             else -> {}
         }
@@ -1465,7 +1582,7 @@ class KeyboardView(context: Context) : View(context) {
             o.reset()
         }
         page = pageOf(k.kind)
-        rows = Layouts.build(page, showEmoji, showGlobe && !showEmoji, keySet, regionCode())
+        rows = buildRows()
         hasSpaceKey = rows.any { r -> r.any { it.kind == KeyKind.SPACE } }
         layoutKeys(width)
         layerDirty = true
@@ -1629,7 +1746,7 @@ class KeyboardView(context: Context) : View(context) {
         p.altSmall = false
         p.altItems = items
         setupStrip(p, items.map { "" }, dp(52f))
-        val first = if (items.first() == ITEM_GLOBE) 0 else items.indexOf(hand)
+        val first = if (items.first() == ITEM_GLOBE) 0 else items.indexOf(hand).coerceAtLeast(0)
         p.altIndex = if (p.altRtl) items.size - 1 - first else first
     }
 
@@ -1758,7 +1875,11 @@ class KeyboardView(context: Context) : View(context) {
         if (y < m.barH && !keySet.pad) {
             if (page == Page.EMOJI && !searchMode) return KeyA11y.SEARCH_PILL
             val slot = if (barShowsSuggestions) barTargetAt(x) else -1
-            return if (slot in 0..2) KeyA11y.SUGGESTION0 + slot else View.NO_ID
+            return when {
+                slot == BAR_CLIP -> KeyA11y.CLIP
+                slot in 0..2 -> KeyA11y.SUGGESTION0 + slot
+                else -> View.NO_ID
+            }
         }
         if (page == Page.EMOJI && y < gridBottom) return View.NO_ID
         return keyAt(x, y)?.let { nodeOf(it) } ?: View.NO_ID
@@ -1784,6 +1905,7 @@ class KeyboardView(context: Context) : View(context) {
         keyOf(id)?.let { return KeyA11y.describe(it.kind, it.label, shiftState, returnLabel) }
         return when {
             KeyA11y.isSuggestion(id) -> if (barShowsSuggestions) suggestions[id - KeyA11y.SUGGESTION0] else null
+            id == KeyA11y.CLIP -> if (barShowsSuggestions) clipLabel?.let { "paste $it" } else null
             id == KeyA11y.SEARCH_PILL -> if (page == Page.EMOJI && !searchMode) "search emoji" else null
             else -> null
         }
@@ -1800,6 +1922,7 @@ class KeyboardView(context: Context) : View(context) {
                 val i = id - KeyA11y.SUGGESTION0
                 Rect((l + slotW * i).toInt(), 0, (l + slotW * (i + 1)).toInt(), m.barH.toInt())
             }
+            id == KeyA11y.CLIP -> Rect((l + dp(8f)).toInt(), dp(7f).toInt(), (l + kbW / 3f - dp(2f)).toInt(), (m.barH - dp(7f)).toInt())
             id == KeyA11y.SEARCH_PILL -> Rect((l + dp(10f)).toInt(), dp(7f).toInt(), (l + kbW - dp(10f)).toInt(), (m.barH - dp(7f)).toInt())
             else -> null
         }
@@ -1827,7 +1950,7 @@ class KeyboardView(context: Context) : View(context) {
             isClickable = true
             isAccessibilityFocused = id == a11yFocus
             addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
-            if (keyOf(id)?.kind == KeyKind.EMOJI && showGlobe) addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_LONG_CLICK)
+            if (keyOf(id)?.kind == KeyKind.EMOJI) addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_LONG_CLICK)
             addAction(
                 if (id == a11yFocus) AccessibilityNodeInfo.AccessibilityAction.ACTION_CLEAR_ACCESSIBILITY_FOCUS
                 else AccessibilityNodeInfo.AccessibilityAction.ACTION_ACCESSIBILITY_FOCUS,
@@ -1836,7 +1959,10 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     private inline fun forEachNode(add: (Int) -> Unit) {
-        if (barShowsSuggestions) for (i in 0..2) if (suggestions[i] != null) add(KeyA11y.SUGGESTION0 + i)
+        if (barShowsSuggestions) {
+            if (clipLabel != null) add(KeyA11y.CLIP)
+            for (i in 0..2) if (suggestions[i] != null) add(KeyA11y.SUGGESTION0 + i)
+        }
         if (page == Page.EMOJI && !searchMode && !keySet.pad) add(KeyA11y.SEARCH_PILL)
         if (keySet.pad) add(KeyA11y.BAR_RETURN)
         for ((r, row) in rows.withIndex()) for ((c, k) in row.withIndex()) if (k.kind != KeyKind.SPACER) add(KeyA11y.keyId(r, c))
@@ -1860,9 +1986,9 @@ class KeyboardView(context: Context) : View(context) {
             }
         }
         AccessibilityNodeInfo.ACTION_CLICK -> activateNode(id).also { if (it) sendNodeEvent(id, AccessibilityEvent.TYPE_VIEW_CLICKED) }
-        // A screen reader has no hold gesture: long click on the emoji key is the globe.
+        // A screen reader has no hold gesture: long click on the emoji key is the globe, or the settings where there is none.
         AccessibilityNodeInfo.ACTION_LONG_CLICK ->
-            if (keyOf(id)?.kind == KeyKind.EMOJI && showGlobe) { callbacks?.onGlobe(); true } else false
+            if (keyOf(id)?.kind == KeyKind.EMOJI) { if (showGlobe) callbacks?.onGlobe() else callbacks?.onSettings(); true } else false
         else -> false
     }
 
@@ -1879,6 +2005,11 @@ class KeyboardView(context: Context) : View(context) {
                 if (!barShowsSuggestions || suggestions[slot] == null) return false
                 click(ClickSynth.LETTER)
                 callbacks?.onSuggestion(slot)
+            }
+            id == KeyA11y.CLIP -> {
+                if (!barShowsSuggestions || clipLabel == null) return false
+                click(ClickSynth.LETTER)
+                callbacks?.onPaste()
             }
             id == KeyA11y.SEARCH_PILL && page == Page.EMOJI && !searchMode -> callbacks?.onEmojiSearch(true)
             else -> return false
@@ -1943,7 +2074,8 @@ class KeyboardView(context: Context) : View(context) {
         const val TAB_SLIDE_MS = 170
         const val GLIDE_START_DISTANCE = 0.95f
         const val GLIDE_START_PATH = 1.4f
-        const val RESULT_SLOTS = 5
+        /** Width of one match in the emoji search bar. */
+        const val SEARCH_CELL_DP = 46f
         const val ONE_HAND_WIDTH = 0.8f
         const val SIDE_SLOP_DP = 12f
         const val LABEL_DP = 16f
@@ -1951,8 +2083,10 @@ class KeyboardView(context: Context) : View(context) {
         const val TRACKPAD_LINE_DP = 24f
         /** The strip cell that switches language. The one-handed cells use the [Hand] values. */
         const val ITEM_GLOBE = Layouts.ITEM_GLOBE
+        const val ITEM_SETTINGS = Layouts.ITEM_SETTINGS
         const val BAR_PILL = 10
         const val BAR_CLOSE = 11
+        const val BAR_CLIP = 12
         const val BAR_RESULT0 = 20
     }
 }

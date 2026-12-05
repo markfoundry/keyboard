@@ -24,6 +24,8 @@ interface Editor {
 interface KeyboardUi {
     fun setShift(state: Int)
     fun setSuggestions(left: String?, center: String?, right: String?, boldCenter: Boolean)
+    /** The copied text on offer in the bar (one short line), or null when there is none. */
+    fun setClip(label: String?) {}
     /** Emoji search on or off, with what has been typed so far and the matching emoji to show in the bar. */
     fun setEmojiSearch(active: Boolean, query: String, results: List<String>)
 }
@@ -58,6 +60,8 @@ data class FieldConfig(
     val textReplace: Boolean = false,
     /** Nothing typed here is kept for later, recent emoji included: false in password and incognito fields. */
     val remember: Boolean = true,
+    /** The bar may offer what was just copied. Off in password fields. */
+    val clipboard: Boolean = false,
     /** The bar offers an emoji for the word being typed ("pizza", "love"). */
     val emojiSuggest: Boolean = false,
 ) {

@@ -1,5 +1,8 @@
 package com.markfoundry.keyboard.ime
 
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.Paint
 import android.inputmethodservice.InputMethodService
@@ -11,7 +14,10 @@ import android.view.View
 import android.view.WindowInsetsController
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.view.inputmethod.InputMethodSubtype
+import android.widget.Toast
 import com.markfoundry.keyboard.Prefs
+import com.markfoundry.keyboard.SettingsActivity
 import com.markfoundry.keyboard.engine.Dictionary
 import com.markfoundry.keyboard.engine.EmojiIndex
 import com.markfoundry.keyboard.engine.GlideGeometry
@@ -50,6 +56,13 @@ class KeyboardService : InputMethodService() {
     private val resetSpaceLabel = Runnable { view?.setSpaceLabel("space") }
     /** The settings screen lives in this process, so a change there reaches a keyboard that is already open. SharedPreferences holds listeners weakly, hence the field. */
     private val prefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> applyPrefs() }
+
+    /** Whether a voice typing keyboard of another app is turned on: (its id, its voice subtype), looked up when a field opens. */
+    private var voiceTarget: Pair<String, InputMethodSubtype>? = null
+    private val clipboard by lazy { getSystemService(ClipboardManager::class.java) }
+    private var shownClip = 0L
+    private var dismissedClip = 0L
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener { if (inputOpen) readClip() }
 
     private val mainHandler = Handler(Looper.getMainLooper())
     /** Lookups for the key just pressed. Nothing slow may run here, or the suggestion bar and glide typing stall. */
@@ -99,7 +112,9 @@ class KeyboardService : InputMethodService() {
         controller = InputController(
             editor, ui, { engines.active?.suggester }, { engines.active?.glide }, { emojiIndex }, user, scheduler, replacements = replacements,
         )
+        clipboard?.addPrimaryClipChangedListener(clipListener)
         controller.emojiPicked = { remember(it) }
+        controller.recentEmoji = ::recentEmoji
         engines.use(currentLanguage())
         runOn(loader) { loadEmoji() }
     }
@@ -151,7 +166,7 @@ class KeyboardService : InputMethodService() {
             v.hapticLevel = prefs.hapticLevel
             v.soundOn = prefs.sound
             v.previewOn = prefs.preview
-            v.setKeyConfig(emoji = true, globe = showGlobe())
+            v.setKeyConfig(emoji = true, globe = showGlobe(), mic = micOn())
         }
         if (inputOpen) {
             val now = FieldRules.config(fieldInputType, fieldImeOptions, typingPrefs())
@@ -165,6 +180,67 @@ class KeyboardService : InputMethodService() {
     }
 
     private fun showGlobe() = prefs.hinglish || shouldOfferSwitchingToNextInputMethod()
+
+    /** The mic key shows where the phone has a voice typing keyboard turned on, in fields that are not private. */
+    private fun micOn() = prefs.voice && config.remember && voiceTarget != null
+
+    /** An enabled keyboard of another app that does voice typing (an input method with a "voice" subtype), if any. */
+    private fun findVoiceTarget(): Pair<String, InputMethodSubtype>? {
+        val imm = getSystemService(InputMethodManager::class.java) ?: return null
+        for (info in imm.enabledInputMethodList) {
+            if (info.packageName == packageName) continue
+            for (st in imm.getEnabledInputMethodSubtypeList(info, true)) if (st.mode == "voice") return info.id to st
+        }
+        return null
+    }
+
+    @Suppress("DEPRECATION") // the way to hand over to one named keyboard
+    private fun startVoice() {
+        val target = findVoiceTarget().also { voiceTarget = it }
+        if (target == null) {
+            Toast.makeText(this, "No voice typing keyboard is turned on", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (debuggable) Log.d(TAG, "startVoice: ${target.first}")
+        try {
+            switchInputMethod(target.first, target.second)
+        } catch (e: Exception) {
+            Log.w(TAG, "startVoice: ${e.message}")
+            Toast.makeText(this, "Voice typing could not start", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun openSettings() {
+        try {
+            startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            requestHideSelf(0)
+        } catch (e: Exception) {
+            Log.w(TAG, "openSettings: ${e.message}")
+        }
+    }
+
+    /**
+     * Offers the text just copied in the bar: only plain text, only while it is fresh, never one the app marked
+     * sensitive (a password manager's copy), and not one already pasted from the bar.
+     */
+    private fun readClip() {
+        val cm = clipboard ?: return
+        if (!prefs.clipboard || !config.clipboard) { controller.setClip(null, 0); return }
+        try {
+            val d = cm.primaryClipDescription
+            if (d == null || !d.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN)) { controller.setClip(null, 0); return }
+            val age = System.currentTimeMillis() - d.timestamp
+            val sensitive = d.extras?.getBoolean(EXTRA_IS_SENSITIVE, false) == true
+            if (debuggable) Log.d(TAG, "readClip: age=$age sensitive=$sensitive dismissed=${d.timestamp == dismissedClip}")
+            if (sensitive || d.timestamp == dismissedClip || age !in -CLIP_SKEW_MS..CLIP_FRESH_MS) { controller.setClip(null, 0); return }
+            val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
+            shownClip = d.timestamp
+            controller.setClip(text, CLIP_FRESH_MS - age.coerceAtLeast(0))
+        } catch (e: Exception) { // not allowed to read it just now (no focus): nothing is offered
+            Log.w(TAG, "readClip: ${e.javaClass.simpleName}")
+            controller.setClip(null, 0)
+        }
+    }
 
     /** Light or dark buttons in the navigation bar under the keys, following the keyboard's theme, not the app's. */
     private fun applyNavBar() {
@@ -209,6 +285,9 @@ class KeyboardService : InputMethodService() {
             override fun onDelete(byWord: Boolean) = controller.onDelete(byWord)
             override fun onCursorMove(steps: Int) = controller.onCursorMove(steps)
             override fun onCursorMoveLines(lines: Int) = controller.onCursorMoveLines(lines)
+            override fun onVoice() = startVoice()
+            override fun onPaste() { if (controller.onPaste()) dismissedClip = shownClip }
+            override fun onSettings() = openSettings()
             override fun onDeleteReach(words: Int, lines: Int) = controller.onDeleteReach(words, lines)
             override fun onDeleteReachEnd(commit: Boolean) = controller.onDeleteReachEnd(commit)
             override fun onShiftHold(held: Boolean) = controller.onShiftHold(held)
@@ -247,6 +326,8 @@ class KeyboardService : InputMethodService() {
         // The controller goes first: it drops a stale emoji search on a new field, and the view then resets its own page.
         controller.startInput(config, info.initialSelStart, info.initialSelEnd, restarting)
         engines.use(currentLanguage())
+        voiceTarget = findVoiceTarget()
+        readClip()
         view?.let { v ->
             v.hapticsOn = prefs.haptics
             v.hapticLevel = prefs.hapticLevel
@@ -255,7 +336,7 @@ class KeyboardService : InputMethodService() {
             v.previewOn = prefs.preview
             v.setLook(prefs.theme, prefs.heightScale)
             v.refreshTheme()
-            v.setKeyConfig(emoji = true, globe = showGlobe())
+            v.setKeyConfig(emoji = true, globe = showGlobe(), mic = micOn())
             v.setKeySet(FieldRules.keySet(info.inputType))
             v.setOneHanded(prefs.oneHanded)
             // Apps restart input all the time. Only a genuinely new field resets the page, so someone typing numbers
@@ -293,6 +374,7 @@ class KeyboardService : InputMethodService() {
     override fun onEvaluateFullscreenMode() = false
 
     override fun onDestroy() {
+        clipboard?.removePrimaryClipChangedListener(clipListener)
         prefs.stopListening(prefsListener)
         worker.shutdown()
         loader.shutdown()
@@ -342,5 +424,10 @@ class KeyboardService : InputMethodService() {
         const val USER_WORDS_FILE = "user_words.txt"
         const val MAX_RECENTS = 30
         const val SPACE_LABEL_MS = 1500L
+        /** How long a copy is offered, and how far a clock that disagrees with the copy's time is forgiven. */
+        const val CLIP_FRESH_MS = 5 * 60_000L
+        const val CLIP_SKEW_MS = 60_000L
+        /** The extra apps put on a copy that must not be shown (a password); the constant is API 33, the key is older. */
+        const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
     }
 }

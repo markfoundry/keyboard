@@ -2,7 +2,7 @@ package com.markfoundry.keyboard.ui
 
 import com.markfoundry.keyboard.engine.GlideGeometry
 
-enum class KeyKind { CHAR, SHIFT, DELETE, SPACE, RETURN, GLOBE, EMOJI, TAB, MODE_NUM, MODE_ABC, MODE_SYM, SPACER }
+enum class KeyKind { CHAR, SHIFT, DELETE, SPACE, RETURN, GLOBE, EMOJI, TAB, MODE_NUM, MODE_ABC, MODE_SYM, SPACER, MIC }
 
 object Page {
     const val LETTERS = 0
@@ -116,11 +116,17 @@ object Strip {
 object Layouts {
     /** The cell of the emoji key's strip that switches language; the other cells carry [Hand] values. */
     const val ITEM_GLOBE = 3
+    /** The cell that opens the keyboard's settings. */
+    const val ITEM_SETTINGS = 4
 
-    /** What the held emoji key offers, nearest the key first: the globe, then left, normal and right where one hand applies. */
+    /**
+     * What the held emoji key offers, nearest the key first: the globe, then left, normal and right where one hand
+     * applies, and last the settings, so letting go at once never lands there.
+     */
     fun emojiStripItems(globe: Boolean, oneHanded: Boolean): IntArray = buildList {
         if (globe) add(ITEM_GLOBE)
         if (oneHanded) { add(Hand.LEFT); add(Hand.NONE); add(Hand.RIGHT) }
+        add(ITEM_SETTINGS)
     }.toIntArray()
 
     private val ALTS = mapOf(
@@ -171,7 +177,7 @@ object Layouts {
      * (the address bar is also a search box, so a space has to be typeable); the dot offers .com and the other endings
      * when held, and the slash is on the numbers page.
      */
-    private fun bottomRow(mode: KeyKind, modeLabel: String, showEmoji: Boolean, showGlobe: Boolean, kind: FieldKind, region: String): List<Key> {
+    private fun bottomRow(mode: KeyKind, modeLabel: String, showEmoji: Boolean, showGlobe: Boolean, kind: FieldKind, region: String, showMic: Boolean): List<Key> {
         val row = ArrayList<Key>(6)
         var used = 2.5f
         val modeWeight = if (showEmoji || showGlobe) 1.25f else 1.5f
@@ -188,7 +194,11 @@ object Layouts {
                 row += Key(KeyKind.SPACE, "space", left - 1.25f)
                 row += Key(KeyKind.CHAR, ".", 1.25f, dotEndings(region), altsOnly = true)
             }
-            else -> row += Key(KeyKind.SPACE, "space", left)
+            // The microphone sits right of the space bar, taking its width from it, in plain text fields only.
+            else -> if (showMic) {
+                row += Key(KeyKind.SPACE, "space", left - 1.25f)
+                row += Key(KeyKind.MIC, "", 1.25f)
+            } else row += Key(KeyKind.SPACE, "space", left)
         }
         row += Key(KeyKind.RETURN, "return", 2.5f)
         return row
@@ -219,24 +229,24 @@ object Layouts {
         )
     }
 
-    fun build(page: Int, showEmoji: Boolean, showGlobe: Boolean, keys: KeySet = KeySet.TEXT, region: String = ""): List<List<Key>> = when {
+    fun build(page: Int, showEmoji: Boolean, showGlobe: Boolean, keys: KeySet = KeySet.TEXT, region: String = "", showMic: Boolean = false): List<List<Key>> = when {
         keys.kind == FieldKind.NUMBER -> numberPad(keys)
         keys.kind == FieldKind.PHONE -> phonePad()
-        else -> buildPage(page, showEmoji, showGlobe, keys, region)
+        else -> buildPage(page, showEmoji, showGlobe, keys, region, showMic)
     }
 
-    private fun buildPage(page: Int, showEmoji: Boolean, showGlobe: Boolean, keys: KeySet, region: String): List<List<Key>> = when (page) {
+    private fun buildPage(page: Int, showEmoji: Boolean, showGlobe: Boolean, keys: KeySet, region: String, showMic: Boolean): List<List<Key>> = when (page) {
         Page.NUMBERS -> listOf(
             chars("1234567890"),
             chars("-/:;()$&@\""),
             listOf(Key(KeyKind.MODE_SYM, "#+=", 1.5f)) + chars(".,?!'", 1.4f) + Key(KeyKind.DELETE, "", 1.5f),
-            bottomRow(KeyKind.MODE_ABC, "ABC", showEmoji, showGlobe, keys.kind, region),
+            bottomRow(KeyKind.MODE_ABC, "ABC", showEmoji, showGlobe, keys.kind, region, showMic),
         )
         Page.SYMBOLS -> listOf(
             chars("[]{}#%^*+="),
             chars("_\\|~<>€£¥•"),
             listOf(Key(KeyKind.MODE_NUM, "123", 1.5f)) + chars(".,?!'", 1.4f) + Key(KeyKind.DELETE, "", 1.5f),
-            bottomRow(KeyKind.MODE_ABC, "ABC", showEmoji, showGlobe, keys.kind, region),
+            bottomRow(KeyKind.MODE_ABC, "ABC", showEmoji, showGlobe, keys.kind, region, showMic),
         )
         // The emoji grid is drawn by the view; only the bottom row (ABC, the tabs, delete) is made of keys.
         Page.EMOJI -> listOf(
@@ -249,7 +259,7 @@ object Layouts {
             chars("qwertyuiop"),
             listOf(spacer(0.5f)) + chars("asdfghjkl") + spacer(0.5f),
             listOf(Key(KeyKind.SHIFT, "", 1.3f), spacer(0.2f)) + chars("zxcvbnm") + spacer(0.2f) + Key(KeyKind.DELETE, "", 1.3f),
-            bottomRow(KeyKind.MODE_NUM, "123", showEmoji, showGlobe, keys.kind, region),
+            bottomRow(KeyKind.MODE_NUM, "123", showEmoji, showGlobe, keys.kind, region, showMic),
         )
     }
 
