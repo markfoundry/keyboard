@@ -791,7 +791,7 @@ class SettingsActivity : Activity() {
 
         val CREDITS = listOf(
             Credit(
-                "Word list: The Android Open Source Project (LatinIME), copyright 2008",
+                "Word lists: The Android Open Source Project (LatinIME)",
                 "Apache License 2.0", "https://www.apache.org/licenses/LICENSE-2.0",
                 "filtered by frequency and repacked into a compact file.",
             ),
