@@ -183,6 +183,8 @@ class KeyboardView(context: Context) : View(context) {
         /** The press began in the system's gesture zone under the keys: its click and first delete wait until it is clearly a key press. */
         var deferred = false
         var downDone = false
+        /** Slid off a page key onto the page it opens: the page to go back to on release, or -1. */
+        var slideFrom = -1
 
         var alt: List<String>? = null
         var altIndex = 0
@@ -208,13 +210,14 @@ class KeyboardView(context: Context) : View(context) {
 
         fun reset() {
             active = false; key = null; barTarget = -1; grid = false; emoji = null; dragging = false
-            cursorMode = false; pad.reset(); longFired = false; deleteCount = 0; deferred = false; downDone = false
+            cursorMode = false; pad.reset(); longFired = false; deleteCount = 0; deferred = false; downDone = false; slideFrom = -1
             alt = null; altIndex = 0; altEmoji = false; altSmall = false; altHand = false; arrow = false
             noGlide = false; glide = false; pathLen = 0f; gn = 0
         }
     }
 
     private val ptrs = Array(MAX_POINTERS) { Ptr(this) }
+    private val chord = ShiftChord()
 
     init {
         val fonts = Fonts.get(context)
@@ -373,6 +376,7 @@ class KeyboardView(context: Context) : View(context) {
     /** Forgets every finger that is down: no key stays pressed and no timer (held delete above all) keeps running. */
     private fun dropTouches() {
         if (ptrs.any { it.active && it.glide }) callbacks?.onGlideCancel() // the controller must not wait for its end
+        endChord()
         ptrs.forEach { cancelTimers(it); it.reset() }
         rows.forEach { r -> r.forEach { it.pressed = false } }
         barReturn.pressed = false
@@ -1009,7 +1013,7 @@ class KeyboardView(context: Context) : View(context) {
      */
     private fun releaseEarly(o: Ptr) {
         val k = o.key ?: return
-        if (o.alt != null || o.cursorMode || o.longFired) return
+        if (o.alt != null || o.cursorMode || o.longFired || o.slideFrom >= 0) return
         if (k.kind != KeyKind.CHAR && k.kind != KeyKind.SPACE) return
         cancelTimers(o)
         keyUp(o, k, cancel = false)
@@ -1032,6 +1036,7 @@ class KeyboardView(context: Context) : View(context) {
                 if (k.alts.isNotEmpty()) handler.postDelayed(p.longRun, LONG_PRESS_MS)
                 if (canGlide(p)) addPoint(p, x, y)
             }
+            KeyKind.SHIFT -> chord.shiftDown()
             else -> {}
         }
         invalidate()
@@ -1081,7 +1086,13 @@ class KeyboardView(context: Context) : View(context) {
             invalidate()
             return
         }
+        if (p.slideFrom >= 0) { slideMove(p, x, y); return }
         val k = p.key ?: return
+        if (isPageKey(k)) {
+            val moved = Math.hypot((x - p.downX).toDouble(), (y - p.downY).toDouble()) > touchSlop
+            if (moved && canSlide()) keyAt(x, y)?.let { if (it !== k) startSlide(p, k, x, y) }
+            return
+        }
         if (k.kind != KeyKind.CHAR) return
         if (canGlide(p)) {
             addPoint(p, x, y)
@@ -1137,6 +1148,7 @@ class KeyboardView(context: Context) : View(context) {
                 else callbacks?.onGlideEnd(p.gx, p.gy, p.gn, glideGeo)
                 invalidate()
             }
+            p.slideFrom >= 0 -> slideUp(p, cancel)
             k != null -> keyUp(p, k, cancel)
         }
         p.reset()
@@ -1179,21 +1191,13 @@ class KeyboardView(context: Context) : View(context) {
         val wasCursor = p.cursorMode
         val chars = p.alt
         if (!cancel && !p.downDone) downEffects(p, k)
+        if (k.kind == KeyKind.SHIFT) { shiftUp(p, cancel); invalidate(); return }
         if (!cancel && !wasCursor) {
-            if (chars != null) {
-                if (p.altHand) chooseHand(HAND_ORDER[p.altIndex]) else callbacks?.onText(chars[p.altIndex])
-            } else when (k.kind) {
-                KeyKind.CHAR -> callbacks?.onText(k.label)
-                KeyKind.SHIFT -> callbacks?.onShift()
-                KeyKind.SPACE -> if (!p.longFired) callbacks?.onSpace()
-                KeyKind.RETURN -> callbacks?.onReturn()
-                KeyKind.GLOBE -> if (!p.longFired) callbacks?.onGlobe()
-                KeyKind.EMOJI -> if (searchMode) callbacks?.onEmojiSearch(false) else setPage(Page.EMOJI)
-                KeyKind.TAB -> scrollToTab(k)
-                KeyKind.MODE_NUM -> setPage(Page.NUMBERS)
-                KeyKind.MODE_ABC -> setPage(Page.LETTERS)
-                KeyKind.MODE_SYM -> setPage(Page.SYMBOLS)
-                else -> {}
+            when {
+                chars != null -> if (p.altHand) chooseHand(HAND_ORDER[p.altIndex]) else typeText(chars[p.altIndex])
+                // A held space became the trackpad and a held globe opened the keyboard list: neither acts again.
+                p.longFired && (k.kind == KeyKind.SPACE || k.kind == KeyKind.GLOBE) -> {}
+                else -> perform(k)
             }
         }
         if (wasCursor) {
@@ -1201,6 +1205,107 @@ class KeyboardView(context: Context) : View(context) {
             layerDirty = true
         }
         invalidate()
+    }
+
+    /** What a key does when it is let go. Delete is the exception: it acts as it goes down (see [downEffects]). */
+    private fun perform(k: Key) {
+        when (k.kind) {
+            KeyKind.CHAR -> typeText(k.label)
+            KeyKind.SHIFT -> callbacks?.onShift()
+            KeyKind.SPACE -> callbacks?.onSpace()
+            KeyKind.RETURN -> callbacks?.onReturn()
+            KeyKind.GLOBE -> callbacks?.onGlobe()
+            KeyKind.EMOJI -> if (searchMode) callbacks?.onEmojiSearch(false) else setPage(Page.EMOJI)
+            KeyKind.TAB -> scrollToTab(k)
+            KeyKind.MODE_NUM, KeyKind.MODE_ABC, KeyKind.MODE_SYM -> setPage(pageOf(k.kind))
+            else -> {}
+        }
+    }
+
+    /** Text from a key. The first character typed while another finger holds shift starts a shift chord. */
+    private fun typeText(s: String) {
+        if (chord.charTyped()) {
+            if (debug) Log.d(TAG, "typeText: shift hold starts")
+            callbacks?.onShiftHold(true)
+        }
+        callbacks?.onText(s)
+    }
+
+    /**
+     * Shift lifted. Without a chord it is a tap, as always. After a chord it restores the earlier shift state instead;
+     * letters still held were typed during the hold, so they go in first, as capitals.
+     */
+    private fun shiftUp(p: Ptr, cancel: Boolean) {
+        if (!cancel && chord.held) for (o in ptrs) if (o !== p && o.active) releaseEarly(o)
+        when (chord.shiftUp(cancel)) {
+            ShiftChord.TAP -> callbacks?.onShift()
+            ShiftChord.END -> {
+                if (debug) Log.d(TAG, "shiftUp: shift hold ends")
+                callbacks?.onShiftHold(false)
+            }
+        }
+    }
+
+    private fun endChord() {
+        if (chord.drop()) callbacks?.onShiftHold(false)
+    }
+
+    // ---- sliding off a page key ----
+
+    private fun isPageKey(k: Key) = k.kind == KeyKind.MODE_NUM || k.kind == KeyKind.MODE_ABC || k.kind == KeyKind.MODE_SYM
+
+    private fun pageOf(kind: KeyKind) = when (kind) {
+        KeyKind.MODE_NUM -> Page.NUMBERS
+        KeyKind.MODE_SYM -> Page.SYMBOLS
+        else -> Page.LETTERS
+    }
+
+    /** The typing pages only: not the emoji page, the pads or emoji search. */
+    private fun canSlide() = !searchMode && !keySet.pad && page != Page.EMOJI
+
+    /**
+     * The finger left the page key it pressed: open that page under it, without letting go. Releasing on a key of the
+     * new page types it and comes back, as on the iPhone; a plain tap still just changes page.
+     */
+    private fun startSlide(p: Ptr, k: Key, x: Float, y: Float) {
+        k.pressed = false
+        val from = page
+        // Other fingers belong to keys that are about to go; they are dropped quietly.
+        for (o in ptrs) if (o !== p && o.active) {
+            if (o.glide) callbacks?.onGlideCancel()
+            if (o.key?.kind == KeyKind.SHIFT) endChord()
+            cancelTimers(o)
+            o.reset()
+        }
+        page = pageOf(k.kind)
+        rows = Layouts.build(page, showEmoji, showGlobe && !globeInStrip, keySet)
+        hasSpaceKey = rows.any { r -> r.any { it.kind == KeyKind.SPACE } }
+        layoutKeys(width)
+        layerDirty = true
+        p.slideFrom = from
+        p.key = null
+        slideMove(p, x, y)
+        invalidate()
+    }
+
+    /** Only letters, digits, symbols and space are offered while sliding; other keys do nothing there. */
+    private fun slideMove(p: Ptr, x: Float, y: Float) {
+        val nk = keyAt(x, y)?.takeIf { it.kind == KeyKind.CHAR || it.kind == KeyKind.SPACE }
+        if (nk === p.key) return
+        p.key?.pressed = false
+        nk?.pressed = true
+        p.key = nk
+        invalidate()
+    }
+
+    private fun slideUp(p: Ptr, cancel: Boolean) {
+        val k = p.key
+        k?.pressed = false
+        if (!cancel && k != null) {
+            feedback(k)
+            if (k.kind == KeyKind.SPACE) callbacks?.onSpace() else typeText(k.label)
+        }
+        setPage(p.slideFrom)
     }
 
     private fun scrollToTab(k: Key) {
