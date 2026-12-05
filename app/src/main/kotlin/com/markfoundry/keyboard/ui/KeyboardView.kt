@@ -190,8 +190,13 @@ class KeyboardView(context: Context) : View(context) {
     init {
         updateMetrics()
         setOnApplyWindowInsetsListener { _, insets ->
-            val bottom = insets.getInsets(WindowInsets.Type.navigationBars()).bottom
-            if (debug) Log.d(TAG, "insets: navBottom=$bottom systemBottom=${insets.getInsets(WindowInsets.Type.systemBars()).bottom} density=$density")
+            // Gesture navigation can report its bar as hidden, and getInsets() then says 0 while the home bar and the
+            // system's hide-keyboard arrow are still drawn over the bottom row. Ignore visibility, and also keep
+            // clear of the gesture zone itself.
+            val nav = insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom
+            val gesture = insets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom
+            val bottom = maxOf(nav, gesture)
+            if (debug) Log.d(TAG, "insets: nav=$nav (visible ${insets.getInsets(WindowInsets.Type.navigationBars()).bottom}) gesture=$gesture density=$density")
             if (bottom != navInset) { navInset = bottom; requestLayout() }
             insets
         }
