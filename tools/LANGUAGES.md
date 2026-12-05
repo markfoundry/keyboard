@@ -31,20 +31,20 @@ files are still built exactly as before: `sha256` of `en_US.bin`, `en_US.whiteli
 
 | Language | Words | From sentences | .bin KB | .next.bin KB | Known tokens | AOSP list alone | Next word in top 3 | Typo top-1 | Typo top-3 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| es | 42,420 | 7,113 | 654 | 202 | 95.0% (96.8%) | 93.1% | 24.3% | 88.7% | 97.7% |
-| fr | 47,820 | 9,245 | 765 | 188 | 97.7% (98.0%) | 94.4% | 27.2% | 85.6% | 96.8% |
-| de | 48,656 | 13,727 | 1,017 | 185 | 96.7% (96.9%) | 91.3% | 22.1% | 85.9% | 96.6% |
-| pt_BR | 42,993 | 5,600 | 673 | 205 | 97.9% (98.0%) | 93.1% | 25.6% | 87.9% | 97.5% |
-| it | 52,460 | 8,636 | 836 | 156 | 98.3% (98.5%) | 94.1% | 28.5% | 87.7% | 97.1% |
-| nl | 38,575 | 1,750 | 635 | 112 | 97.6% (97.7%) | 96.0% | 26.2% | 87.5% | 97.0% |
-| tr | 70,170 | 10,860 | 1,171 | 186 | 86.6% (90.1%) | 81.0% | 23.8% | 84.4% | 94.6% |
-| pl | 70,505 | 2,068 | 1,161 | 117 | 92.2% (92.1%) | 86.9% | 21.6% | 89.4% | 97.6% |
-| sv | 48,102 | 334 | 796 | 57 | 96.5% (96.5%) | 95.6% | 27.5% | 87.2% | 96.9% |
-| ro | 55,236 | 1,056 | 859 | 63 | 94.0% (94.4%) | 89.5% | 25.1% | 87.0% | 96.7% |
-| cs | 56,777 | 1,317 | 903 | 81 | 91.6% (92.7%) | 88.3% | 22.0% | 85.6% | 95.2% |
-| da | 43,844 | 626 | 721 | 77 | 95.9% (95.9%) | 94.1% | 28.4% | 85.5% | 96.1% |
-| nb | 40,571 | 73 | 657 | 32 | 96.5% (96.4%) | 95.9% | 25.6% | 84.9% | 96.5% |
-| fi | 64,933 | 3,149 | 1,128 | 128 | 84.6% (87.4%) | 80.4% | 23.2% | 87.7% | 96.7% |
+| es | 42,420 | 7,113 | 654 | 202 | 95.0% (96.8%) | 93.1% | 24.3% | 89.1% | 97.9% |
+| fr | 47,820 | 9,245 | 765 | 188 | 97.7% (98.0%) | 94.4% | 27.2% | 87.6% | 97.2% |
+| de | 48,656 | 13,727 | 1,017 | 185 | 96.7% (96.9%) | 91.3% | 22.1% | 87.3% | 96.9% |
+| pt_BR | 42,993 | 5,600 | 673 | 205 | 97.9% (98.0%) | 93.1% | 25.6% | 88.9% | 97.5% |
+| it | 52,460 | 8,636 | 836 | 156 | 98.3% (98.5%) | 94.1% | 28.5% | 88.5% | 97.5% |
+| nl | 38,575 | 1,750 | 635 | 112 | 97.6% (97.7%) | 96.0% | 26.2% | 88.5% | 97.4% |
+| tr | 70,170 | 10,860 | 1,171 | 186 | 86.6% (90.1%) | 81.0% | 23.8% | 88.6% | 97.5% |
+| pl | 70,505 | 2,068 | 1,161 | 117 | 92.2% (92.1%) | 86.9% | 21.6% | 91.7% | 98.3% |
+| sv | 48,102 | 334 | 796 | 57 | 96.5% (96.5%) | 95.6% | 27.5% | 88.7% | 97.4% |
+| ro | 55,236 | 1,056 | 859 | 63 | 94.0% (94.4%) | 89.5% | 25.1% | 88.7% | 97.3% |
+| cs | 56,777 | 1,317 | 903 | 81 | 91.6% (92.7%) | 88.3% | 22.0% | 89.9% | 97.7% |
+| da | 43,844 | 626 | 721 | 77 | 95.9% (95.9%) | 94.1% | 28.4% | 87.4% | 96.7% |
+| nb | 40,571 | 73 | 657 | 32 | 96.5% (96.4%) | 95.9% | 25.6% | 86.4% | 96.8% |
+| fi | 64,933 | 3,149 | 1,128 | 128 | 84.6% (87.4%) | 80.4% | 23.2% | 90.0% | 97.8% |
 | **total** | | | 11,974 | 1,790 | | | | | |
 
 Added in total: 14.09 MB (13.44 MiB).
@@ -163,14 +163,20 @@ Spot-checks of the next-word tables (the three words offered after each word; `(
 
 Typo benchmark (`LanguageBenchmark.kt`, opt-in): for the 1,500 most frequent words of 4 to 12 letters of each dictionary, a
 seeded set of typos (adjacent-key substitution, deletion, insertion of a neighbouring key, swap of two letters, and the
-accent-dropped spelling), skipping typos that are themselves words; 5,700 to 6,500 typos per language. English scores 86.7% / 96.9%
-on the same test, so the new languages are within a few points of it. Accent-dropped spellings are where they differ (top-1, top-3):
-es 97 / 99, fr 97 / 99, nl 100 / 100, but pl 76 / 93, tr 75 / 81, cs 69 / 83, da 70 / 90, nb 74 / 92: the engine only knows that
-`é` is close to `e` (see the list below), so `ł`, `ş`, `ø`, `č` and the like cost a full substitution.
+accent-dropped spelling), skipping typos that are themselves words; 5,700 to 6,500 typos per language. English scores 88.0% / 97.3%
+on the same test, so the new languages are within a few points of it. Accent-dropped spellings (top-1, top-3):
+es 100 / 100, fr 97 / 100, nl 100 / 100, pl 98 / 100, tr 100 / 100, cs 97 / 100, but da 91 / 95 and nb 93 / 96, the two with the
+weakest accent handling.
+
+Until 2026-12-05 evening this test built the Suggester without its language, so it measured QWERTY costs, no accent search and
+English lowercasing, not what ships. The columns above now come from the engine as it ships (Suggester given `Languages.byId`): each
+language is 0.5 to 4.2 points better than the figures written here before (tr 84.4 / 94.6 then, 88.6 / 97.5 now) and the
+accent-dropped spellings are far better (they read pl 76 / 93, tr 75 / 81, cs 69 / 83, da 70 / 90, nb 74 / 92 then). The floors
+were recomputed from the new figures by the same rule.
 
 Each word has its own seed. With one seed for the whole run, taking a single word out of a list moved the typos of every word
 after it, and scores shifted by up to 0.7 points for no reason (the fix round of 2026-12-05 first read tr top-1 84.7 to 84.0, sv
-87.4 to 87.0, it 87.2 to 86.8, pt_BR top-3 97.7 to 97.2). With per-word seeds the lists before and after that round score within
+87.4 to 87.0, it 87.2 to 86.8, pt_BR top-3 97.7 to 97.2). With per-word seeds the lists before and after that round score (measured before the change above) within
 0.1 point of each other, top-1 and top-3, in every language (es 88.8 / 97.8 to 88.7 / 97.7, tr 84.5 / 94.7 to 84.4 / 94.6).
 
 The floors in the test (top-1 minus 5 points, top-3 minus 3, of the whole numbers measured) guard the engine and its key handling, not the
@@ -285,11 +291,12 @@ Known limits (left as they are):
 
 For the code that loads these:
 
-- **Accent folding.** `TypingCost.base()` knows only `àáâäçèéêëîïñóôöùúûü`. Missing: `í ì ò ý ã õ å ø æ ß ł ą ę ś ź ż ć ń ğ ı ş ș ț ă č ě ř š ž ů ď ť ň`.
-  Typing the plain letter for those costs a full substitution, and `ı`/`i` costs the same. Proximity is QWERTY only, so AZERTY
-  `a`/`q` and QWERTZ `y`/`z` slips are priced as far keys. I did not add accent-stripped duplicates to the lists to hide this.
-- **Turkish capital I.** `Suggester` lowercases with Kotlin's root-locale `lowercase()`: a capital `I` becomes `i`, so `Işık` at a
-  sentence start is looked up as `işık`. The dictionary keys follow Turkish rules (`ışık`). A Turkish locale for `lowercase()` fixes it.
+- **Accent folding (fixed by the languages work).** `Letters.fold` maps each accented letter of the shipped alphabets to its plain letter and
+  `TypingCost.substitution` prices the plain letter for an accented one as the cheapest slip there is, in every language; the
+  Suggester's accent search puts accents back. Proximity follows each language's own layout (`LetterLayout`: AZERTY, QWERTZ, Turkish Q,
+  Nordic), so `a`/`q` on AZERTY and `y`/`z` on QWERTZ are neighbours. Dropped accents are still not duplicated into the lists.
+- **Turkish capital I (fixed).** The Suggester lowercases with the language's own rules (`lang.lower`) and a correction carries its
+  dictionary id, so `Işık` at a sentence start is found as `ışık` and autocorrect applies (`LanguageTypingTest`).
 - **Turkish apostrophes.** Names take suffixes after an apostrophe (`Tom'un`, `Boston'a`): 5,428 tokens in the held-out sentences,
   3% of their words, 3,256 with a known word after the apostrophe. None can be in a dictionary, so the keyboard sees unknown
   words. Stripping the suffix before the lookup would fix it. Much rarer in `fr` and `it`: elided forms the list lacks

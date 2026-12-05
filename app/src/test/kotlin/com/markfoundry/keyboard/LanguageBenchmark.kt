@@ -1,6 +1,7 @@
 package com.markfoundry.keyboard
 
 import com.markfoundry.keyboard.engine.Dictionary
+import com.markfoundry.keyboard.engine.Languages
 import com.markfoundry.keyboard.engine.NextWords
 import com.markfoundry.keyboard.engine.Suggester
 import com.markfoundry.keyboard.engine.UserWords
@@ -25,7 +26,7 @@ import java.util.Random
  * Opt-in because it builds a suggestion index per language: LANGUAGE_BENCH=1 ./gradlew testDebugUnitTest --tests '*LanguageBenchmark.typoBenchmark' --no-build-cache
  * (the variable is not a Gradle input, so without --no-build-cache a cached result of an earlier run can be replayed; add --rerun when nothing else changed)
  * The report goes to the console and to tmp/language-bench.txt. The floors below are what the run measured on
- * 2026-12-05 minus a margin, so a change that makes a language clearly worse fails; they are not goals.
+ * 2026-12-05 (after the Suggester was given its language here) minus a margin, so a change that makes a language clearly worse fails; they are not goals.
  */
 class LanguageBenchmark {
     private val dir = File("src/main/assets/dict")
@@ -51,27 +52,28 @@ class LanguageBenchmark {
     }
 
     /**
-     * Lowest top-1 and top-3 percentages a language may score: the measured whole number minus 5 and 3 points. The run
-     * found (top-1 / top-3): en_US 86.7 / 96.9, es 88.7 / 97.7, fr 85.6 / 96.8, de 85.9 / 96.6, pt_BR 87.9 / 97.5,
-     * it 87.7 / 97.1, nl 87.5 / 97.0, tr 84.4 / 94.6, pl 89.4 / 97.6, sv 87.2 / 96.9, ro 87.0 / 96.7, cs 85.6 / 95.2,
-     * da 85.5 / 96.1, nb 84.9 / 96.5, fi 87.7 / 96.7.
+     * Lowest top-1 and top-3 percentages a language may score: the measured whole number minus 5 and 3 points.
+     * The run found (top-1 / top-3), with the engine as it ships (the language's own layout, accent search and
+     * lowercasing): en_US 88.0 / 97.3, es 89.1 / 97.9, fr 87.6 / 97.2, de 87.3 / 96.9, pt_BR 88.9 / 97.5, it
+     * 88.5 / 97.5, nl 88.5 / 97.4, tr 88.6 / 97.5, pl 91.7 / 98.3, sv 88.7 / 97.4, ro 88.7 / 97.3, cs 89.9 /
+     * 97.7, da 87.4 / 96.7, nb 86.4 / 96.8, fi 90.0 / 97.8.
      */
     private val floors: Map<String, Pair<Double, Double>> = mapOf(
-        "cs" to (80.0 to 92.0),
-        "da" to (80.0 to 93.0),
-        "de" to (80.0 to 93.0),
-        "en_US" to (81.0 to 93.0),
-        "es" to (83.0 to 94.0),
-        "fi" to (82.0 to 93.0),
-        "fr" to (80.0 to 93.0),
-        "it" to (82.0 to 94.0),
-        "nb" to (79.0 to 93.0),
-        "nl" to (82.0 to 94.0),
-        "pl" to (84.0 to 94.0),
-        "pt_BR" to (82.0 to 94.0),
-        "ro" to (82.0 to 93.0),
-        "sv" to (82.0 to 93.0),
-        "tr" to (79.0 to 91.0),
+        "cs" to (84.0 to 94.0),
+        "da" to (82.0 to 93.0),
+        "de" to (82.0 to 93.0),
+        "en_US" to (83.0 to 94.0),
+        "es" to (84.0 to 94.0),
+        "fi" to (85.0 to 94.0),
+        "fr" to (82.0 to 94.0),
+        "it" to (83.0 to 94.0),
+        "nb" to (81.0 to 93.0),
+        "nl" to (83.0 to 94.0),
+        "pl" to (86.0 to 95.0),
+        "pt_BR" to (83.0 to 94.0),
+        "ro" to (83.0 to 94.0),
+        "sv" to (83.0 to 94.0),
+        "tr" to (83.0 to 94.0),
     )
 
     private class Typo(val kind: String, val typed: String, val target: String)
@@ -182,7 +184,7 @@ class LanguageBenchmark {
         val dict = Dictionary.load(File(dir, "$id.bin").inputStream())
         val next = File(dir, "$id.next.bin").takeIf { it.exists() }?.let { NextWords.load(it.inputStream(), dict.crc, dict.size) }
         val whitelist = if (id == "en_US") Assets.whitelist else emptyMap()
-        val suggester = Suggester(dict, whitelist, UserWords(null), next)
+        val suggester = Suggester(dict, whitelist, UserWords(null), next, Languages.byId(id)) // the engine as it ships: layout, accents, lowercasing
 
         val targets = frequentWords(dict, WORDS)
         val typos = ArrayList<Typo>()
