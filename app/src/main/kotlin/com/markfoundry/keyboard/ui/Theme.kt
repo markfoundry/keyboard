@@ -3,7 +3,7 @@ package com.markfoundry.keyboard.ui
 import android.content.res.Configuration
 import android.graphics.Color
 
-/** Flat colour sets for the light and dark keyboard. Values are tuned by eye. */
+/** Flat colour sets for the light and dark keyboard. The dark ones are neutral greys (no blue tint) sampled from a reference. */
 class Theme(
     val background: Int,
     val letterKey: Int,
@@ -39,16 +39,16 @@ class Theme(
             altHighlight = Color.parseColor("#007AFF"),
         )
         val DARK = Theme(
-            background = Color.parseColor("#2A2A2C"),
-            letterKey = Color.parseColor("#6B6B6D"),
-            specialKey = Color.parseColor("#48484A"),
-            shiftOnKey = Color.parseColor("#D9D9D9"),
+            background = Color.parseColor("#2F2F2F"),
+            letterKey = Color.parseColor("#6E6E6E"),
+            specialKey = Color.parseColor("#494949"),
+            shiftOnKey = Color.parseColor("#D5D5D5"),
             shiftOnGlyph = Color.parseColor("#000000"),
-            keyShadow = Color.parseColor("#161617"),
+            keyShadow = Color.parseColor("#161616"),
             text = Color.parseColor("#FFFFFF"),
-            subtleText = Color.parseColor("#B0B0B5"),
-            divider = Color.parseColor("#454548"),
-            pressedBar = Color.parseColor("#3A3A3C"),
+            subtleText = Color.parseColor("#B0B0B0"),
+            divider = Color.parseColor("#444444"),
+            pressedBar = Color.parseColor("#3C3C3C"),
             barHighlight = Color.parseColor("#33FFFFFF"),
             accent = Color.parseColor("#0A84FF"),
             accentPressed = Color.parseColor("#0766CC"),
