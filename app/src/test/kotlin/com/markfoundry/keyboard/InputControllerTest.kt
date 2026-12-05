@@ -5,11 +5,8 @@ import com.markfoundry.keyboard.engine.EmojiIndex
 import com.markfoundry.keyboard.engine.GlideMatcher
 import com.markfoundry.keyboard.engine.Suggester
 import com.markfoundry.keyboard.engine.UserWords
-import com.markfoundry.keyboard.ime.Editor
 import com.markfoundry.keyboard.ime.FieldConfig
 import com.markfoundry.keyboard.ime.InputController
-import com.markfoundry.keyboard.ime.KeyboardUi
-import com.markfoundry.keyboard.ime.Scheduler
 import com.markfoundry.keyboard.ime.TextReplacements
 import com.markfoundry.keyboard.ui.Shift
 import org.junit.Assert.assertEquals
@@ -18,41 +15,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-
-/** A text field in memory. Mirrors what the real InputConnection does for the calls the controller makes. */
-private class FakeEditor : Editor {
-    val text = StringBuilder()
-    var cursor = 0
-    var lastAction = -1
-    /** False models an app whose text connection is not ready: reads come back empty and cap mode says nothing. */
-    var ready = true
-
-    override fun commit(text: String) { this.text.insert(cursor, text); cursor += text.length }
-    override fun deleteBefore(n: Int) { val s = maxOf(0, cursor - n); text.delete(s, cursor); cursor = s }
-    override fun backspace() { if (cursor > 0) { text.deleteCharAt(cursor - 1); cursor-- } }
-    override fun textBefore(n: Int): String = if (!ready) "" else text.substring(maxOf(0, cursor - n), cursor)
-    override fun enter() = commit("\n")
-    override fun action(id: Int) { lastAction = id }
-    override fun capsMode(): Int {
-        if (!ready) return 0
-        val before = text.substring(0, cursor)
-        return if (before.isEmpty() || before.endsWith(". ") || before.endsWith("? ") || before.endsWith("! ") || before.endsWith("\n")) 1 else 0
-    }
-    override fun moveCursor(steps: Int) { cursor = (cursor + steps).coerceIn(0, text.length) }
-    override fun batch(block: () -> Unit) = block()
-}
-
-private class FakeUi : KeyboardUi {
-    var current = Shift.OFF
-    var bar = arrayOfNulls<String>(3)
-    override fun setShift(state: Int) { current = state }
-    override fun setSuggestions(left: String?, center: String?, right: String?, boldCenter: Boolean) { bar = arrayOf(left, center, right) }
-
-    var searching = false
-    var query = ""
-    var matches: List<String> = emptyList()
-    override fun setEmojiSearch(active: Boolean, query: String, results: List<String>) { searching = active; this.query = query; matches = results }
-}
 
 class InputControllerTest {
     private companion object {
@@ -67,24 +29,19 @@ class InputControllerTest {
     private val editor = FakeEditor()
     private val ui = FakeUi()
     private var now = 1_000L
-    private val delayed = ArrayList<() -> Unit>()
     private val user = UserWords(null)
     private val suggester = Suggester(dict, Assets.whitelist, user, Assets.next)
     private val replacements = TextReplacements(null).apply { add("omw", "On my way!"); add("brb", "be right back") }
+    private val sync = SyncScheduler()
     private lateinit var controller: InputController
     private val smart = FieldConfig(suggest = true, learn = true, autoCap = true, autocorrect = true, doubleSpace = true, action = 0)
 
     @Before fun setUp() {
-        val sync = object : Scheduler {
-            override fun background(block: () -> Unit) = block()
-            override fun main(block: () -> Unit) = block()
-            override fun mainDelayed(delayMs: Long, block: () -> Unit) { delayed += block }
-        }
         controller = InputController(editor, ui, { suggester }, { GlideMatcher(dict, Assets.next) }, { emojiIndex }, user, sync, { now }, replacements)
         open(smart)
     }
 
-    private fun runDelayed() { val todo = delayed.toList(); delayed.clear(); todo.forEach { it() } }
+    private fun runDelayed() = sync.runDelayed()
 
     private fun open(config: FieldConfig) {
         editor.text.setLength(0); editor.cursor = 0
@@ -255,7 +212,7 @@ class InputControllerTest {
         editor.text.setLength(0); editor.text.append("hello"); editor.cursor = 5
         editor.ready = false
         controller.startInput(smart, 5, 5)
-        assertEquals("nothing could be read yet, so the guess is a new sentence", Shift.ONCE, ui.current)
+        assertEquals("nothing could be read yet, and a failed read is not a new sentence", Shift.OFF, ui.current)
         editor.ready = true
         runDelayed()
         assertEquals(Shift.OFF, ui.current)
@@ -640,5 +597,129 @@ class InputControllerTest {
         assertNotNull(ui.bar[1])
         type("ok")
         assertEquals("A OK", editor.text.toString())
+    }
+
+    // ------------------------------------------------------------------ shift held, trackpad lines
+
+    private val noCaps = FieldConfig(true, true, autoCap = false, autocorrect = false, doubleSpace = false, action = 0)
+
+    @Test fun holdingShiftCapitalisesEveryLetterUntilItLifts() {
+        open(noCaps)
+        type("a")
+        controller.onShiftHold(true)
+        assertEquals(Shift.ONCE, ui.current)
+        type("bcd")
+        assertEquals("shift stays on while the finger is down", Shift.ONCE, ui.current)
+        controller.onShiftHold(false)
+        assertEquals(Shift.OFF, ui.current)
+        type("e")
+        assertEquals("aBCDe", editor.text.toString())
+    }
+
+    @Test fun holdingShiftAtASentenceStartDoesNotLeaveACapitalBehind() {
+        assertEquals(Shift.ONCE, ui.current) // automatic, the field is empty
+        controller.onShiftHold(true)
+        type("ok")
+        controller.onShiftHold(false)
+        assertEquals("the automatic capital was used by the first letter", Shift.OFF, ui.current)
+        type("a")
+        assertEquals("OKa", editor.text.toString())
+    }
+
+    @Test fun holdingShiftWithCapsLockOnGivesCapsLockBack() {
+        open(noCaps)
+        now += 1_000; controller.onShift(); now += 100; controller.onShift()
+        assertEquals(Shift.LOCK, ui.current)
+        controller.onShiftHold(true)
+        type("ab")
+        controller.onShiftHold(false)
+        assertEquals(Shift.LOCK, ui.current)
+        type("c")
+        assertEquals("ABC", editor.text.toString())
+    }
+
+    @Test fun autoCapitalDoesNotTurnShiftOffDuringAHold() {
+        controller.onShiftHold(true)
+        type("hi there")
+        assertEquals("mid-sentence, but the finger is still on shift", Shift.ONCE, ui.current)
+        type(". ok")
+        assertEquals("HI THERE. OK", editor.text.toString())
+        controller.onShiftHold(false)
+        assertEquals(Shift.OFF, ui.current)
+    }
+
+    @Test fun aShiftReleaseWithoutAHoldChangesNothing() {
+        open(noCaps)
+        now += 1_000; controller.onShift()
+        controller.onShiftHold(false)
+        assertEquals("a plain tap keeps today's behaviour", Shift.ONCE, ui.current)
+    }
+
+    @Test fun aNewFieldForgetsAHeldShift() {
+        open(noCaps)
+        controller.onShiftHold(true)
+        open(noCaps)
+        type("a")
+        controller.onShiftHold(false) // the finger lifts late, after the field changed
+        type("b")
+        assertEquals("ab", editor.text.toString())
+        assertEquals(Shift.OFF, ui.current)
+    }
+
+    @Test fun theTrackpadMovesByLinesAndForgetsTheUndo() {
+        type("so teh ")
+        controller.onCursorMoveLines(-2)
+        controller.onCursorMoveLines(1)
+        controller.onCursorMoveLines(0)
+        assertEquals(-1, editor.lineMoves)
+        del()
+        assertEquals("a delete after moving is a plain delete", "So the", editor.text.toString())
+    }
+
+    // ------------------------------------------------------------------ settings changed while the field is open
+
+    @Test fun turningAutocorrectOffAppliesToTheWordBeingTyped() {
+        type("so teh")
+        assertTrue(ui.boldCenter)
+        controller.updateConfig(smart.copy(autocorrect = false))
+        assertFalse(ui.boldCenter)
+        type(" ")
+        assertEquals("So teh ", editor.text.toString())
+    }
+
+    @Test fun turningSuggestionsOffClearsTheBarAndOnBringsItBack() {
+        type("so hel")
+        assertNotNull(ui.bar[1])
+        controller.updateConfig(smart.copy(suggest = false))
+        assertEquals(listOf(null, null, null), ui.bar.toList())
+        controller.updateConfig(smart)
+        assertTrue("the word was read again: ${ui.bar.toList()}", ui.bar[1]!!.startsWith("hel"))
+        controller.onSuggestion(1)
+        assertTrue(editor.text.toString(), editor.text.startsWith("So hel") && editor.text.endsWith(" "))
+    }
+
+    @Test fun turningAutoCapitalOffDropsTheAutomaticShift() {
+        assertEquals(Shift.ONCE, ui.current)
+        controller.updateConfig(smart.copy(autoCap = false, capSentences = false))
+        assertEquals(Shift.OFF, ui.current)
+        type("hi")
+        assertEquals("hi", editor.text.toString())
+    }
+
+    @Test fun turningGlideOffStopsGlides() {
+        controller.updateConfig(smart.copy(glide = false))
+        glide("hello")
+        assertEquals("", editor.text.toString())
+    }
+
+    @Test fun turningDoubleSpaceAndSmartPunctuationOnAppliesAtOnce() {
+        open(FieldConfig(true, true, autoCap = false, autocorrect = true, doubleSpace = false, action = 0))
+        type("hi")
+        type("  ")
+        assertEquals("hi  ", editor.text.toString())
+        controller.updateConfig(FieldConfig(true, true, autoCap = false, autocorrect = true, doubleSpace = true, action = 0, smartPunct = true))
+        type("it's")
+        type("  ")
+        assertEquals("hi  it’s. ", editor.text.toString())
     }
 }

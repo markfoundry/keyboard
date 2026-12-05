@@ -6,12 +6,15 @@ interface Editor {
     fun deleteBefore(n: Int)
     /** One backspace as a key event, so selections and emoji are deleted the way the app expects. */
     fun backspace()
-    fun textBefore(n: Int): String
+    /** Up to [n] characters before the cursor, or null when the field could not be read (no connection, or it timed out). */
+    fun textBefore(n: Int): String?
     fun enter()
     fun action(id: Int)
     /** Android cap mode flags at the cursor (non-zero means "capitalise the next letter"). */
     fun capsMode(): Int
     fun moveCursor(steps: Int)
+    /** Moves the cursor up (negative) or down by whole lines. */
+    fun moveCursorLines(lines: Int)
     fun batch(block: () -> Unit)
 }
 
@@ -31,7 +34,7 @@ interface Scheduler {
 }
 
 /** Per-field behaviour, decided from the field's input type and the user's settings. */
-class FieldConfig(
+data class FieldConfig(
     val suggest: Boolean,
     val learn: Boolean,
     val autoCap: Boolean,
@@ -51,6 +54,8 @@ class FieldConfig(
     val glideDeleteByWord: Boolean = true,
     /** The user's shortcuts are typed out (omw -> On my way!). */
     val textReplace: Boolean = false,
+    /** Nothing typed here is kept for later, recent emoji included: false in password and incognito fields. */
+    val remember: Boolean = true,
 ) {
     companion object {
         val PLAIN = FieldConfig(suggest = false, learn = false, autoCap = false, autocorrect = false, doubleSpace = false, action = 0, glide = false)

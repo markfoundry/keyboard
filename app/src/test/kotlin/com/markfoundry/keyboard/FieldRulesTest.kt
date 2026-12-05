@@ -4,6 +4,7 @@ import android.text.InputType.TYPE_CLASS_NUMBER
 import android.text.InputType.TYPE_CLASS_PHONE
 import android.text.InputType.TYPE_CLASS_TEXT
 import android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+import android.text.InputType.TYPE_TEXT_FLAG_AUTO_COMPLETE
 import android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
 import android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
 import android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
@@ -14,6 +15,7 @@ import android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
 import android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_SUBJECT
 import android.text.InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
 import android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+import android.text.InputType.TYPE_TEXT_VARIATION_PERSON_NAME
 import android.text.InputType.TYPE_TEXT_VARIATION_URI
 import android.view.inputmethod.EditorInfo.IME_ACTION_DONE
 import android.view.inputmethod.EditorInfo.IME_ACTION_GO
@@ -130,5 +132,34 @@ class FieldRulesTest {
     @Test fun returnKeyIsBlueOnlyWhenItFinishesSomething() {
         for (a in listOf(IME_ACTION_GO, IME_ACTION_SEARCH, IME_ACTION_SEND, IME_ACTION_DONE)) assertTrue(FieldRules.returnAccent(a))
         for (a in listOf(0, IME_ACTION_NEXT, IME_ACTION_PREVIOUS)) assertFalse(FieldRules.returnAccent(a))
+    }
+
+    // ---- review round 2 ----
+
+    @Test fun namesGetSuggestionsButAreNeverCorrected() {
+        val c = config(TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_PERSON_NAME)
+        assertFalse(c.autocorrect)
+        assertTrue(c.suggest)
+        assertTrue(c.glide)
+    }
+
+    @Test fun fieldsThatCompleteThemselvesAreNeverCorrected() {
+        val c = config(TYPE_CLASS_TEXT or TYPE_TEXT_FLAG_AUTO_COMPLETE)
+        assertFalse(c.autocorrect)
+        assertTrue(c.suggest)
+        assertTrue("plain text is still corrected", config(TYPE_CLASS_TEXT).autocorrect)
+    }
+
+    @Test fun passwordAndIncognitoFieldsRememberNothing() {
+        assertTrue(config(TYPE_CLASS_TEXT).remember)
+        assertTrue("an address field is not private", config(TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_EMAIL_ADDRESS).remember)
+        assertFalse(config(TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_PASSWORD).remember)
+        assertFalse(config(TYPE_CLASS_NUMBER or TYPE_NUMBER_VARIATION_PASSWORD).remember)
+        assertFalse(config(TYPE_CLASS_TEXT, IME_FLAG_NO_PERSONALIZED_LEARNING).remember)
+    }
+
+    @Test fun theSameFieldAndSettingsGiveAnEqualConfig() {
+        assertEquals(config(TYPE_CLASS_TEXT), config(TYPE_CLASS_TEXT))
+        assertFalse(config(TYPE_CLASS_TEXT) == config(TYPE_CLASS_TEXT, p = TypingPrefs(autocorrect = false)))
     }
 }

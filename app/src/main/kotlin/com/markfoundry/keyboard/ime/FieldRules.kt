@@ -40,11 +40,15 @@ object FieldRules {
             else -> 0
         }
         val autoCap = prefs.autoCap && isText && !password && !plainEntry
+        // A name is spelled the way its owner spells it, and a field that completes by itself (a search box with its
+        // own drop-down) knows its words better than we do: both get suggestions, neither is corrected.
+        val name = isText && variation == InputType.TYPE_TEXT_VARIATION_PERSON_NAME
+        val completesItself = isText && (inputType and InputType.TYPE_TEXT_FLAG_AUTO_COMPLETE) != 0
         return FieldConfig(
             suggest = prefs.suggestions && smart,
             learn = smart && !noLearning,
             autoCap = autoCap,
-            autocorrect = prefs.autocorrect && smart,
+            autocorrect = prefs.autocorrect && smart && !name && !completesItself,
             doubleSpace = prefs.doubleSpace && isText && !password && !plainEntry,
             action = action,
             capSentences = autoCap && (inputType and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) != 0,
@@ -53,6 +57,7 @@ object FieldRules {
             capsLock = prefs.capsLock,
             glideDeleteByWord = prefs.glideDeleteByWord,
             textReplace = smart,
+            remember = !password && !noLearning,
         )
     }
 
