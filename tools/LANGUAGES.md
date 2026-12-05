@@ -42,7 +42,8 @@ files are still built exactly as before: `sha256` of `en_US.bin`, `en_US.whiteli
 
 Added in total: 14.09 MB (13.44 MiB).
 
-Known tokens: share of the words of held-out Tatoeba sentences that the dictionary has; in brackets the same with the stock names (Tom, Mary, Boston...) left out. AOSP list alone: the same (names left out) for the AOSP list cut at the same frequency, without the words the sentences add. Next word: of the words that follow a known word in those sentences (and may be suggested), how often the real one is among the table's three.
+Known tokens: share of the words of held-out Tatoeba sentences that the dictionary has; in brackets the same with the stock names (Tom, Mary, Boston...) left out. AOSP list alone: the same (names left out) for the AOSP list cut at the same frequency, without the words the sentences add. Next word: of the words that follow a known word in those sentences (and may be suggested), how often the real one is among the table's three. The words the sentences add come from
+the same corpus (the held-out 5% is never read for that), so "AOSP list alone" is the conservative figure.
 
 Spot-checks of the next-word tables (the three words offered after each word; `(start)` is a sentence start):
 
@@ -142,6 +143,11 @@ on the same test, so the new languages are within a few points of it. Accent-dro
 es 97 / 99, fr 97 / 99, nl 100 / 100, but pl 76 / 93, tr 74 / 81, cs 69 / 83, da 71 / 90, nb 74 / 92: the engine only knows that
 `é` is close to `e` (see the list below), so `ł`, `ş`, `ø`, `č` and the like cost a full substitution.
 
+The floors in the test (top-1 minus 5 points, top-3 minus 3, of the whole numbers measured) guard the engine and its key handling, not the
+data: the targets are the dictionary's own most frequent words, so a damaged dictionary moves the targets instead of failing the test (a
+French list with scrambled frequencies still passed). `everyShippedDictionaryLoadsAndItsNextWordTableMatches` runs in the default suite
+and checks the files themselves.
+
 ## How the lists were chosen
 
 - **Source list.** AOSP `<id>_wordlist.combined.gz`. Keys are lowercase; a word that is normally capitalised keeps a display
@@ -154,7 +160,8 @@ es 97 / 99, fr 97 / 99, nl 100 / 100, but pl 76 / 93, tr 74 / 81, cs 69 / 83, da
   (column "From sentences"), and the held-out words it knows rise by 0.5 (nb) to 9 (tr) points over the AOSP list cut at the same
   frequency. Names (written capitalised 9 times in 10) are never taken.
 - **Cut-off.** 80 for most; the sweep (`--sweep`) shows known tokens rising slowly past it while the size grows quickly. Romanian
-  frequencies come in steps (the next one down from 90 doubles the list), Czech and Finnish are agglutinative and get 85.
+  frequencies come in steps (the next one down from 90 doubles the list). Czech (heavily inflected) and Finnish (agglutinative) have
+  many forms per word and get 85. Dutch ends at 38,612 words, just under the 40,000 aimed at: its coverage is already 97.6%.
 - **Alphabet.** A word must be made of `a-z` plus that language's own letters and the loan accents it keeps (`é` in German,
   Swedish, Dutch...). Greek, Cyrillic, other accents, digits and symbols are refused. At most 40 bytes per key. Hyphenated words
   (26,000 in the French list) are dropped, because the keyboard's own word rule is letters and apostrophes.
@@ -175,6 +182,9 @@ Tier 1 (es, fr, de, pt_BR, it, nl, tr, pl, sv) and tier 2 (ro, cs, da, nb, fi) a
 which 12.26 MB word lists and 1.83 MB tables; tier 1 alone is 9.33 MB, tier 2 4.76 MB. The suggestion index the app builds in memory grows with the
 word count (up to about 230 bytes a word), so 40,000 to 70,000 words per language was the target, not more.
 
+Nothing was held back except the two whitelist files (below). The next-word tables of nb, ro and sv are thin (32, 63 and 57 KB) and
+shipped anyway: they cost little and still offer the common pairs.
+
 ## Doubts and limits
 
 For the code that loads these:
@@ -189,6 +199,8 @@ For the code that loads these:
   words. Stripping the suffix before the lookup would fix it. Much rarer in `fr` and `it`: elided forms the list lacks
   (`j'étudie`; 886 tokens in French held-out sentences, 471 with a known word after the apostrophe; Italian 269 and 187). Typed
   fused, they are unknown words too.
+- **Completions and splits.** `Suggester.completions` charges `EXTRA_CHAR_PENALTY` per UTF-8 byte of the completion, so each accented
+  letter counts double against a plain one; `split()` refuses any key outside a-z, so no accented language gets run-on proposals.
 - **Hyphens.** `peut-être` is two words for the keyboard and none of the lists has hyphenated words.
 - **Offensive flags.** The older AOSP lists (cs, da, nb, fi, ro) carry no `possibly_offensive` marks, so nothing is filtered there,
   and the flag is noisy where it exists (Turkish `açtı`, German `böse`, French `amateurs` are marked). Not worked around.
