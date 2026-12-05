@@ -90,7 +90,7 @@ object ClickFiles {
  * holds up opening the keyboard; until they are ready (or if they never load) presses are simply silent.
  */
 class KeyClicks(context: Context) {
-    private val cacheDir = context.applicationContext.cacheDir
+    private val app = context.applicationContext
     private val lock = Any()
     @Volatile private var pool: SoundPool? = null
     private var released = false // guarded by lock
@@ -103,7 +103,8 @@ class KeyClicks(context: Context) {
 
     private fun build() {
         try {
-            val files = ClickFiles.ensure(File(cacheDir, "clicks")) ?: run { Log.w(TAG, "build: click files unavailable"); return }
+            // Even finding the cache directory may touch the disk, so it is looked up here too.
+            val files = ClickFiles.ensure(File(app.cacheDir, "clicks")) ?: run { Log.w(TAG, "build: click files unavailable"); return }
             val p = SoundPool.Builder()
                 .setMaxStreams(4)
                 .setAudioAttributes(
