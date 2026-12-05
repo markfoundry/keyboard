@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.markfoundry.keyboard.engine.LanguageSpec
 import com.markfoundry.keyboard.engine.Languages
+import com.markfoundry.keyboard.ui.Theme
 
 val HEIGHT_NAMES = listOf("Shortest", "Shorter", "Default", "Taller", "Tallest")
 val HEIGHT_SCALES = floatArrayOf(0.86f, 0.93f, 1f, 1.08f, 1.16f)
@@ -118,10 +119,23 @@ class Prefs(context: Context) {
         sp.edit().putString(LANGUAGES, start.enabled.joinToString(",")).putString(LANGUAGE, start.current).remove(HINGLISH).apply()
     }
 
-    /** The keyboard's colours: 0 follow the phone, 1 light, 2 dark. */
+    /**
+     * Classic's colours: 0 follow the phone, 1 light, 2 dark. This is the one setting earlier versions had, so a phone that
+     * updates keeps its look: the preset below is missing there and reads as Classic.
+     */
     var theme: Int
         get() = sp.getInt(THEME, 0)
         set(v) = sp.edit().putInt(THEME, v).apply()
+
+    /** The look: a [Theme.PRESET_NAMES] index. */
+    var themePreset: Int
+        get() = Theme.presetOf(sp.getInt(THEME_PRESET, Theme.CLASSIC))
+        set(v) = sp.edit().putInt(THEME_PRESET, v).apply()
+
+    /** The accent colour: a [Theme.ACCENT_NAMES] index, blue by default. */
+    var accent: Int
+        get() = Theme.accentOf(sp.getInt(ACCENT, 0))
+        set(v) = sp.edit().putInt(ACCENT, v).apply()
 
     /** Key height step, an index into [HEIGHT_NAMES]. */
     var height: Int
@@ -200,6 +214,8 @@ class Prefs(context: Context) {
         const val VOICE = "voice"
         const val ONE_HANDED = "one_handed"
         const val THEME = "theme"
+        const val THEME_PRESET = "theme_preset"
+        const val ACCENT = "accent"
         const val HEIGHT = "height"
         const val HINGLISH = "hinglish"
         const val LANGUAGE = "language"

@@ -226,7 +226,7 @@ class KeyboardService : InputMethodService() {
         if (!prefs.clipboardHistory) clips.historyOff()
         val v = view
         if (v != null) {
-            v.setLook(prefs.theme, prefs.heightScale)
+            v.setLook(prefs.themePreset, prefs.theme, prefs.accent, prefs.heightScale)
             v.hapticsOn = prefs.haptics
             v.hapticLevel = prefs.hapticLevel
             v.soundOn = prefs.sound
@@ -352,7 +352,7 @@ class KeyboardService : InputMethodService() {
     /** Light or dark buttons in the navigation bar under the keys, following the keyboard's theme, not the app's. */
     private fun applyNavBar() {
         val controller = window?.window?.insetsController ?: return
-        val dark = Theme.forMode(resources.configuration, prefs.theme) === Theme.DARK
+        val dark = Theme.forConfig(resources.configuration, prefs.themePreset, prefs.theme, prefs.accent).dark
         val light = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
         controller.setSystemBarsAppearance(if (dark) 0 else light, light)
     }
@@ -447,7 +447,7 @@ class KeyboardService : InputMethodService() {
             v.soundOn = prefs.sound
             v.glideOn = config.glide
             v.previewOn = prefs.preview
-            v.setLook(prefs.theme, prefs.heightScale)
+            v.setLook(prefs.themePreset, prefs.theme, prefs.accent, prefs.heightScale)
             v.refreshTheme()
             v.setKeyConfig(emoji = true, globe = showGlobe(), mic = micOn())
             v.setKeySet(FieldRules.keySet(info.inputType))

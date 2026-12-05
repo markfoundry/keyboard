@@ -52,12 +52,14 @@ class ClipboardPainter(context: Context, private val density: Float) {
         val cy = page.headerH / 2f
         head.color = theme.text
         c.drawText(page.notice ?: ClipboardPage.TITLE, page.cardLeft + dp(6f), cy - (head.ascent() + head.descent()) / 2f, head)
-        if (page.pressedPart == ClipboardPage.CLEAR) {
+        val pressed = page.pressedPart == ClipboardPage.CLEAR
+        if (pressed) {
             rect.set(page.clearLeft, dp(6f), width - dp(6f), page.headerH - dp(6f))
             fill.color = theme.pressedBar
             c.drawRoundRect(rect, dp(8f), dp(8f), fill)
         }
-        button.color = if (clearOn) theme.accent else theme.subtleText
+        // The accent ink is too faint on the pressed bar, so a pressed control takes the text colour.
+        button.color = when { !clearOn -> theme.subtleText; pressed -> theme.text; else -> theme.accentInk }
         c.drawText(ClipboardPage.CLEAR_LABEL, width - dp(18f), cy - (button.ascent() + button.descent()) / 2f, button)
     }
 
@@ -86,9 +88,10 @@ class ClipboardPainter(context: Context, private val density: Float) {
 
         val pinX = (page.pinLeft + page.deleteLeft) / 2f + dx
         val delX = (page.deleteLeft + page.cardRight) / 2f + dx
-        if (page.pressedRow == i && page.pressedPart == ClipboardPage.PIN) drawPressed(c, pinX, cy, theme, alpha)
+        val pinPressed = page.pressedRow == i && page.pressedPart == ClipboardPage.PIN
+        if (pinPressed) drawPressed(c, pinX, cy, theme, alpha)
         if (page.pressedRow == i && page.pressedPart == ClipboardPage.DELETE) drawPressed(c, delX, cy, theme, alpha)
-        drawPin(c, pinX, cy, clip.pinned, if (clip.pinned) theme.accent else theme.subtleText, alpha)
+        drawPin(c, pinX, cy, clip.pinned, when { !clip.pinned -> theme.subtleText; pinPressed -> theme.text; else -> theme.accentInk }, alpha)
         drawX(c, delX, cy, theme.subtleText, alpha)
     }
 
