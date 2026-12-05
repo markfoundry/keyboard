@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -5,23 +6,50 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Optional release signing: keystore.properties in the repo root (gitignored, see README). Without it the release
+// build is signed with the debug key, which is what the installed app uses, so it must stay the default.
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.isFile) f.inputStream().use { load(it) }
+}
+val hasReleaseKey = !keystoreProps.isEmpty
+
 android {
     namespace = "com.markfoundry.keyboard"
     compileSdk = 36
 
     defaultConfig {
         applicationId = "com.markfoundry.keyboard"
-        // 30 = Android 11: first release with the inline-autofill IME API.
+        // 30 = Android 11: the WindowInsets.Type API (navigation bar and gesture insets) that the view and the
+        // settings screen rely on.
         minSdk = 30
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
+    }
+
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                fun prop(name: String) = keystoreProps.getProperty(name)?.takeIf { it.isNotBlank() }
+                    ?: throw GradleException("keystore.properties is missing '$name'")
+                // A relative storeFile is read from the repo root; "~/" is the home folder.
+                val path = prop("storeFile").let { if (it.startsWith("~/")) System.getProperty("user.home") + it.drop(1) else it }
+                storeFile = rootProject.file(path).also {
+                    if (!it.isFile) throw GradleException("keystore.properties: storeFile $it does not exist")
+                }
+                storePassword = prop("storePassword")
+                keyAlias = prop("keyAlias")
+                keyPassword = prop("keyPassword")
+            }
+        }
     }
 
     buildTypes {
         release {
-            // Local release builds use the debug key so they install. No keystore is committed.
-            signingConfig = signingConfigs.getByName("debug")
+            // No keystore is committed. keystore.properties picks the release key; without it the debug key signs the
+            // build, so it installs over the existing app.
+            signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
