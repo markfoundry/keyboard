@@ -248,25 +248,19 @@ class KeyboardService : InputMethodService() {
     /** The phone's current copy as the history needs it. The text is read only when asked for, never for a sensitive copy or with the history off. */
     private fun readSnap(): ClipSnap? {
         val cm = clipboard ?: return null
-        return try {
-            val d = cm.primaryClipDescription?.takeIf { it.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) } ?: return null
-            val sensitive = d.extras?.getBoolean(EXTRA_IS_SENSITIVE, false) == true
-            ClipSnap(d.timestamp, sensitive) {
-                try {
-                    cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
-                } catch (e: Exception) { // not allowed to read it just now: looked at again at the next change or field
-                    Log.w(TAG, "readSnap: ${e.javaClass.simpleName}")
-                    null
-                }
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "readSnap: ${e.javaClass.simpleName}")
-            null
-        }
+        val d = cm.primaryClipDescription?.takeIf { it.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) } ?: return null
+        val sensitive = d.extras?.getBoolean(EXTRA_IS_SENSITIVE, false) == true
+        return ClipSnap(d.timestamp, sensitive) { cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString() }
     }
 
     /** Every change of the primary clip, whether or not a field is open, and each field that opens, may add to the history. */
-    private fun recordClip() { if (clips.record()) view?.refreshClipboard() }
+    private fun recordClip() {
+        try {
+            if (clips.record()) view?.refreshClipboard()
+        } catch (e: Exception) { // not allowed to read it just now: nothing is marked as seen, so the next change or field tries again
+            Log.w(TAG, "recordClip: ${e.javaClass.simpleName}")
+        }
+    }
 
     /** Settings cleared the clipboard history: pins too (it deleted their file itself). */
     private fun consumeClipRequest() {
