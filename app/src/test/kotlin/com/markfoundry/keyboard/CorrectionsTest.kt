@@ -100,6 +100,7 @@ class CorrectionsTest {
         assertEquals("thanks", s.suggest("thankss").autocorrect) // was a tie with "thanked"
         assertEquals("friend", s.suggest("freind").autocorrect) // was a tie with "Freund"
         assertEquals("happening", s.suggest("hapenning").autocorrect)
+        assertEquals("occurred", s.suggest("ocured").autocorrect) // two doubled letters typed once
     }
 
     @Test fun anUnknownWordNeedsASurerFix() {
@@ -108,7 +109,7 @@ class CorrectionsTest {
         for (w in listOf("pls", "bruh", "nope", "json")) assertNull(w, s.suggest(w).autocorrect) // short: slang, not a slip
         assertEquals("definitely", s.suggest("definetly").autocorrect) // no surer, but long
         for (w in listOf("Sagar", "Meera", "Bjorn")) assertNull(w, s.suggest(w).autocorrect) // a chosen capital: Sugar, Meets
-        assertEquals("Sugar", s.suggest("Sagar", null, true).autocorrect) // the capital may be automatic there
+        assertEquals("The", s.suggest("Hte", null, true).autocorrect) // the capital may be automatic there
         assertEquals("John", s.suggest("Jhon").autocorrect) // a name, so the usual bar
     }
 
