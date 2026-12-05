@@ -66,6 +66,8 @@ data class FieldConfig(
     val clipboard: Boolean = false,
     /** The bar offers an emoji for the word being typed ("pizza", "love"). */
     val emojiSuggest: Boolean = false,
+    /** A password field: the clipboard history is not offered here. */
+    val password: Boolean = false,
 ) {
     companion object {
         val PLAIN = FieldConfig(suggest = false, learn = false, autoCap = false, autocorrect = false, doubleSpace = false, action = 0, glide = false)

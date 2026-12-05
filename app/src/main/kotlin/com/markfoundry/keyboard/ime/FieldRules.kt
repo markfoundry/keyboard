@@ -62,6 +62,7 @@ object FieldRules {
             remember = !password && !noLearning,
             emojiSuggest = prefs.emojiSuggest && prefs.suggestions && smart && !noLearning,
             clipboard = prefs.clipboard && !password,
+            password = password,
         )
     }
 
