@@ -135,6 +135,8 @@ class FieldRulesTest {
             TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_WEB_PASSWORD, TYPE_CLASS_NUMBER or TYPE_NUMBER_VARIATION_PASSWORD,
         )) assertFalse("no glide in 0x${type.toString(16)}", config(type).glide)
         assertFalse("the setting still wins", config(addressBar, p = TypingPrefs(glide = false)).glide)
+        assertFalse("number pads have no letters", config(TYPE_CLASS_NUMBER).glide)
+        assertFalse("phone pads have no letters", config(TYPE_CLASS_PHONE).glide)
     }
 
     @Test fun aGlidedWordIsFollowedByASpaceExceptInEmailFields() {
