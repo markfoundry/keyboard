@@ -76,6 +76,13 @@ class InputController(
     private val word = StringBuilder()
     private var prevWord: String? = null
     private var atSentenceStart = false
+    /** [shift] is on because auto-capital turned it on, not because the user pressed the key. */
+    private var autoShift = false
+    /**
+     * The word being typed got its first capital from auto-capital (a field that capitalises every word does that
+     * mid-sentence too): the user did not choose it, so the word is corrected like one that starts a sentence.
+     */
+    private var autoCapital = false
     private var undo: Undo? = null
     private var keepAsTyped: String? = null
     private var lastResult: Result? = null
@@ -284,7 +291,10 @@ class InputController(
             // Typed over a selection, the letter may have joined whatever stood before the selection.
             val overSelection = selActive
             commit(edit?.text ?: text)
-            if (overSelection) resync() else word.append(SmartPunctuation.straighten(text))
+            if (overSelection) resync() else {
+                if (word.isEmpty()) autoCapital = autoShift && shift == Shift.ONCE
+                word.append(SmartPunctuation.straighten(text))
+            }
             undo = edit?.let(::punctUndo)
             consumeShift()
             updateSuggestions()
@@ -484,7 +494,7 @@ class InputController(
 
     /** A lookup on the main thread, for the moment a word is finished before its suggestions came back. */
     private fun lookup(w: String): Result? =
-        try { suggester()?.suggest(w, prevWord, atSentenceStart) } catch (e: Exception) { null }
+        try { suggester()?.suggest(w, prevWord, atSentenceStart || autoCapital) } catch (e: Exception) { null }
 
     /** The user's own shortcut for [typed], if this field types them out. Comes before autocorrect. */
     private fun phraseFix(typed: String): Fix? {
@@ -756,6 +766,7 @@ class InputController(
 
     /** Re-reads the word under the cursor, and what came before it, from the field. Skipped where we never look. */
     private fun resync() {
+        autoCapital = false
         word.clear()
         prevWord = null
         atSentenceStart = false
@@ -853,6 +864,7 @@ class InputController(
         val hadStart = atSentenceStart
         applyRead(before)
         if (word.toString() != hadWord) {
+            autoCapital = false
             undo = null
             glideFix = null
             lastResult = null
@@ -865,7 +877,8 @@ class InputController(
 
     // ------------------------------------------------------------------ shift
 
-    private fun setShift(state: Int) {
+    private fun setShift(state: Int, auto: Boolean = false) {
+        autoShift = auto
         shift = state
         ui.setShift(state)
     }
@@ -879,7 +892,7 @@ class InputController(
     private fun refreshShift() {
         if (shift == Shift.LOCK || shiftHeld || !field.autoCap) return
         val want = editor.capsMode() != 0 || (field.capSentences && atSentenceBoundary())
-        setShift(if (want) Shift.ONCE else Shift.OFF)
+        setShift(if (want) Shift.ONCE else Shift.OFF, auto = want)
     }
 
     /**
@@ -907,7 +920,7 @@ class InputController(
         // A number or a bare symbol is not a word: there is nothing to suggest, and no reason to show it back in quotes.
         if (typed.isNotEmpty() && typed.none { it.isLetter() }) { clearBar(); return }
         val prev = prevWord
-        val start = atSentenceStart
+        val start = atSentenceStart || (autoCapital && typed.isNotEmpty())
         scheduler.background {
             if (seq != suggestSeq) return@background
             // Asked for here, not when the key was pressed: after a language switch the new language answers.

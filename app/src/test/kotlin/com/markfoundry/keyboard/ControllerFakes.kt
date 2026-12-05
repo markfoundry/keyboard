@@ -27,6 +27,7 @@ class FakeEditor : Editor {
     var reject: (Char) -> Boolean = { false }
     var maxLength = Int.MAX_VALUE
     var lineMoves = 0
+    var capWords = false // the field asks for a capital on every word (TYPE_TEXT_FLAG_CAP_WORDS)
 
     val updates = ArrayDeque<Pair<Int, Int>>()
     private var batching = 0
@@ -72,6 +73,7 @@ class FakeEditor : Editor {
     override fun capsMode(): Int {
         if (!ready) return 0
         val before = text.substring(0, selStart)
+        if (capWords && (before.isEmpty() || before.last().isWhitespace())) return 1
         return if (before.isEmpty() || before.endsWith(". ") || before.endsWith("? ") || before.endsWith("! ") || before.endsWith("\n")) 1 else 0
     }
     override fun moveCursor(steps: Int) { cursor = (cursor + steps).coerceIn(0, text.length); report() }
