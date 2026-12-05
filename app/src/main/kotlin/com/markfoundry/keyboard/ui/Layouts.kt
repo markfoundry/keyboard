@@ -66,6 +66,12 @@ class Metrics(
     val totalHeight get() = barH + topPad + keysHeight + bottomPad
 
     companion object {
+        /** Below this screen height (in dp) the keyboard takes its low, compact form: phones on their side. */
+        const val COMPACT_HEIGHT_DP = 480
+
+        /** Whether a screen [screenHeightDp] tall gets the compact keys. Height decides, not orientation: an unfolded phone is wide but tall enough. */
+        fun compact(screenHeightDp: Int): Boolean = screenHeightDp in 1 until COMPACT_HEIGHT_DP
+
         fun portrait(d: Float, scale: Float = 1f) = Metrics(50 * d, 9 * d, 42 * d * scale, 12 * d, 14 * d, 6 * d, 3 * d)
         fun landscape(d: Float, scale: Float = 1f) = Metrics(38 * d, 4 * d, 34 * d * scale, 8 * d, 8 * d, 5 * d, 4 * d)
     }
@@ -254,6 +260,19 @@ object Layouts {
         }
         return best
     }
+
+    /**
+     * The keyboard's width in a view [viewW] pixels wide. Phones use all of it, upright or on their side; anything
+     * taller than a phone on its side (tablets, unfolded phones) caps it at [MAX_WIDTH_DP] so the keys stay typing size.
+     */
+    fun keyboardWidth(viewW: Float, density: Float, compact: Boolean): Float =
+        if (compact) viewW else minOf(viewW, MAX_WIDTH_DP * density)
+
+    const val MAX_WIDTH_DP = 640f
+
+    /** A text size that fits [textW] (measured at [base]) into [maxW]: [base], or smaller in proportion. */
+    fun fitTextSize(base: Float, textW: Float, maxW: Float): Float =
+        if (textW <= maxW || textW <= 0f || maxW <= 0f) base else base * maxW / textW
 
     /** The cell width of a pop-up strip of [n] cells: [wanted], or less when the strip would not fit in [avail]. */
     fun stripCell(wanted: Float, n: Int, avail: Float): Float =

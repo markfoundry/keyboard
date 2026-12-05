@@ -96,15 +96,18 @@ class KeyboardView(context: Context) : View(context) {
     private var navInset = 0
     /** Button navigation: the system's back, home and recents sit in a bar of their own at the bottom. */
     private var navButtons = false
-    /** The iPhone puts the globe in a strip under the bottom row, beside the home bar. Landscape and the pads keep it in the row. */
-    private val globeInStrip get() = showGlobe && !land && !keySet.pad
+    /** The iPhone puts the globe in a strip under the bottom row, beside the home bar. Short screens and the pads keep it in the row. */
+    private val globeInStrip get() = showGlobe && !compact && !keySet.pad
     private val stripH get() = Strip.height(navInset.toFloat(), navButtons, globeInStrip, dp(Strip.GLOBE_BAND_DP))
     private val stripGlobe = Key(KeyKind.GLOBE, "", 1f)
     private var cursorActive = false
     /** One-handed typing: what the user chose, and what applies right now (never in landscape or on the pads). */
     private var hand = Hand.NONE
     private var handNow = Hand.NONE
-    private var land = false
+    /** A short screen (a phone on its side): lower keys, no globe strip, no one-handed mode. Decided by height, not orientation. */
+    private var compact = false
+    /** The screen is wider than a keyboard should be (tablets, unfolded phones): the keys are capped and centred. */
+    private var wide = false
     /** The keys' left edge and width inside the view. Everything below the layer is drawn and touched relative to these. */
     private var kbLeft = 0f
     private var kbW = 0f
@@ -132,7 +135,7 @@ class KeyboardView(context: Context) : View(context) {
     private val hintText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER; textSize = dp(10f); letterSpacing = 0.15f; isFakeBoldText = true
     }
-    private val labelText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(16f) }
+    private val labelText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(LABEL_DP) }
     private val barText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER; textSize = dp(17.5f)
     }
@@ -341,7 +344,7 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     /** One-handed typing is for a phone held upright. The pads keep their full width: their keys are large already. */
-    private fun handAllowed() = !land && !keySet.pad && !searchMode
+    private fun handAllowed() = !compact && !wide && !keySet.pad && !searchMode
 
     /**
      * Called every time input starts, and apps restart input while the user is typing. Nothing is rebuilt unless the
@@ -359,9 +362,9 @@ class KeyboardView(context: Context) : View(context) {
 
     fun refreshTheme() {
         val now = Theme.forMode(resources.configuration, themeMode)
-        val wasLand = land
+        val wasCompact = compact
         updateMetrics()
-        if (now === theme && land == wasLand) return
+        if (now === theme && compact == wasCompact) return
         theme = now
         rebuild()
     }
@@ -397,9 +400,10 @@ class KeyboardView(context: Context) : View(context) {
     // ------------------------------------------------------------------ geometry
 
     private fun updateMetrics() {
-        land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        // Landscape has no room to grow, so a taller setting only applies upright.
-        val base = if (land) Metrics.landscape(density, minOf(heightScale, 1f)) else Metrics.portrait(density, heightScale)
+        // A phone on its side has no room to spare, so it gets the low keys and a taller setting does not apply; an
+        // unfolded phone is wider than tall too, yet has room for full-size keys.
+        compact = Metrics.compact(resources.configuration.screenHeightDp)
+        val base = if (compact) Metrics.landscape(density, minOf(heightScale, 1f)) else Metrics.portrait(density, heightScale)
         m = if (keySet.pad) base.pad() else base
     }
 
@@ -420,9 +424,15 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun layoutKeys(w: Int) {
         if (w <= 0) return
+        val full = Layouts.keyboardWidth(w.toFloat(), density, compact)
+        wide = full < w
         handNow = if (handAllowed()) hand else Hand.NONE
-        kbW = if (handNow == Hand.NONE) w.toFloat() else Math.round(w * ONE_HAND_WIDTH).toFloat()
-        kbLeft = if (handNow == Hand.RIGHT) w - kbW else 0f
+        kbW = if (handNow == Hand.NONE) full else Math.round(full * ONE_HAND_WIDTH).toFloat()
+        kbLeft = when (handNow) {
+            Hand.RIGHT -> w - kbW
+            Hand.LEFT -> 0f
+            else -> Math.round((w - kbW) / 2f).toFloat()
+        }
         // Narrower keys get slightly smaller letters.
         letterText.textSize = dp(if (handNow == Hand.NONE) 25f else 23f)
         upperText.textSize = dp(if (handNow == Hand.NONE) 22.5f else 21f)
@@ -491,12 +501,11 @@ class KeyboardView(context: Context) : View(context) {
         ensureLayer()
         layer?.let { c.drawBitmap(it, 0f, 0f, null) }
         val oneHanded = handNow != Hand.NONE
-        if (oneHanded) {
-            if (arrowPressed) drawHandArrow(c, theme.text)
-            c.save()
-            c.translate(kbLeft, 0f)
-            c.clipRect(0f, 0f, kbW, height.toFloat())
-        }
+        if (oneHanded && arrowPressed) drawHandArrow(c, theme.text)
+        // Everything below is drawn in the keys' own frame, which is offset when one-handed or centred on a wide screen.
+        c.save()
+        c.translate(kbLeft, 0f)
+        if (oneHanded) c.clipRect(0f, 0f, kbW, height.toFloat())
         drawBar(c)
         if (page == Page.EMOJI) {
             grid.draw(c, theme)
@@ -512,7 +521,7 @@ class KeyboardView(context: Context) : View(context) {
             if (p.alt != null) drawAltStrip(c, p)
             else if (k != null && k.kind == KeyKind.CHAR && showsBubble(k)) drawBubble(c, k)
         }
-        if (oneHanded) c.restore()
+        c.restore()
     }
 
     /** The tall arrow on the empty side of a one-handed keyboard; it points the way the keys will grow back. */
@@ -689,7 +698,7 @@ class KeyboardView(context: Context) : View(context) {
                     drawCentered(c, k.hint, cx, cy + dp(13f), hintText)
                 } else if (k.label.length > 1) {
                     labelText.color = theme.text
-                    drawCentered(c, k.label, cx, cy, labelText)
+                    drawLabel(c, k.label, k, cx, cy)
                 } else {
                     val letter = k.label[0].isLetter()
                     val upper = shiftState != Shift.OFF && letter
@@ -705,10 +714,19 @@ class KeyboardView(context: Context) : View(context) {
             KeyKind.EMOJI -> drawSmiley(c, cx, cy, keyFill(k, pressed))
             KeyKind.SPACE, KeyKind.MODE_NUM, KeyKind.MODE_ABC, KeyKind.MODE_SYM, KeyKind.RETURN -> {
                 labelText.color = if (k.kind == KeyKind.RETURN && returnAccent) 0xFFFFFFFF.toInt() else theme.text
-                drawCentered(c, when (k.kind) { KeyKind.RETURN -> returnLabel; KeyKind.SPACE -> spaceLabel; else -> k.label }, cx, cy, labelText)
+                drawLabel(c, when (k.kind) { KeyKind.RETURN -> returnLabel; KeyKind.SPACE -> spaceLabel; else -> k.label }, k, cx, cy)
             }
             else -> {}
         }
+    }
+
+    /** A word on a key, made smaller when the key is too narrow for it (one-handed on a small phone: "123" on 26 dp). */
+    private fun drawLabel(c: Canvas, s: String, k: Key, cx: Float, cy: Float) {
+        val base = dp(LABEL_DP)
+        labelText.textSize = base
+        labelText.textSize = Layouts.fitTextSize(base, labelText.measureText(s), k.w - dp(6f))
+        drawCentered(c, s, cx, cy, labelText)
+        labelText.textSize = base
     }
 
     /** A key pops up a bubble when pressed; keys without one (".com") darken instead. */
@@ -964,6 +982,8 @@ class KeyboardView(context: Context) : View(context) {
             invalidate()
             return
         }
+        // Beside a centred keyboard there is nothing: only a few dp past its edge still reach the edge keys.
+        if (wide && (x < -dp(SIDE_SLOP_DP) || x > kbW + dp(SIDE_SLOP_DP))) { p.active = false; return }
         // Glide typing is for one finger on its own: a second finger cancels it, and a finger that lands while another
         // is down (two-thumb typing) can never start one.
         p.noGlide = ptrs.any { it !== p && it.active }
@@ -1360,6 +1380,8 @@ class KeyboardView(context: Context) : View(context) {
         const val GLIDE_START_PATH = 1.4f
         const val RESULT_SLOTS = 5
         const val ONE_HAND_WIDTH = 0.8f
+        const val SIDE_SLOP_DP = 12f
+        const val LABEL_DP = 16f
         val HAND_ORDER = intArrayOf(Hand.LEFT, Hand.NONE, Hand.RIGHT)
         val HAND_ITEMS = listOf("left", "normal", "right")
         const val BAR_PILL = 10
