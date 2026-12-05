@@ -657,13 +657,14 @@ class InputControllerTest {
 
     @Test fun anotherReadingOfAGlideReplacesTheWordWithoutAddingASpaceWhereThereIsNone() {
         open(FieldConfig(suggest = true, learn = true, autoCap = false, autocorrect = false, doubleSpace = false, action = 0, glideSpaces = false))
+        type("so ")
         glide("hello")
         val shown = ui.bar[0] ?: ui.bar[2]
         assertNotNull("the glide offers another reading", shown)
         val slot = if (ui.bar[0] != null) 0 else 2
         controller.onSuggestion(slot)
         controller.onUpdateSelection(editor.cursor, editor.cursor)
-        assertEquals(shown!!.lowercase(), editor.text.toString().lowercase())
+        assertEquals("so " + shown!!.lowercase(), editor.text.toString().lowercase())
     }
 
     @Test fun noGlideInPasswordFields() {
