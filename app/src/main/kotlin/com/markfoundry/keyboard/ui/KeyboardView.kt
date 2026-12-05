@@ -82,6 +82,9 @@ class KeyboardView(context: Context) : View(context) {
     private var themeMode = 0
     private var heightScale = 1f
     private var theme = Theme.forConfig(resources.configuration)
+
+    /** The colours in use right now, after the user's theme setting and the phone's dark mode: true when dark. */
+    val darkTheme: Boolean get() = theme === Theme.DARK
     private var page = Page.LETTERS
     private var showEmoji = true
     private var showGlobe = false
