@@ -37,8 +37,12 @@ import android.widget.Toast
 import com.markfoundry.keyboard.engine.ClipboardHistory
 import com.markfoundry.keyboard.ime.TextReplacements
 import com.markfoundry.keyboard.ui.HapticLevels
+import com.markfoundry.keyboard.ui.AccentDot
 import com.markfoundry.keyboard.ui.KeyHaptics
+import com.markfoundry.keyboard.ui.SwatchStrip
 import com.markfoundry.keyboard.ui.Tap
+import com.markfoundry.keyboard.ui.Theme
+import com.markfoundry.keyboard.ui.ThemePreview
 import java.io.File
 
 /** Set-up and options. Plain framework views only, so it adds almost nothing to the download. */
@@ -89,7 +93,7 @@ class SettingsActivity : Activity() {
         ))
         root.addView(section("Look"))
         root.addView(card(
-            choiceRow("Theme", listOf("Automatic", "Light", "Dark"), prefs.theme) { prefs.theme = it },
+            *themeSection(),
             stepRow("Keyboard height", HEIGHT_NAMES, prefs.height) { prefs.height = it },
         ))
         root.addView(section("Feel"))
@@ -328,6 +332,74 @@ class SettingsActivity : Activity() {
             .setPositiveButton(action) { _, _ -> onYes() }
             .show()
             .also { it.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(0xFFFF453A.toInt()) }
+    }
+
+    // ------------------------------------------------------------------ look
+
+    /**
+     * The theme picker: a tile per look drawn in its own colours, Classic's own automatic, light or dark choice (shown
+     * while Classic is the look) and the accent row. The open keyboard follows through the prefs listener.
+     */
+    private fun themeSection(): Array<View> {
+        val previews = ArrayList<ThemePreview>()
+        val tiles = ArrayList<View>()
+        val dots = ArrayList<AccentDot>()
+        val classicMode = choiceRow("Classic colours", Theme.MODE_NAMES, prefs.theme) { prefs.theme = it; refreshLook(previews, tiles, dots) }
+        val looks = SwatchStrip(this, dp(140), dp(8))
+        Theme.PRESET_NAMES.forEachIndexed { i, name ->
+            val preview = ThemePreview(this).apply { edge = p.divider; ring = p.accent }.also { previews += it }
+            tiles += LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                contentDescription = name
+                isClickable = true
+                foreground = ripple()
+                addView(preview)
+                addView(label(name, 14f, p.text).apply { gravity = Gravity.CENTER; setPadding(0, dp(6), 0, dp(4)) })
+                setOnClickListener { prefs.themePreset = i; refreshLook(previews, tiles, dots, classicMode) }
+            }.also { looks.addView(it) }
+        }
+        val accents = SwatchStrip(this, dp(AccentDot.MIN_DP), dp(2))
+        Theme.ACCENT_NAMES.forEachIndexed { i, name ->
+            dots += AccentDot(this).apply {
+                contentDescription = "$name accent"
+                isClickable = true
+                foreground = ripple()
+                setOnClickListener { prefs.accent = i; refreshLook(previews, tiles, dots, classicMode) }
+            }.also { accents.addView(it) }
+        }
+        refreshLook(previews, tiles, dots, classicMode)
+        fun titled(title: String, body: View) = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(14))
+            addView(label(title, 17f, p.text))
+            addView(body.apply { layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) } })
+        }
+        // Classic's choice sits in the theme's own row, so hiding it leaves no stray divider behind.
+        val theme = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(titled("Theme", looks))
+            addView(classicMode)
+        }
+        return arrayOf(theme, titled("Accent colour", accents))
+    }
+
+    /** Redraws every tile for what is saved now: each look in the chosen accent, each accent in the chosen look. */
+    private fun refreshLook(previews: List<ThemePreview>, tiles: List<View>, dots: List<AccentDot>, classicMode: View? = null) {
+        previews.forEachIndexed { i, v ->
+            v.theme = Theme.of(i, prefs.theme, prefs.accent, dark)
+            v.chosen = i == prefs.themePreset
+            v.invalidate()
+            tiles[i].isSelected = v.chosen
+            tiles[i].stateDescription = if (v.chosen) "Selected" else "Not selected"
+        }
+        dots.forEachIndexed { i, v ->
+            v.theme = Theme.of(prefs.themePreset, prefs.theme, i, dark)
+            v.chosen = i == prefs.accent
+            v.invalidate()
+            v.isSelected = v.chosen
+            v.stateDescription = if (v.chosen) "Selected" else "Not selected"
+        }
+        classicMode?.visibility = if (prefs.themePreset == Theme.CLASSIC) View.VISIBLE else View.GONE
     }
 
     // ------------------------------------------------------------------ clipboard
