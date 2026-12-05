@@ -1,16 +1,23 @@
 package com.markfoundry.keyboard
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
+import android.text.Spannable
+import android.text.SpannableStringBuilder
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.util.Linkify
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -41,7 +48,12 @@ class SettingsActivity : Activity() {
     private lateinit var statusBody: TextView
     private lateinit var statusButton: Button
     private lateinit var replacements: TextReplacements
-    private lateinit var replacementsHolder: LinearLayout
+    private lateinit var replacementsList: LinearLayout
+    private lateinit var replacementsNote: TextView
+    private lateinit var replacementPhrase: EditText
+    private lateinit var replacementShortcut: EditText
+    private var forgetDialog: AlertDialog? = null
+    private var dark = false
     private var density = 1f
 
     private fun dp(v: Int) = (v * density).toInt()
@@ -50,7 +62,7 @@ class SettingsActivity : Activity() {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         density = resources.displayMetrics.density
-        val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         p = if (dark) Palette(0xFF000000.toInt(), 0xFF1C1C1E.toInt(), Color.WHITE, 0xFF98989D.toInt(), 0xFF38383A.toInt(), 0xFF0A84FF.toInt(), 0xFF30D158.toInt(), 0xFF2C2C2E.toInt())
         else Palette(0xFFF2F2F7.toInt(), Color.WHITE, Color.BLACK, 0xFF6C6C70.toInt(), 0xFFE5E5EA.toInt(), 0xFF007AFF.toInt(), 0xFF34C759.toInt(), 0xFFF2F2F7.toInt())
         window.setBackgroundDrawable(ColorDrawable(p.bg))
@@ -94,28 +106,20 @@ class SettingsActivity : Activity() {
             toggle("\u201c.\u201d Shortcut", "Double-tap the space bar for a full stop and a space.", prefs.doubleSpace) { prefs.doubleSpace = it },
         ))
         replacements = TextReplacements(File(filesDir, TextReplacements.FILE_NAME)).also { it.load() }
-        replacementsHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(section("Text Replacement"))
-        root.addView(replacementsHolder)
+        root.addView(replacementsCard())
+        root.addView(replacementsNote)
         showReplacements()
         root.addView(section("Privacy"))
         root.addView(card(
             textRow("This keyboard has no internet permission, so nothing can be sent anywhere. Words it learns stay on this phone."),
-            actionRow("Forget learned words") {
-                prefs.clearWordsRequested = true
-                Toast.makeText(this, "Learned words will be cleared", Toast.LENGTH_SHORT).show()
-            },
+            actionRow("Forget learned words") { confirmForget() },
         ))
-        root.addView(label(
-            "Word list: Android Open Source Project (Apache 2.0).\n" +
-                "Next-word data: sentences from Tatoeba contributors, tatoeba.org (CC BY 2.0 FR).\n" +
-                "Hinglish data: COMI-LINGUA by LingoIITGN (CC BY 4.0).\n" +
-                "Emoji names: Unicode, Inc.\n" +
-                "Typeface: Inter, The Inter Project Authors (SIL OFL 1.1).",
-            12f, p.subtle, top = 22,
-        ))
+        root.addView(section("Licences"))
+        root.addView(card(*CREDITS.map(::creditRow).toTypedArray()))
 
         setContentView(ScrollView(this).apply {
+            id = R.id.settings_scroll
             isVerticalScrollBarEnabled = false
             addView(root)
             setOnApplyWindowInsetsListener { v, insets ->
@@ -134,6 +138,11 @@ class SettingsActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refreshStatus()
+    }
+
+    override fun onDestroy() {
+        forgetDialog?.dismiss()
+        super.onDestroy()
     }
 
     /** The keyboard picker is a dialog over this screen, so coming back is a focus change, not a resume. */
@@ -176,16 +185,18 @@ class SettingsActivity : Activity() {
 
     // ------------------------------------------------------------------ text replacement
 
-    /** One row per shortcut, then a row to add another. Rebuilt after every change. */
+    /** The saved shortcuts, then the row to add another. Only the saved list is rebuilt after a change, so typing and focus survive. */
+    private fun replacementsCard(): View {
+        replacementsList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        replacementsNote = label("", 13f, p.subtle, top = 8).apply { setPadding(dp(4), 0, dp(4), 0) }
+        return card(replacementsList, addReplacementRow(), dividers = false)
+    }
+
     private fun showReplacements() {
-        val rows = replacements.all.map(::replacementRow) + addReplacementRow()
-        replacementsHolder.removeAllViews()
-        replacementsHolder.addView(card(*rows.toTypedArray()))
-        replacementsHolder.addView(label(
-            "Type a shortcut and press space to get its phrase. Delete right after brings the shortcut back. " +
-                "${replacements.all.size} of ${TextReplacements.MAX_ENTRIES} used.",
-            13f, p.subtle, top = 8,
-        ).apply { setPadding(dp(4), 0, dp(4), 0) })
+        replacementsList.removeAllViews()
+        replacements.all.forEach { replacementsList.addView(replacementRow(it)) }
+        replacementsNote.text = "Type a shortcut and press space to get its phrase. Delete right after brings the shortcut back. " +
+            "${replacements.all.size} of ${TextReplacements.MAX_ENTRIES} used."
     }
 
     private fun saveReplacements() {
@@ -194,6 +205,7 @@ class SettingsActivity : Activity() {
         showReplacements()
     }
 
+    /** A saved shortcut with its Remove button, and the divider under it. */
     private fun replacementRow(e: TextReplacements.Entry): View {
         val texts = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -205,20 +217,31 @@ class SettingsActivity : Activity() {
             text = "Remove"
             textSize = 15f
             setTextColor(p.accent)
-            setPadding(dp(8), dp(8), 0, dp(8))
+            gravity = Gravity.CENTER
+            minWidth = dp(48)
+            minHeight = dp(48)
+            setPadding(dp(8), 0, dp(8), 0)
+            contentDescription = "Remove ${e.shortcut}"
+            foreground = ripple()
             setOnClickListener { replacements.remove(e.shortcut); saveReplacements() }
         }
-        return LinearLayout(this).apply {
+        val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(10), dp(16), dp(10))
+            setPadding(dp(16), dp(4), dp(8), dp(4))
             addView(texts)
             addView(remove)
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(row)
+            addView(divider())
         }
     }
 
     private fun addReplacementRow(): View {
-        fun input(hint: String, type: Int) = EditText(this).apply {
+        fun input(fieldId: Int, hint: String, type: Int) = EditText(this).apply {
+            id = fieldId
             this.hint = hint
             setHintTextColor(p.subtle)
             setTextColor(p.text)
@@ -226,21 +249,59 @@ class SettingsActivity : Activity() {
             inputType = type
             isSingleLine = true
             background = null
+            minHeight = dp(48)
             setPadding(dp(16), dp(12), dp(16), dp(12))
         }
-        val phrase = input("Phrase", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+        replacementPhrase = input(R.id.settings_replacement_phrase, "Phrase", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
         // No suggestions, so the keyboard does not "correct" the shortcut while it is being typed.
-        val shortcut = input("Shortcut", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+        replacementShortcut = input(R.id.settings_replacement_shortcut, "Shortcut", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
         val add = actionRow("Add") {
-            val error = replacements.add(shortcut.text.toString(), phrase.text.toString())
-            if (error != null) Toast.makeText(this, error, Toast.LENGTH_SHORT).show() else saveReplacements()
+            val error = replacements.add(replacementShortcut.text.toString(), replacementPhrase.text.toString())
+            if (error != null) {
+                Toast.makeText(this, error, Toast.LENGTH_SHORT).show()
+            } else {
+                replacementPhrase.text.clear()
+                replacementShortcut.text.clear()
+                replacementPhrase.requestFocus()
+                saveReplacements()
+            }
         }
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(phrase)
-            addView(shortcut)
+            addView(replacementPhrase)
+            addView(replacementShortcut)
             addView(add)
         }
+    }
+
+    // ------------------------------------------------------------------ privacy
+
+    private fun confirmForget() {
+        forgetDialog = AlertDialog.Builder(this, if (dark) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+            .setTitle("Forget learned words?")
+            .setMessage("Every word the keyboard has learned from your typing is removed. This cannot be undone.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Forget") { _, _ ->
+                prefs.clearWordsRequested = true
+                Toast.makeText(this, "Learned words will be cleared", Toast.LENGTH_SHORT).show()
+            }
+            .show()
+            .also { it.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(0xFFFF453A.toInt()) }
+    }
+
+    // ------------------------------------------------------------------ licences
+
+    /** One credit: what it is, the licence, the licence text's address and what was changed from the original. */
+    private class Credit(val what: String, val licence: String, val link: String, val changes: String)
+
+    private fun creditRow(c: Credit): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(16), dp(12), dp(16), dp(12))
+        addView(label(c.what, 15f, p.text))
+        addView(label("${c.licence}\n${c.link}\nChanges made: ${c.changes}", 13f, p.subtle, top = 2).apply {
+            setLinkTextColor(p.accent)
+            Linkify.addLinks(this, Linkify.WEB_URLS)
+        })
     }
 
     // ------------------------------------------------------------------ view helpers
@@ -260,21 +321,32 @@ class SettingsActivity : Activity() {
     }
 
     private fun section(s: String) = label(s.uppercase(), 13f, p.subtle, bold = true, top = 26).apply {
+        isAccessibilityHeading = true
         letterSpacing = 0.06f
         setPadding(dp(4), 0, 0, dp(8))
     }
 
-    private fun card(vararg rows: View) = LinearLayout(this).apply {
+    private fun divider() = View(this).apply {
+        setBackgroundColor(p.divider)
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).apply { leftMargin = dp(16) }
+    }
+
+    /** Rows on a rounded card, a divider between them unless the rows bring their own. Clipped so press feedback keeps the corners. */
+    private fun card(vararg rows: View, dividers: Boolean = true) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         background = rounded(p.card, 14)
+        clipToOutline = true
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         rows.forEachIndexed { i, r ->
-            if (i > 0) addView(View(context).apply {
-                setBackgroundColor(p.divider)
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).apply { leftMargin = dp(16) }
-            })
+            if (i > 0 && dividers) addView(divider())
             addView(r)
         }
+    }
+
+    /** The theme's press highlight, to lay over a tappable view. */
+    private fun ripple(): Drawable? {
+        val a = obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground))
+        return try { a.getDrawable(0) } finally { a.recycle() }
     }
 
     private fun statusCard(): View {
@@ -291,7 +363,10 @@ class SettingsActivity : Activity() {
             setTypeface(typeface, Typeface.BOLD)
             stateListAnimator = null
             background = rounded(p.accent, 12)
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(16) }
+            // Grows with the text instead of clipping it at large font sizes.
+            minHeight = dp(50)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(16) }
         }
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -314,6 +389,7 @@ class SettingsActivity : Activity() {
     }
 
     private fun tryField() = EditText(this).apply {
+        id = R.id.settings_try_field
         hint = "Tap here and type"
         setHintTextColor(p.subtle)
         setTextColor(p.text)
@@ -331,11 +407,14 @@ class SettingsActivity : Activity() {
         text = title
         textSize = 17f
         setTextColor(p.accent)
-        setPadding(dp(16), dp(14), dp(16), dp(14))
+        gravity = Gravity.CENTER_VERTICAL
+        minHeight = dp(48)
+        setPadding(dp(16), dp(10), dp(16), dp(10))
+        foreground = ripple()
         setOnClickListener { onClick() }
     }
 
-    /** A row of connected choices, as on the iPhone's segmented control. */
+    /** A row of connected choices (a segmented control). */
     private fun choiceRow(title: String, options: List<String>, selected: Int, onChange: (Int) -> Unit): View {
         val dark = p.bg == 0xFF000000.toInt()
         val chosen = if (dark) 0xFF636366.toInt() else Color.WHITE
@@ -343,11 +422,13 @@ class SettingsActivity : Activity() {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             background = rounded(p.field, 9)
+            clipToOutline = true
             setPadding(dp(2), dp(2), dp(2), dp(2))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
         }
         fun paint(sel: Int) = segments.forEachIndexed { i, t ->
             t.background = if (i == sel) rounded(chosen, 7) else null
+            t.isSelected = i == sel
             t.setTypeface(null, if (i == sel) Typeface.BOLD else Typeface.NORMAL)
         }
         options.forEachIndexed { i, name ->
@@ -356,7 +437,8 @@ class SettingsActivity : Activity() {
                 textSize = 14f
                 gravity = Gravity.CENTER
                 setTextColor(p.text)
-                setPadding(0, dp(7), 0, dp(7))
+                minHeight = dp(48)
+                foreground = ripple()
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 setOnClickListener { paint(i); onChange(i) }
             }.also { bar.addView(it) }
@@ -375,6 +457,9 @@ class SettingsActivity : Activity() {
         val bar = SeekBar(this).apply {
             max = HEIGHT_NAMES.size - 1
             progress = prefs.height
+            minimumHeight = dp(48)
+            contentDescription = "Keyboard height"
+            stateDescription = HEIGHT_NAMES[prefs.height]
             progressTintList = ColorStateList.valueOf(p.accent)
             thumbTintList = ColorStateList.valueOf(p.accent)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) }
@@ -382,6 +467,7 @@ class SettingsActivity : Activity() {
                 override fun onProgressChanged(b: SeekBar, progress: Int, fromUser: Boolean) {
                     prefs.height = progress
                     value.text = HEIGHT_NAMES[progress]
+                    b.stateDescription = HEIGHT_NAMES[progress]
                 }
                 override fun onStartTrackingTouch(b: SeekBar) {}
                 override fun onStopTrackingTouch(b: SeekBar) {}
@@ -400,24 +486,56 @@ class SettingsActivity : Activity() {
         }
     }
 
-    private fun toggle(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit): View {
-        val texts = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(12) }
-            addView(label(title, 17f, p.text))
-            if (subtitle != null) addView(label(subtitle, 13f, p.subtle, top = 2))
+    /** The whole row is the switch, so a tap anywhere on it toggles and TalkBack reads title, description and state as one control. */
+    private fun toggle(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit): View = Switch(this).apply {
+        val t = SpannableStringBuilder(title)
+        if (subtitle != null) {
+            t.append('\n')
+            val from = t.length
+            t.append(subtitle)
+            t.setSpan(RelativeSizeSpan(13f / 17f), from, t.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            t.setSpan(ForegroundColorSpan(p.subtle), from, t.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        val sw = Switch(this).apply {
-            isChecked = checked
-            setOnCheckedChangeListener { _, value -> onChange(value) }
-        }
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-            addView(texts)
-            addView(sw)
-            setOnClickListener { sw.toggle() }
-        }
+        text = t
+        textSize = 17f
+        setTextColor(p.text)
+        setLineSpacing(dp(2).toFloat(), 1f)
+        switchPadding = dp(12)
+        minHeight = dp(56)
+        setPadding(dp(16), dp(12), dp(16), dp(12))
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        foreground = ripple()
+        isChecked = checked
+        setOnCheckedChangeListener { _, value -> onChange(value) }
+    }
+
+    private companion object {
+        val CREDITS = listOf(
+            Credit(
+                "Word list: The Android Open Source Project (LatinIME), copyright 2008",
+                "Apache License 2.0", "https://www.apache.org/licenses/LICENSE-2.0",
+                "filtered by frequency and repacked into a compact file.",
+            ),
+            Credit(
+                "Next-word data: sentences from Tatoeba contributors, tatoeba.org",
+                "Creative Commons Attribution 2.0 France (CC BY 2.0 FR)", "https://creativecommons.org/licenses/by/2.0/fr/",
+                "only word-pair counts are kept; no sentences are included.",
+            ),
+            Credit(
+                "Hinglish data: COMI-LINGUA by LingoIITGN",
+                "Creative Commons Attribution 4.0 (CC BY 4.0)", "https://creativecommons.org/licenses/by/4.0/",
+                "only word counts and word-pair counts are kept; no comments are included.",
+            ),
+            Credit(
+                "Emoji names and keywords: Unicode, Inc.",
+                "Unicode License v3", "https://www.unicode.org/license.txt",
+                "converted into a compact list of names and keywords.",
+            ),
+            Credit(
+                "Typeface: Inter, The Inter Project Authors",
+                "SIL Open Font License 1.1", "https://openfontlicense.org",
+                "subset to the characters this keyboard uses.",
+            ),
+        )
     }
 }

@@ -9,3 +9,6 @@ tmp/
 *.keystore
 captures/
 .DS_Store
+
+# Optional release signing settings (see README)
+keystore.properties

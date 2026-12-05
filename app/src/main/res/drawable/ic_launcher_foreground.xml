@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Placeholder icon: a light key with a bar cut out of it, on the dark background colour. The cut-out is a real hole
+    (even-odd fill), so the same drawable also works as the monochrome layer for themed icons. Replace when the name
+    and brand are decided. Everything sits inside the 66dp safe zone of the 108dp canvas.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#F2F2F7"
+        android:fillType="evenOdd"
+        android:pathData="M31.25,40h45.5a5.25,5.25 0 0 1 5.25,5.25v17.5a5.25,5.25 0 0 1 -5.25,5.25h-45.5a5.25,5.25 0 0 1 -5.25,-5.25v-17.5a5.25,5.25 0 0 1 5.25,-5.25z M38,52.25h32v3.5h-32z" />
+</vector>

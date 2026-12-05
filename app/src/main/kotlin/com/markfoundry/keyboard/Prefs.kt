@@ -7,7 +7,10 @@ val HEIGHT_NAMES = listOf("Shortest", "Shorter", "Default", "Taller", "Tallest")
 val HEIGHT_SCALES = floatArrayOf(0.86f, 0.93f, 1f, 1.08f, 1.16f)
 const val DEFAULT_HEIGHT = 2
 
-/** The few switches the user controls. Read when a field opens, so changes apply the next time you start typing. */
+/**
+ * The switches and choices the user controls. The settings screen writes them; the open keyboard follows through
+ * [listen], so a change applies at once, and a field that opens later reads the saved values.
+ */
 class Prefs(context: Context) {
     private val sp = context.applicationContext.getSharedPreferences("keyboard_prefs", Context.MODE_PRIVATE)
 
@@ -85,10 +88,19 @@ class Prefs(context: Context) {
         get() = sp.getInt(REPLACEMENTS_VERSION, 0)
         set(v) = sp.edit().putInt(REPLACEMENTS_VERSION, v).apply()
 
-    /** Set by the settings screen; the keyboard service clears its learned words next time it opens a field. */
+    /**
+     * Set to true by the settings screen once the user has confirmed; the keyboard service clears its learned words
+     * when it sees the change and then sets it back to false. If the keyboard is not running, the request waits
+     * until it starts.
+     */
     var clearWordsRequested: Boolean
         get() = sp.getBoolean(CLEAR_WORDS, false)
-        set(v) = sp.edit().putBoolean(CLEAR_WORDS, v).apply()
+        set(v) {
+            // Listeners only hear about a value that changed, so a request made while an earlier one is still
+            // waiting goes through false first.
+            if (v && sp.getBoolean(CLEAR_WORDS, false)) sp.edit().putBoolean(CLEAR_WORDS, false).apply()
+            sp.edit().putBoolean(CLEAR_WORDS, v).apply()
+        }
 
     /** Called on the main thread whenever a setting changes, so the open keyboard can follow the settings screen. */
     fun listen(l: SharedPreferences.OnSharedPreferenceChangeListener) = sp.registerOnSharedPreferenceChangeListener(l)
