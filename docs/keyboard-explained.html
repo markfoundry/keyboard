@@ -816,7 +816,12 @@ const FEATS = [
 ];
 $('#featgrid').innerHTML = FEATS.map(f => `<div class="card"><h3>${f[0]}</h3><p>${f[1]}</p><button class="try" data-demo="${f[2]}">${f[3]}</button></div>`).join('') +
   `<div class="card"><h3>Glide typing</h3><p>Slide across letters without lifting. The path is matched against word shapes (the SHARK2 idea) and the best word is typed. Not in this replica, but it is in the app.</p></div>` +
-  `<div class="card"><h3>Emoji</h3><p>A five row grid with recents, skin tones and search by name. The pictures come from the phone's own font, so no image files are bundled.</p></div>`;
+  `<div class="card"><h3>Emoji</h3><p>A five row grid with recents, skin tones and search by name. The pictures come from the phone's own font, so no image files are bundled. Slide your thumb along the category icons and the grid follows. Search shows your recents first, then a row of matches you can slide through; plurals work (cats finds the cat).</p></div>` +
+  `<div class="card"><h3>Delete by swipe</h3><p>Swipe left on delete and words highlight one by one, each with a small tick. Slide back and they un-highlight; lift and they are gone. Swipe, then hold still: it keeps reaching word by word, then line by line. Not in this replica, but it is in the app.</p></div>` +
+  `<div class="card"><h3>Emoji suggestions</h3><p>Type love, pizza, lol or a country name and the right slot of the bar offers the emoji. Tap it and it replaces the word. Plain English words that happen to be emoji names (pick, link, back, new) are never offered. Settings has a switch.</p></div>` +
+  `<div class="card"><h3>Clipboard pill</h3><p>Copy something and a pill with its first line appears at the left of the bar for five minutes. Tap to paste. Passwords, anything an app marks as sensitive, and password fields never show it. Settings has a switch.</p></div>` +
+  `<div class="card"><h3>Voice key</h3><p>A mic key right of the space bar hands over to the phone's own voice typing keyboard, so this app never records anything and needs no microphone permission. It only shows if such a keyboard is turned on. Settings has a switch.</p></div>` +
+  `<div class="card"><h3>Settings from the keyboard</h3><p>Hold the emoji key and slide to the gear to open settings. Settings also has Hide from Apps, which removes the icon from the app list; the gear and the phone's keyboard settings still reach it.</p></div>`;
 $('#featgrid').addEventListener('click', e => { const b = e.target.closest('[data-demo]'); if (b) runDemo(b.dataset.demo); });
 
 const PARTS = [
