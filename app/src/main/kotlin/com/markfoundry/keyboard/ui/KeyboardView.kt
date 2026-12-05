@@ -1636,7 +1636,11 @@ class KeyboardView(context: Context) : View(context) {
     private fun nodeOf(k: Key): Int {
         if (k === barReturn) return KeyA11y.BAR_RETURN
         if (k === stripGlobe) return KeyA11y.STRIP_GLOBE
-        for ((r, row) in rows.withIndex()) for ((c, key) in row.withIndex()) if (key === k) return KeyA11y.keyId(r, c)
+        // Plain index loops: this runs on every hover move.
+        for (r in rows.indices) {
+            val row = rows[r]
+            for (c in row.indices) if (row[c] === k) return KeyA11y.keyId(r, c)
+        }
         return View.NO_ID
     }
 
