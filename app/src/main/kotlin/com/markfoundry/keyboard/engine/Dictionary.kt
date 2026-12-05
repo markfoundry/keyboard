@@ -80,13 +80,25 @@ class Dictionary private constructor(private val data: ByteArray) {
         return lo until hi
     }
 
-    /** True when the key at [i] starts with the given prefix bytes. */
-    fun startsWith(i: Int, prefix: ByteArray): Boolean {
+    /** Indexes of every word that starts with a letter beyond ASCII ("école", "über"): they sort after "z". */
+    fun nonAsciiRange(): IntRange = lowerBound(byteArrayOf(0x80.toByte())) until size
+
+    /** True when the key at [i] starts with the first [len] of the given prefix bytes. */
+    fun startsWith(i: Int, prefix: ByteArray, len: Int = prefix.size): Boolean {
         val n = keyLen(i)
-        if (n < prefix.size) return false
+        if (n < len) return false
         val p = entry(i) + 3
-        for (k in prefix.indices) if (data[p + k] != prefix[k]) return false
+        for (k in 0 until len) if (data[p + k] != prefix[k]) return false
         return true
+    }
+
+    /**
+     * The first word that starts with the first [len] bytes of [prefix], or -1 when none does. When those bytes are
+     * a word themselves, that word is the answer (a word sorts before everything it begins).
+     */
+    fun firstWithPrefix(prefix: ByteArray, len: Int): Int {
+        val i = lowerBound(prefix, len)
+        return if (i < size && startsWith(i, prefix, len)) i else -1
     }
 
     companion object {

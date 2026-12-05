@@ -2,17 +2,20 @@ package com.markfoundry.keyboard.engine
 
 import kotlin.math.sqrt
 
-/** Centres of the 26 letter keys and the size of one key, in the same units as the touch path. */
-class GlideGeometry {
-    val cx = FloatArray(26)
-    val cy = FloatArray(26)
+/**
+ * Centres of the letter keys of [layout], by [LetterLayout.slot] (a-z are 0..25), and the size of one key, in the same
+ * units as the touch path.
+ */
+class GlideGeometry(val layout: LetterLayout = LetterLayout.QWERTY) {
+    val cx = FloatArray(layout.slotCount)
+    val cy = FloatArray(layout.slotCount)
     var keyW = 1f
     var keyH = 1f
     var valid = false
 
-    fun copyFrom(o: GlideGeometry) {
-        o.cx.copyInto(cx); o.cy.copyInto(cy)
-        keyW = o.keyW; keyH = o.keyH; valid = o.valid
+    fun copy(): GlideGeometry = GlideGeometry(layout).also { g ->
+        cx.copyInto(g.cx); cy.copyInto(g.cy)
+        g.keyW = keyW; g.keyH = keyH; g.valid = valid
     }
 }
 
@@ -46,8 +49,9 @@ internal class GlideTuning {
  * finger moved over the keys matters, not how fast. The best assignment is found by dynamic programming over tables
  * filled once per path, so a candidate costs a few hundred additions.
  *
- * Candidates are the dictionary's words, read without their apostrophes ("dont" finds "don't"), and the user's learned
- * words when a [UserWords] is given. They are pruned first (the word must start near where the finger went down and end
+ * Candidates are the dictionary's words, read without their apostrophes ("dont" finds "don't") and with an accented
+ * letter that has no key counting as the key it is held on ("cafe" finds "café"), and the user's learned words when a
+ * [UserWords] is given. They are pruned first (the word must start near where the finger went down and end
  * near where it lifted, its
  * line must be about as long as the path, and its letters must all be near the path), then ranked by that cost minus a
  * bonus for common words and for words that commonly follow the previous one.
@@ -72,19 +76,22 @@ class GlideMatcher internal constructor(
     private var dx = FloatArray(0)          // unit direction of travel at each sample (0,0 where it stands still)
     private var dy = FloatArray(0)
     private var letterDist = FloatArray(0)  // [letter * samples + j]: sample j to that key centre
-    private var segCost = FloatArray(0)     // [(a * 26 + b) * samples + j]: sample j to the stretch a -> b
-    private val segStamp = IntArray(26 * 26)
+    private var segCost = FloatArray(0)     // [(a * keys + b) * samples + j]: sample j to the stretch a -> b
+    private var segStamp = IntArray(0)
     private var stamp = 0
-    private val kx = FloatArray(26)         // key centres in key widths
-    private val ky = FloatArray(26)
-    private val minDist = FloatArray(26)    // how close the path ever gets to each key
+    private var keys = 0                    // letter keys (slots) of the layout being glided on
+    private var layout = LetterLayout.QWERTY
+    private var kx = FloatArray(0)          // key centres in key widths
+    private var ky = FloatArray(0)
+    private var minDist = FloatArray(0)     // how close the path ever gets to each key
     private val letters = IntArray(MAX_LETTERS)
     private val cost = FloatArray(MAX_LETTERS)
     // Per call: the best candidates so far, where the path ends, how long a word's line may be, the learned words.
     private var topIdx = IntArray(0)        // dictionary ids, or -1 - index into [mine]
     private var topCost = FloatArray(0)
     private var top = 0
-    private var ends = BooleanArray(26)
+    private var starts = BooleanArray(0)
+    private var ends = BooleanArray(0)
     private var minLen = 0f
     private var maxLen = 0f
     private var mine: List<Learned> = emptyList()
@@ -103,9 +110,14 @@ class GlideMatcher internal constructor(
         val len = length(px, py, n)
         if (len < MIN_LENGTH_KEYS) return emptyList()
 
-        if (ux.size != s) {
+        val nk = g.layout.slotCount
+        layout = g.layout
+        if (ux.size != s || keys != nk) {
+            keys = nk
             ux = FloatArray(s); uy = FloatArray(s); dx = FloatArray(s); dy = FloatArray(s)
-            letterDist = FloatArray(26 * s); segCost = FloatArray(26 * 26 * s)
+            letterDist = FloatArray(nk * s); segCost = FloatArray(nk * nk * s)
+            segStamp = IntArray(nk * nk); stamp = 0
+            kx = FloatArray(nk); ky = FloatArray(nk); minDist = FloatArray(nk)
         }
         resample(px, py, n, len, ux, uy, s)
         for (j in 0 until s) {
@@ -116,7 +128,7 @@ class GlideMatcher internal constructor(
             val d = dist(ddx, ddy)
             if (d > 1e-4f) { dx[j] = ddx / d; dy[j] = ddy / d } else { dx[j] = 0f; dy[j] = 0f }
         }
-        for (l in 0 until 26) {
+        for (l in 0 until nk) {
             kx[l] = g.cx[l] * inv; ky[l] = g.cy[l] * inv
             var best = Float.MAX_VALUE
             val base = l * s
@@ -129,7 +141,7 @@ class GlideMatcher internal constructor(
         }
         if (++stamp == Int.MAX_VALUE) { stamp = 1; segStamp.fill(0) }
 
-        val starts = nearLetters(ux[0], uy[0], t.firstRadius)
+        starts = nearLetters(ux[0], uy[0], t.firstRadius)
         ends = nearLetters(ux[s - 1], uy[s - 1], t.lastRadius)
         val follow = followers(prev)
         minLen = len * t.minRatio
@@ -144,10 +156,11 @@ class GlideMatcher internal constructor(
                 if (!dict.isOffensive(i)) consider(i, dict.keyLen(i), dict.freq(i), follow.contains(i), s)
             }
         }
-        for (k in mine.indices) {
-            val first = (mine[k].bytes[0].toInt() and 0xFF) - 'a'.code
-            if (first in 0..25 && starts[first]) consider(-1 - k, mine[k].bytes.size, mine[k].freq, false, s)
+        // Words that begin with an accented letter are filed after "z"; each is checked against its own first key.
+        for (i in dict.nonAsciiRange()) {
+            if (!dict.isOffensive(i)) consider(i, dict.keyLen(i), dict.freq(i), follow.contains(i), s)
         }
+        for (k in mine.indices) consider(-1 - k, mine[k].bytes.size, mine[k].freq, false, s)
         return List(top) { val id = topIdx[it]; if (id >= 0) dict.display(id) else mine[-1 - id].word }
     }
 
@@ -156,31 +169,42 @@ class GlideMatcher internal constructor(
 
     /**
      * Scores candidate [id] of [kl] key bytes and keeps it if it is among the best. Apostrophes are skipped, so "dont"
-     * glides to "don't"; any other character that is not a-z rules the word out.
+     * glides to "don't"; any other character that is not a letter with a key rules the word out.
      */
     private fun consider(id: Int, kl: Int, freq: Int, inContext: Boolean, s: Int) {
         if (kl < 2 || kl > MAX_LETTERS) return
         var end = kl - 1
         while (end > 0 && byteAt(id, end) == APOSTROPHE) end--
-        val last = byteAt(id, end) - 'a'.code
-        if (last < 0 || last > 25 || !ends[last]) return
+        // Most words end in a plain letter, which settles it without reading the rest.
+        val lastByte = byteAt(id, end)
+        if (lastByte < 0x80) {
+            val last = layout.slotFolded(lastByte)
+            if (last < 0 || !ends[last]) return
+        }
 
         // The word's letters (doubles once), the length of its line, and how far the path stays from them.
         var w = 0
         var prevLetter = -1
         var tl = 0f
         var far = 0f
-        for (k in 0 until kl) {
-            val b = byteAt(id, k)
+        var k = 0
+        while (k < kl) {
+            var b = byteAt(id, k++)
             if (b == APOSTROPHE) continue
-            val l = b - 'a'.code
-            if (l < 0 || l > 25) return
+            if (b >= 0x80) {
+                // Two UTF-8 bytes hold every letter the keyboard types; anything longer is not one.
+                if (b < 0xC2 || b > 0xDF || k >= kl) return
+                b = ((b and 0x1F) shl 6) or (byteAt(id, k++) and 0x3F)
+            }
+            val l = layout.slotFolded(b)
+            if (l < 0) return
+            if (w == 0 && !starts[l]) return
             if (l == prevLetter) continue
             if (w > 0) { tl += dist(kx[l] - kx[prevLetter], ky[l] - ky[prevLetter]); far += minDist[l] }
             letters[w++] = l
             prevLetter = l
         }
-        if (w < 2 || tl < minLen || tl > maxLen) return
+        if (w < 2 || !ends[prevLetter] || tl < minLen || tl > maxLen) return
         far -= minDist[prevLetter] // the last letter is paid for by the end weight, not as a corner
 
         var prior = -t.freqWeight / 255f * freq
@@ -222,7 +246,7 @@ class GlideMatcher internal constructor(
         val lastBase = letters[w - 1] * s
         val limit = if (budget >= Float.MAX_VALUE / 2) Float.MAX_VALUE else budget
         for (k in 0 until w - 1) segment(letters[k], letters[k + 1], s)
-        cost[0] = segCost[(letters[0] * 26 + letters[1]) * s] * perSample
+        cost[0] = segCost[(letters[0] * keys + letters[1]) * s] * perSample
         for (k in 1 until w) cost[k] = Float.MAX_VALUE
         for (j in 1 until s) {
             var low = Float.MAX_VALUE
@@ -234,7 +258,7 @@ class GlideMatcher internal constructor(
                     if (moved < best) best = moved
                 }
                 if (best < Float.MAX_VALUE) {
-                    best += perSample * (if (k < w - 1) segCost[(letters[k] * 26 + letters[k + 1]) * s + j] else letterDist[lastBase + j])
+                    best += perSample * (if (k < w - 1) segCost[(letters[k] * keys + letters[k + 1]) * s + j] else letterDist[lastBase + j])
                     if (best < low) low = best
                 }
                 cost[k] = best
@@ -246,7 +270,7 @@ class GlideMatcher internal constructor(
 
     /** Fills the cost of every sample against the stretch from key [a] to key [b], once per path. */
     private fun segment(a: Int, b: Int, s: Int) {
-        val pair = a * 26 + b
+        val pair = a * keys + b
         if (segStamp[pair] == stamp) return
         segStamp[pair] = stamp
         val ax = kx[a]
@@ -275,10 +299,10 @@ class GlideMatcher internal constructor(
 
     /** Letters whose key centre is within [radius] key widths of the point, and always the nearest one. */
     private fun nearLetters(x: Float, y: Float, radius: Float): BooleanArray {
-        val out = BooleanArray(26)
+        val out = BooleanArray(keys)
         var best = 0
         var bestD = Float.MAX_VALUE
-        for (l in 0 until 26) {
+        for (l in 0 until keys) {
             val d = dist(kx[l] - x, ky[l] - y)
             if (d <= radius) out[l] = true
             if (d < bestD) { bestD = d; best = l }

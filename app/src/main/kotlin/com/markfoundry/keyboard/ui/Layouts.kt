@@ -1,6 +1,8 @@
 package com.markfoundry.keyboard.ui
 
 import com.markfoundry.keyboard.engine.GlideGeometry
+import com.markfoundry.keyboard.engine.LanguageSpec
+import com.markfoundry.keyboard.engine.Languages
 
 enum class KeyKind { CHAR, SHIFT, DELETE, SPACE, RETURN, GLOBE, EMOJI, TAB, MODE_NUM, MODE_ABC, MODE_SYM, SPACER }
 
@@ -40,6 +42,7 @@ object Shift {
 /**
  * One key. [weight] is its width in key units; x/y/w/h are filled in by [Layouts.place]. [hint] is the small print
  * under a phone digit. A long press offers [alts] after the label, or only [alts] when [altsOnly] (hold 0 for +).
+ * [upper] is the shifted label where the language's capital is not the usual one (the Turkish dotted I).
  */
 class Key(
     val kind: KeyKind,
@@ -48,8 +51,9 @@ class Key(
     val alts: List<String> = emptyList(),
     val hint: String = "",
     val altsOnly: Boolean = false,
+    upper: String? = null,
 ) {
-    val labelUpper: String = label.uppercase()
+    val labelUpper: String = upper ?: label.uppercase()
     var x = 0f
     var y = 0f
     var w = 0f
@@ -169,6 +173,50 @@ object Layouts {
     private fun chars(s: String, weight: Float = 1f): List<Key> =
         s.map { c -> Key(KeyKind.CHAR, c.toString(), weight, ALTS[c.toString()]?.map { it.toString() } ?: emptyList()) }
 
+    /**
+     * What a held [key] offers in [lang]: the language's own letters first, nearest the finger, then the ones every
+     * language shares. A letter that has a key of its own on the layout is not offered again.
+     */
+    fun alternates(key: String, lang: LanguageSpec): List<String> {
+        val own = lang.alternates[key] ?: ""
+        val shared = ALTS[key] ?: ""
+        return (own + shared.filter { it !in own }).filter { lang.layout.slot(it) < 0 }.map { it.toString() }
+    }
+
+    /** One row of letter keys in [lang], with the capitals and the held letters of that language. */
+    private fun letters(row: String, lang: LanguageSpec): List<Key> = row.map { c ->
+        val label = c.toString()
+        Key(KeyKind.CHAR, label, 1f, alternates(label, lang), upper = lang.upper(label))
+    }
+
+    /**
+     * The three letter rows of [lang]'s layout, each centred on the layout's width. Shift and delete share what the bottom
+     * letter row leaves, at most a little wider than a letter and a third so they stay the size they are on QWERTY.
+     */
+    private fun letterRows(lang: LanguageSpec): List<List<Key>> {
+        val layout = lang.layout
+        val units = layout.units.toFloat()
+        fun centred(row: String): List<Key> {
+            val side = (units - row.length) / 2f
+            return if (side > 0f) listOf(spacer(side)) + letters(row, lang) + spacer(side) else letters(row, lang)
+        }
+        val bottom = layout.rows[2]
+        val side = (units - bottom.length) / 2f
+        val mod = minOf(MOD_WEIGHT * (units / 10f), side - MOD_MIN_GAP)
+        val gap = Math.round((side - mod) * 100f) / 100f
+        return listOf(
+            centred(layout.rows[0]),
+            centred(layout.rows[1]),
+            listOf(Key(KeyKind.SHIFT, "", mod), spacer(gap)) + letters(bottom, lang) + spacer(gap) + Key(KeyKind.DELETE, "", mod),
+        )
+    }
+
+    /** How much smaller the letters are drawn on a layout [units] keys wide, so they still sit inside their keys. */
+    fun letterScale(units: Int): Float = if (units <= 10) 1f else maxOf(0.84f, 10f / units)
+
+    private const val MOD_WEIGHT = 1.3f
+    private const val MOD_MIN_GAP = 0.15f
+
     private fun spacer(weight: Float) = Key(KeyKind.SPACER, "", weight)
 
     /**
@@ -225,13 +273,25 @@ object Layouts {
         )
     }
 
-    fun build(page: Int, showEmoji: Boolean, showGlobe: Boolean, keys: KeySet = KeySet.TEXT, region: String = ""): List<List<Key>> = when {
+    /**
+     * The letters a field gets in [lang]: an email or web address is typed on plain QWERTY whatever the language,
+     * since neither holds the language's own letters and both need every one of a-z.
+     */
+    fun lettersFor(keys: KeySet, lang: LanguageSpec): LanguageSpec =
+        if (keys.kind == FieldKind.EMAIL || keys.kind == FieldKind.URL) Languages.ENGLISH else lang
+
+    fun build(
+        page: Int, showEmoji: Boolean, showGlobe: Boolean, keys: KeySet = KeySet.TEXT, region: String = "",
+        lang: LanguageSpec = Languages.ENGLISH,
+    ): List<List<Key>> = when {
         keys.kind == FieldKind.NUMBER -> numberPad(keys)
         keys.kind == FieldKind.PHONE -> phonePad()
-        else -> buildPage(page, showEmoji, showGlobe, keys, region)
+        else -> buildPage(page, showEmoji, showGlobe, keys, region, lettersFor(keys, lang))
     }
 
-    private fun buildPage(page: Int, showEmoji: Boolean, showGlobe: Boolean, keys: KeySet, region: String): List<List<Key>> = when (page) {
+    private fun buildPage(
+        page: Int, showEmoji: Boolean, showGlobe: Boolean, keys: KeySet, region: String, lang: LanguageSpec,
+    ): List<List<Key>> = when (page) {
         Page.NUMBERS -> listOf(
             chars("1234567890"),
             chars("-/:;()$&@\""),
@@ -251,18 +311,17 @@ object Layouts {
                 EMOJI_TABS.map { Key(KeyKind.TAB, it, (10f - 2.5f) / EMOJI_TABS.size) } +
                 Key(KeyKind.DELETE, "", 1.25f),
         )
-        else -> listOf(
-            chars("qwertyuiop"),
-            listOf(spacer(0.5f)) + chars("asdfghjkl") + spacer(0.5f),
-            listOf(Key(KeyKind.SHIFT, "", 1.3f), spacer(0.2f)) + chars("zxcvbnm") + spacer(0.2f) + Key(KeyKind.DELETE, "", 1.3f),
-            bottomRow(KeyKind.MODE_NUM, "123", showEmoji, showGlobe, keys.kind, region),
-        )
+        else -> letterRows(lang) + listOf(bottomRow(KeyKind.MODE_NUM, "123", showEmoji, showGlobe, keys.kind, region))
     }
 
-    /** Puts every key (and gap) at its place for a keyboard [width] pixels wide. */
+    /**
+     * Puts every key (and gap) at its place for a keyboard [width] pixels wide. A row's weights add up to the key
+     * widths it is divided into: ten, or more where a language's letters need a wider row.
+     */
     fun place(rows: List<List<Key>>, width: Float, m: Metrics) {
-        val pitch = (width - 2 * m.margin + m.hGap) / 10f
         rows.forEachIndexed { r, row ->
+            val units = row.sumOf { it.weight.toDouble() }.toFloat()
+            val pitch = (width - 2 * m.margin + m.hGap) / (if (units > 0f) units else 10f)
             var x = m.margin
             val y = m.barH + m.topPad + r * (m.keyH + m.vGap)
             for (k in row) {
@@ -321,19 +380,19 @@ object Layouts {
      */
     fun popupTop(keyY: Float, h: Float, gap: Float, minTop: Float): Float = maxOf(minTop, keyY - h - gap)
 
-    /** Where the 26 letter keys are, for glide typing. Needs a placed letters page. */
+    /** Where the letter keys of [g]'s layout are, for glide typing. Needs a placed letters page of that layout. */
     fun fillGlideGeometry(rows: List<List<Key>>, g: GlideGeometry) {
         var found = 0
         for (row in rows) for (k in row) {
             if (k.kind != KeyKind.CHAR || k.label.length != 1) continue
-            val l = k.label[0] - 'a'
-            if (l !in 0..25) continue
+            val l = g.layout.slot(k.label[0])
+            if (l < 0) continue
             g.cx[l] = k.x + k.w / 2f
             g.cy[l] = k.y + k.h / 2f
             g.keyW = k.w
             g.keyH = k.h
             found++
         }
-        g.valid = found == 26
+        g.valid = found == g.layout.letterCount
     }
 }

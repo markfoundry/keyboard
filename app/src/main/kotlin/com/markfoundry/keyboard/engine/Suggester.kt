@@ -25,13 +25,20 @@ class Suggester(
     private val user: UserWords,
     private val next: NextWords? = null,
     /**
-     * Words offered when nothing else fits (empty bar, no prefix), at the start of a sentence too; null keeps the
-     * English default ([STARTERS] at a sentence start, "the", "and", "I" elsewhere).
+     * The language of [dict]: its keys decide which letters are neighbours, and its padding words are offered when
+     * nothing else fits (empty bar, no prefix), at the start of a sentence too. English has none and keeps
+     * [STARTERS] at a sentence start, "the", "and", "I" elsewhere.
      */
-    private val padding: List<String>? = null,
+    private val lang: LanguageSpec = Languages.ENGLISH,
+    /**
+     * Whether a lowercase word that is not in [dict] is a word of another language the user types in. Such a word is
+     * valid: never corrected, never shown as unknown. Called on the lookup thread, so it must only look things up.
+     */
+    private val alsoValid: (String) -> Boolean = { false },
 ) {
     /** Built on first use per dictionary (under 100 ms on a desktop JVM), so construct this off the main thread. */
     private val index = DeleteIndex.of(dict)
+    private val costs = TypingCost.of(lang.layout)
 
     /** [edits] is the edit distance from the typed word for a correction, 0 otherwise. */
     private class Cand(val text: String, var score: Int, val isCorrection: Boolean, var edits: Int)
@@ -42,15 +49,16 @@ class Suggester(
      */
     fun suggest(typed: String, prev: String? = null, atStart: Boolean = false): Result {
         if (typed.isEmpty()) return Result("", true, predictNext(prev, atStart), null)
-        val key = typed.lowercase()
+        val key = lang.lower(typed)
         val exact = dict.indexOf(key)
-        val valid = exact >= 0 || user.isKnown(key) || isPossessiveOfKnown(key)
+        if (exact < 0) elided(typed, key)?.let { return it }
+        val valid = exact >= 0 || user.isKnown(key) || isPossessiveOfKnown(key) || alsoValid(key)
         val follow = followers(prev)
-        val mine = if (prev == null) emptyList() else user.followers(prev.lowercase())
+        val mine = if (prev == null) emptyList() else user.followers(lang.lower(prev))
         val cands = LinkedHashMap<String, Cand>()
 
         fun add(text: String, base: Int, correction: Boolean, edits: Int) {
-            val k = text.lowercase()
+            val k = lang.lower(text)
             // What the user wrote after the previous word at least twice counts for more than a pair from the table.
             val score = if (!correction && k in mine) base + PERSONAL_BONUS else base
             val c = cands[k]
@@ -59,21 +67,24 @@ class Suggester(
         }
 
         // The word itself, when it is a real word, always stays in the running.
-        if (exact >= 0) add(applyCase(typed, dict.display(exact)), dict.freq(exact) + TYPED_BONUS + context(follow, exact), false, 0)
+        if (exact >= 0) add(cased(typed, dict.display(exact)), dict.freq(exact) + TYPED_BONUS + context(follow, exact), false, 0)
         else if (valid) add(typed, USER_SCORE_BASE + TYPED_BONUS, false, 0)
 
-        completions(key, exact, follow, if (valid) 0 else COMPLETION_PENALTY).forEach { (i, score) -> add(applyCase(typed, dict.display(i)), score, false, 0) }
-        user.withPrefix(key, 3).forEach { (w, n) -> add(applyCase(typed, w), USER_SCORE_BASE + minOf(n, 20), false, 0) }
+        completions(key, exact, follow, if (valid) 0 else COMPLETION_PENALTY).forEach { (i, score) -> add(cased(typed, dict.display(i)), score, false, 0) }
+        user.withPrefix(key, 3).forEach { (w, n) -> add(cased(typed, w), USER_SCORE_BASE + minOf(n, 20), false, 0) }
         for (w in mine) if (w.length > key.length && w.startsWith(key)) {
             val id = dict.indexOf(w)
-            if (id >= 0 && !dict.isOffensive(id)) add(applyCase(typed, dict.display(id)), dict.freq(id) - (w.length - key.length) * EXTRA_CHAR_PENALTY, false, 0)
+            if (id >= 0 && !dict.isOffensive(id)) add(cased(typed, dict.display(id)), dict.freq(id) - (w.length - key.length) * EXTRA_CHAR_PENALTY, false, 0)
         }
 
         if (!valid) {
             // Capitals and digits read as a code or an acronym ("OS", "AMD"), so the whitelist may only add the
             // punctuation it is missing ("IM" -> "I'M"), never change a letter ("OS" -> "IS").
-            whitelist[key]?.takeIf { mayAutocorrect(typed) || sameLetters(key, it) }?.let { add(applyCase(typed, it), WHITELIST_SCORE, true, 0) }
-            if (key.length >= 2 && key.length < TypingCost.MAX_LEN) corrections(key, typed, follow, ::add)
+            whitelist[key]?.takeIf { mayAutocorrect(typed) || sameLetters(key, it) }?.let { add(cased(typed, it), WHITELIST_SCORE, true, 0) }
+            if (key.length >= 2 && key.length < TypingCost.MAX_LEN) {
+                corrections(key, typed, follow, ::add)
+                accentCorrections(key, typed, follow, ::add)
+            }
         }
 
         val ranked = cands.values.sortedByDescending { it.score }
@@ -93,6 +104,24 @@ class Suggester(
         return Result(typed, valid, ranked.take(3).map { it.text }, autocorrect, split)
     }
 
+    private fun cased(typed: String, word: String) = applyCase(typed, word, lang)
+
+    /**
+     * "l'hmme", "dell'ano": in a language that elides, what follows the apostrophe is a word of its own. It is looked
+     * up alone and the elided word is put back in front of every answer, exactly as it was typed. Null when [typed]
+     * ([key] in lowercase) is not such a word, or is one the user taught the keyboard whole.
+     */
+    private fun elided(typed: String, key: String): Result? {
+        if (lang.elisions.isEmpty()) return null
+        val at = key.indexOf('\'')
+        if (at <= 0 || key.substring(0, at) !in lang.elisions || user.isKnown(key)) return null
+        val head = typed.substring(0, at + 1)
+        val tail = typed.substring(at + 1)
+        if (tail.isEmpty()) return Result(typed, true, emptyList(), null)
+        val r = suggest(tail)
+        return Result(typed, r.typedValid, r.items.map { head + it }, r.autocorrect?.let { head + it }, r.split?.let { (head + it.first) to it.second })
+    }
+
     /**
      * What is likely to come next after [prev] (or at the start of a sentence): the user's own pairs seen at least
      * twice first, then the next-word table, padded with common words.
@@ -100,10 +129,10 @@ class Suggester(
     fun predictNext(prev: String?, atStart: Boolean): List<String> {
         val out = ArrayList<String>(3)
         fun offer(w: String) { if (out.size < 3 && out.none { it.equals(w, ignoreCase = true) }) out += w }
-        if (!atStart && prev != null) for (w in user.followers(prev.lowercase())) personal(w)?.let(::offer)
+        if (!atStart && prev != null) for (w in user.followers(lang.lower(prev))) personal(w)?.let(::offer)
         val ids = if (atStart) next?.startFollowers() ?: NO_IDS else followers(prev)
         for (id in ids) if (id < dict.size && !dict.isOffensive(id)) offer(dict.display(id))
-        for (w in padding ?: if (atStart) STARTERS else COMMON) offer(w)
+        for (w in lang.padding ?: if (atStart) STARTERS else COMMON) offer(w)
         return out
     }
 
@@ -172,14 +201,50 @@ class Suggester(
             val max = if (long && word.length >= DeleteIndex.LONG_WORD) 2 else 1
             val edits = TypingCost.edits(key, word, max, scratch)
             if (edits == 0 || edits > max) continue
-            val penalty = Math.round(TypingCost.cost(key, word, scratch) * UNITS_PER_COST)
-            add(applyCase(typed, dict.display(id)), dict.freq(id) - penalty + context(follow, id), true, edits)
+            val penalty = Math.round(costs.cost(key, word, scratch) * UNITS_PER_COST)
+            add(cased(typed, dict.display(id)), dict.freq(id) - penalty + context(follow, id), true, edits)
         }
+    }
+
+    /**
+     * Dictionary words that are [key] under other accents ("ucuncu" for "üçüncü", "prilis" for "příliš"): people
+     * leave accents to the keyboard, and a word can need more of them than [corrections] allows edits. Every letter
+     * is tried as itself, plain, and with each accent the language writes on it, following only spellings some word
+     * begins with, so the search stays a handful of dictionary probes. However many accents were put back, it counts
+     * as one edit: it is one habit, not several slips.
+     */
+    private fun accentCorrections(key: String, typed: String, follow: IntArray, add: (String, Int, Boolean, Int) -> Unit) {
+        val accents = lang.accents
+        if (accents.isEmpty()) return
+        val buf = ByteArray(key.length * 2)
+        val scratch = TypingCost.Scratch()
+        var budget = ACCENT_PROBES
+        fun walk(i: Int, len: Int, changed: Boolean) {
+            if (i == key.length) {
+                val id = dict.firstWithPrefix(buf, len)
+                if (!changed || id < 0 || dict.keyLen(id) != len || dict.isOffensive(id)) return
+                val penalty = Math.round(costs.cost(key, dict.key(id), scratch) * UNITS_PER_COST)
+                add(cased(typed, dict.display(id)), dict.freq(id) - penalty + context(follow, id), true, 1)
+                return
+            }
+            val c = key[i]
+            val plain = Letters.fold(c)
+            val options = if (c.isLetter()) (c.toString() + plain + (accents[plain] ?: "")) else c.toString()
+            for ((n, o) in options.withIndex()) {
+                if (o.code >= 0x800 || options.indexOf(o) != n) continue
+                var end = len
+                if (o.code < 0x80) buf[end++] = o.code.toByte()
+                else { buf[end++] = (0xC0 or (o.code shr 6)).toByte(); buf[end++] = (0x80 or (o.code and 0x3F)).toByte() }
+                if (--budget < 0) return
+                if (dict.firstWithPrefix(buf, end) >= 0) walk(i + 1, end, changed || o != c)
+            }
+        }
+        walk(0, 0, false)
     }
 
     /** The best way to read [key] as two dictionary words, if it beats [toBeat] and is confident enough. */
     private fun split(key: String, typed: String, toBeat: Int): Pair<String, String>? {
-        if (key.length < 3 || key.any { it !in 'a'..'z' }) return null
+        if (key.length < 3 || key.any { !it.isLetter() }) return null
         var bestScore = Int.MIN_VALUE
         var bestAt = -1
         var bestLeft = -1
@@ -198,7 +263,7 @@ class Suggester(
         }
         if (bestAt < 0 || bestScore <= toBeat) return null
         if (confidence(bestScore, key.length, 1, key.length + 1) < SPLIT_THRESHOLD) return null
-        return applyCase(typed, dict.display(bestLeft)) to dict.display(bestRight)
+        return cased(typed, dict.display(bestLeft)) to dict.display(bestRight)
     }
 
     private fun nextOf(id: Int): IntArray = next?.follow(id) ?: NO_IDS
@@ -248,6 +313,9 @@ class Suggester(
         /** Halves rarer than this (mostly abbreviations like "aq" or "cq") are not offered as words of a split. */
         private const val SPLIT_MIN_FREQ = 100
 
+        /** Dictionary probes one accent search may spend; a word with many letters that take accents needs a few dozen. */
+        private const val ACCENT_PROBES = 600
+
         private const val MAX_COMPLETIONS = 5
         private const val MAX_SCAN = 8000
         private const val EXTRA_CHAR_PENALTY = 3
@@ -261,7 +329,7 @@ class Suggester(
 
         /**
          * LatinIME never autocorrects a word with a digit or with more than one capital (likely a code or acronym).
-         * A capital anywhere but first ("iOS", "eBay") is left alone too.
+         * A capital anywhere but first ("eBay", "LaTeX") is left alone too.
          */
         private fun mayAutocorrect(typed: String): Boolean =
             typed.none { it.isDigit() } && (typed.length < 2 || typed.substring(1).none { it.isUpperCase() })
@@ -277,9 +345,9 @@ class Suggester(
         private fun isAcronym(word: String): Boolean = word.count { it.isUpperCase() } > 1 && word.none { it.isLowerCase() }
 
         /** Match the way the user capitalised: "Teh" -> "The", "TEH" -> "THE", "teh" -> "the". */
-        fun applyCase(typed: String, word: String): String = when {
-            typed.length > 1 && typed.all { !it.isLetter() || it.isUpperCase() } && typed.any { it.isLetter() } -> word.uppercase()
-            typed.isNotEmpty() && typed[0].isUpperCase() -> word.replaceFirstChar { it.uppercaseChar() }
+        fun applyCase(typed: String, word: String, lang: LanguageSpec = Languages.ENGLISH): String = when {
+            typed.length > 1 && typed.all { !it.isLetter() || it.isUpperCase() } && typed.any { it.isLetter() } -> lang.upper(word)
+            typed.isNotEmpty() && typed[0].isUpperCase() -> lang.capitalise(word)
             else -> word
         }
 

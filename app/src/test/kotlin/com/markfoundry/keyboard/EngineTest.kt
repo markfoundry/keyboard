@@ -1,5 +1,6 @@
 package com.markfoundry.keyboard
 
+import com.markfoundry.keyboard.engine.Languages
 import com.markfoundry.keyboard.engine.Suggester
 import com.markfoundry.keyboard.engine.UserWords
 import org.junit.Assert.assertEquals
@@ -78,13 +79,14 @@ class EngineTest {
     }
 
     @Test fun paddingWordsReplaceTheEnglishDefault() {
-        val pad = listOf("main", "hai", "aap")
-        val s = Suggester(dict, whitelist, user, null, pad)
+        val hinglish = Languages.HINGLISH
+        val pad = hinglish.padding!!
+        val s = Suggester(dict, whitelist, user, null, hinglish)
         assertEquals(pad, s.suggest("").items)
         assertEquals(pad, s.suggest("", null, true).items)
-        val withTable = Suggester(dict, whitelist, user, Assets.next, pad).predictNext("zzzzqqqq", false)
+        val withTable = Suggester(dict, whitelist, user, Assets.next, hinglish).predictNext("zzzzqqqq", false)
         assertEquals(pad, withTable) // an unknown word has no followers
-        val afterThank = Suggester(dict, whitelist, user, Assets.next, pad).predictNext("thank", false)
+        val afterThank = Suggester(dict, whitelist, user, Assets.next, hinglish).predictNext("thank", false)
         assertEquals("you", afterThank.first())
         assertEquals(3, afterThank.size)
     }

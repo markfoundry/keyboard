@@ -1,6 +1,6 @@
 package com.markfoundry.keyboard
 
-import com.markfoundry.keyboard.engine.Language
+import com.markfoundry.keyboard.engine.Languages
 import com.markfoundry.keyboard.ui.FieldKind
 import com.markfoundry.keyboard.ui.KeyKind
 import com.markfoundry.keyboard.ui.KeySet
@@ -58,16 +58,16 @@ class FontSubsetTest {
         val out = HashSet<String>()
         val sets = listOf(KeySet.TEXT, KeySet(FieldKind.EMAIL), KeySet(FieldKind.URL), KeySet(FieldKind.NUMBER),
             KeySet(FieldKind.NUMBER, decimal = true, signed = true), KeySet(FieldKind.PHONE))
-        for (keys in sets) for (page in listOf(Page.LETTERS, Page.NUMBERS, Page.SYMBOLS)) for (emoji in listOf(true, false)) {
-            for (row in Layouts.build(page, showEmoji = emoji, showGlobe = !emoji, keys = keys)) for (k in row) {
+        for (lang in Languages.all) for (keys in sets) for (page in listOf(Page.LETTERS, Page.NUMBERS, Page.SYMBOLS)) for (emoji in listOf(true, false)) {
+            for (row in Layouts.build(page, showEmoji = emoji, showGlobe = !emoji, keys = keys, lang = lang)) for (k in row) {
                 // The emoji tabs are drawn by the phone's own colour emoji font.
                 if (k.kind == KeyKind.TAB) continue
-                for (s in listOf(k.label, k.labelUpper, k.hint) + k.alts + k.alts.map { it.uppercase() }) out += s
+                for (s in listOf(k.label, k.labelUpper, k.hint) + k.alts + k.alts.map(lang::upper)) out += s
             }
         }
         // Words the view draws itself: return key labels, the space bar, the emoji search bar, the language names.
         out += listOf("return", "go", "search", "send", "next", "done", "space", "Search", "Search Emoji")
-        out += Language.entries.map { it.label }
+        out += Languages.all.map { it.label }
         return out
     }
 

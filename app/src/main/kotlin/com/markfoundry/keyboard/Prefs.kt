@@ -2,6 +2,8 @@ package com.markfoundry.keyboard
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.markfoundry.keyboard.engine.LanguageSpec
+import com.markfoundry.keyboard.engine.Languages
 
 val HEIGHT_NAMES = listOf("Shortest", "Shorter", "Default", "Taller", "Tallest")
 val HEIGHT_SCALES = floatArrayOf(0.86f, 0.93f, 1f, 1.08f, 1.16f)
@@ -13,6 +15,13 @@ const val DEFAULT_HEIGHT = 2
  */
 class Prefs(context: Context) {
     private val sp = context.applicationContext.getSharedPreferences("keyboard_prefs", Context.MODE_PRIVATE)
+
+    /** The languages this build can type: the ones whose word list was shipped. */
+    val available: List<LanguageSpec> = availableLanguages(context)
+
+    init {
+        if (!sp.contains(LANGUAGES)) chooseLanguages(context)
+    }
 
     var haptics: Boolean
         get() = sp.getBoolean(HAPTICS, true)
@@ -67,15 +76,43 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(PREVIEW, true)
         set(v) = sp.edit().putBoolean(PREVIEW, v).apply()
 
-    /** Hinglish (Hindi in Roman letters) is offered as a second language on the globe key. */
-    var hinglish: Boolean
-        get() = sp.getBoolean(HINGLISH, true)
-        set(v) = sp.edit().putBoolean(HINGLISH, v).apply()
+    /**
+     * The languages the globe key goes through, as ids in that order. Never empty, and only languages this build
+     * has: one whose data is missing is skipped here but stays saved, so it comes back with its data.
+     */
+    var languages: List<String>
+        get() = Languages.usable((sp.getString(LANGUAGES, "") ?: "").split(',').filter { it.isNotEmpty() }, available)
+        set(v) = sp.edit().putString(LANGUAGES, v.joinToString(",")).apply()
 
-    /** The language last typed in, a [com.markfoundry.keyboard.engine.Language] id. */
+    /** The language being typed in, one of [languages]. */
     var language: String
-        get() = sp.getString(LANGUAGE, "") ?: ""
+        get() = languages.let { on -> sp.getString(LANGUAGE, "").takeIf { it in on } ?: on[0] }
         set(v) = sp.edit().putString(LANGUAGE, v).apply()
+
+    /** Switches one language on or off. The last one left stays on. */
+    fun setLanguageEnabled(id: String, on: Boolean) {
+        languages = Languages.toggled(languages, id, on)
+    }
+
+    /**
+     * The first run with a list of languages. Until now there was English plus a Hinglish switch that was on unless
+     * turned off: a keyboard that was already installed keeps exactly that, and the language it was typing in. A
+     * new one starts from the phone's language. Nothing saved says which of the two this is, so "already installed"
+     * is read from there being saved settings, or from the app having been updated since it was installed.
+     */
+    private fun chooseLanguages(context: Context) {
+        val updated = try {
+            context.packageManager.getPackageInfo(context.packageName, 0).let { it.firstInstallTime != it.lastUpdateTime }
+        } catch (e: Exception) {
+            false
+        }
+        val locale = context.resources.configuration.locales.get(0)
+        val start = Languages.initial(
+            existing = updated || sp.all.isNotEmpty(), hinglish = sp.getBoolean(HINGLISH, true), typing = sp.getString(LANGUAGE, null),
+            localeLanguage = locale?.language ?: "", localeCountry = locale?.country ?: "", available = available,
+        )
+        sp.edit().putString(LANGUAGES, start.enabled.joinToString(",")).putString(LANGUAGE, start.current).remove(HINGLISH).apply()
+    }
 
     /** The keyboard's colours: 0 follow the phone, 1 light, 2 dark. */
     var theme: Int
@@ -123,6 +160,15 @@ class Prefs(context: Context) {
     fun stopListening(l: SharedPreferences.OnSharedPreferenceChangeListener) = sp.unregisterOnSharedPreferenceChangeListener(l)
 
     private companion object {
+        @Volatile private var shipped: List<LanguageSpec>? = null
+
+        /** Read from the app's files once per process; a folder that cannot be listed leaves English. */
+        fun availableLanguages(context: Context): List<LanguageSpec> = shipped ?: run {
+            val files = try { context.applicationContext.assets.list("dict")?.toSet() } catch (e: Exception) { null }
+            Languages.available(files ?: emptySet()).ifEmpty { listOf(Languages.ENGLISH) }.also { shipped = it }
+        }
+
+        const val LANGUAGES = "languages"
         const val HAPTICS = "haptics"
         const val HAPTIC_LEVEL = "haptic_level"
         const val SOUND = "sound"

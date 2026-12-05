@@ -82,10 +82,7 @@ class SettingsActivity : Activity() {
         root.addView(statusCard())
         root.addView(section("Try it"))
         root.addView(card(tryField()))
-        root.addView(section("Languages"))
-        root.addView(card(
-            toggle("Hinglish", "Hindi typed in English letters. Hold the emoji key and let go on the globe to switch between English and Hinglish.", prefs.hinglish) { prefs.hinglish = it },
-        ))
+        addLanguages(root)
         root.addView(section("Look"))
         root.addView(card(
             choiceRow("Theme", listOf("Automatic", "Light", "Dark"), prefs.theme) { prefs.theme = it },
@@ -352,6 +349,37 @@ class SettingsActivity : Activity() {
         if (bold) setTypeface(typeface, Typeface.BOLD)
         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             .apply { topMargin = dp(top) }
+    }
+
+    /**
+     * The Languages section: a line on how to switch, then one switch per language this build can type, under the
+     * language's own name. The last language left on cannot be switched off, so its switch goes back on.
+     */
+    private fun addLanguages(root: LinearLayout) {
+        root.addView(section("Languages"))
+        root.addView(label(
+            "Hold the emoji key and let go on the globe to go to the next language you switched on here. The space bar shows its name for a moment.",
+            13f, p.subtle, top = 6,
+        ).apply { setPadding(dp(16), 0, dp(16), dp(8)) })
+        val rows = prefs.available.map { lang ->
+            val about = when {
+                lang.mixesEnglish -> "Hindi typed in English letters."
+                lang.layout.name == "QWERTY" -> null
+                else -> "${lang.layout.name} keys."
+            }
+            toggle(lang.label, about, lang.id in prefs.languages) { on ->
+                prefs.setLanguageEnabled(lang.id, on)
+                if (!on && lang.id in prefs.languages) keepOn(lang.id)
+            }.also { it.tag = lang.id }
+        }
+        root.addView(card(*rows.toTypedArray()).also { languageRows = it })
+    }
+
+    private var languageRows: ViewGroup? = null
+
+    private fun keepOn(id: String) {
+        (languageRows?.findViewWithTag<View>(id) as? Switch)?.isChecked = true
+        Toast.makeText(this, "At least one language stays on", Toast.LENGTH_SHORT).show()
     }
 
     private fun section(s: String) = label(s.uppercase(), 13f, p.subtle, bold = true, top = 26).apply {

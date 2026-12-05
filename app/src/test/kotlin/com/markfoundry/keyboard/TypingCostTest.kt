@@ -7,7 +7,7 @@ import org.junit.Test
 
 class TypingCostTest {
     private val scratch = TypingCost.Scratch()
-    private fun cost(typed: String, meant: String) = TypingCost.cost(typed, meant, scratch)
+    private fun cost(typed: String, meant: String) = TypingCost.QWERTY.cost(typed, meant, scratch)
 
     @Test fun aNeighbouringKeyIsCheaperThanAFarOne() {
         // p sits right next to o; z is nowhere near it.

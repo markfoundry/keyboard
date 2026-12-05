@@ -29,6 +29,8 @@ import android.widget.OverScroller
 import com.markfoundry.keyboard.engine.Emoji
 import com.markfoundry.keyboard.engine.EmojiIndex
 import com.markfoundry.keyboard.engine.GlideGeometry
+import com.markfoundry.keyboard.engine.LanguageSpec
+import com.markfoundry.keyboard.engine.Languages
 
 /**
  * The whole keyboard in one view: suggestion bar, keys, key bubble, accent strip, glide trail and the emoji page. It
@@ -108,6 +110,10 @@ class KeyboardView(context: Context) : View(context) {
     private var showEmoji = true
     private var showGlobe = false
     private var keySet = KeySet.TEXT
+    /** The language being typed: its letters, its capitals and what is held on each key. */
+    private var lang = Languages.ENGLISH
+    /** More than one language is switched on, so the globe changes language and a screen reader is told which one is on. */
+    private var manyLanguages = false
     /** On the pads the return key sits where the suggestion bar would be. */
     private val barReturn = Key(KeyKind.RETURN, "return", 2.5f)
     private var rows: List<List<Key>> = Layouts.build(page, showEmoji, showGlobe, keySet)
@@ -195,7 +201,7 @@ class KeyboardView(context: Context) : View(context) {
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private val maxFling = ViewConfiguration.get(context).scaledMaximumFlingVelocity.toFloat()
     private var velocity: VelocityTracker? = null
-    private val glideGeo = GlideGeometry()
+    private var glideGeo = GlideGeometry()
 
     private class Ptr(val view: KeyboardView) {
         var active = false
@@ -336,6 +342,21 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     /**
+     * The letters follow the language being typed. [many] says the globe switches language (more than one is on),
+     * which is what a screen reader then calls it.
+     */
+    fun setLanguage(language: LanguageSpec, many: Boolean) {
+        if (language === lang && many == manyLanguages) return
+        val keysChange = language !== lang
+        lang = language
+        manyLanguages = many
+        if (keysChange) rebuild() else nodesChanged()
+    }
+
+    /** Says the language out loud for a screen reader, after a switch. */
+    fun announceLanguage() = announceForAccessibility(lang.label)
+
+    /**
      * The space bar names the language for a moment after switching. Fields without a space bar (web addresses) show
      * the name on a pill in the suggestion bar instead, until the label goes back to [SPACE].
      */
@@ -463,7 +484,7 @@ class KeyboardView(context: Context) : View(context) {
     /** The phone's country, which decides the endings offered on the dot of a web address. */
     private fun regionCode(): String = resources.configuration.locales.get(0)?.country ?: ""
 
-    private fun buildRows() = Layouts.build(page, showEmoji, showGlobe && !showEmoji, keySet, regionCode())
+    private fun buildRows() = Layouts.build(page, showEmoji, showGlobe && !showEmoji, keySet, regionCode(), lang)
 
     private fun rebuild() {
         dropTouches()
@@ -513,10 +534,13 @@ class KeyboardView(context: Context) : View(context) {
             Hand.LEFT -> 0f
             else -> Math.round((w - kbW) / 2f).toFloat()
         }
-        // Narrower keys get slightly smaller letters.
-        letterText.textSize = dp(if (handNow == Hand.NONE) 25f else 23f)
-        upperText.textSize = dp(if (handNow == Hand.NONE) 22.5f else 21f)
+        // Narrower keys get slightly smaller letters: one-handed, and where a language puts more than ten keys in a row.
+        val layout = Layouts.lettersFor(keySet, lang).layout
+        val fit = Layouts.letterScale(layout.units)
+        letterText.textSize = dp(if (handNow == Hand.NONE) 25f else 23f) * fit
+        upperText.textSize = dp(if (handNow == Hand.NONE) 22.5f else 21f) * fit
         Layouts.place(rows, kbW, m)
+        if (glideGeo.layout !== layout) glideGeo = GlideGeometry(layout)
         if (page == Page.LETTERS && !keySet.pad) Layouts.fillGlideGeometry(rows, glideGeo) else glideGeo.valid = false
         if (keySet.pad) {
             val pitch = (kbW - 2 * m.margin + m.hGap) / 10f
@@ -1229,7 +1253,7 @@ class KeyboardView(context: Context) : View(context) {
             }
             val s = chars[idx]
             val paint = if (p.altSmall) altSmallText.also { it.color = altText.color } else altText
-            drawCentered(c, if (!p.altEmoji && shiftState != Shift.OFF && s.length == 1) s.uppercase() else s, cx, top + h / 2f, paint)
+            drawCentered(c, if (!p.altEmoji && shiftState != Shift.OFF && s.length == 1) Layouts.lettersFor(keySet, lang).upper(s) else s, cx, top + h / 2f, paint)
         }
     }
 
@@ -1634,7 +1658,7 @@ class KeyboardView(context: Context) : View(context) {
 
     /**
      * The finger left the page key it pressed: open that page under it, without letting go. Releasing on a key of the
-     * new page types it and comes back, as on the iPhone; a plain tap still just changes page.
+     * new page types it and comes back; a plain tap still just changes page.
      */
     private fun startSlide(p: Ptr, k: Key, x: Float, y: Float) {
         k.pressed = false
@@ -1978,7 +2002,7 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     private fun describeNode(id: Int): String? {
-        keyOf(id)?.let { return KeyA11y.describe(it.kind, it.label, shiftState, returnLabel) }
+        keyOf(id)?.let { return KeyA11y.describe(it.kind, it.label, shiftState, returnLabel, lang.label.takeIf { manyLanguages }) }
         return when {
             KeyA11y.isSuggestion(id) -> if (barShowsSuggestions) suggestions[id - KeyA11y.SUGGESTION0] else null
             id == KeyA11y.CLIP -> if (barShowsSuggestions) clipLabel?.let { if (clipImage) "paste image" else "paste $it" } else null

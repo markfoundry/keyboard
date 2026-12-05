@@ -3,6 +3,8 @@ package com.markfoundry.keyboard.ime
 import com.markfoundry.keyboard.engine.EmojiIndex
 import com.markfoundry.keyboard.engine.GlideGeometry
 import com.markfoundry.keyboard.engine.GlideMatcher
+import com.markfoundry.keyboard.engine.LanguageSpec
+import com.markfoundry.keyboard.engine.Languages
 import com.markfoundry.keyboard.engine.Result
 import com.markfoundry.keyboard.engine.Suggester
 import com.markfoundry.keyboard.engine.UserWords
@@ -20,7 +22,8 @@ import com.markfoundry.keyboard.ui.Shift
  * Threads: every method and all state here belong to the main thread. Only lookups run in [Scheduler.background],
  * and they touch nothing of ours except the two sequence numbers marked volatile. [suggester] and [glide] are asked
  * for inside the background block, when the lookup really runs, so a language switch is never answered by the old
- * language; both must therefore be safe to call from any thread.
+ * language; both must therefore be safe to call from any thread. [words] (what the user taught the keyboard in the
+ * language being typed) and [lang] are asked for on the main thread, each time they are needed.
  *
  * Order: a glided word is typed when its match comes back from the worker. Keys pressed in between wait in [held]
  * and run right after it, so the word always lands before them.
@@ -31,11 +34,23 @@ class InputController(
     private val suggester: () -> Suggester?,
     private val glide: () -> GlideMatcher?,
     private val emoji: () -> EmojiIndex?,
-    private val user: UserWords,
+    private val words: () -> UserWords,
     private val scheduler: Scheduler,
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val replacements: TextReplacements = TextReplacements(null),
+    private val lang: () -> LanguageSpec = { Languages.ENGLISH },
+    /** Writes the learned words of every language; without it only the current one is saved. */
+    private val saveWords: (() -> Unit)? = null,
 ) {
+    /** One language, one set of learned words. */
+    constructor(
+        editor: Editor, ui: KeyboardUi, suggester: () -> Suggester?, glide: () -> GlideMatcher?, emoji: () -> EmojiIndex?,
+        user: UserWords, scheduler: Scheduler, clock: () -> Long = { System.currentTimeMillis() },
+        replacements: TextReplacements = TextReplacements(null),
+    ) : this(editor, ui, suggester, glide, emoji, { user }, scheduler, clock, replacements)
+
+    private val user: UserWords get() = words()
+
     /**
      * What Delete puts back. [replacement] and [boundary] are exactly what went into the field. [punct] is a smart
      * punctuation change, which swaps characters and leaves the word alone.
@@ -173,7 +188,7 @@ class InputController(
     }
 
     fun finishInput() {
-        scheduler.background { user.save() }
+        scheduler.background { saveWords?.invoke() ?: words().save() }
     }
 
     /**
@@ -255,9 +270,9 @@ class InputController(
         glideFix = null
         val smart = spaceAfterPick
         spaceAfterPick = false
-        val text = if ((shift != Shift.OFF || shiftHeld) && raw.length == 1) raw.uppercase() else raw // ".com" stays as it is
+        val text = if ((shift != Shift.OFF || shiftHeld) && raw.length == 1) lang().upper(raw) else raw // ".com" stays as it is
         lastKeyWasSpace = false
-        val edit = if (field.smartPunct && SmartPunctuation.handles(text)) SmartPunctuation.convert(text, before(2)) else null
+        val edit = if (field.smartPunct && SmartPunctuation.handles(text)) SmartPunctuation.convert(text, before(2), lang().quotes) else null
         if (!trackWord) {
             if (edit != null && edit.delete > 0) deleteBefore(edit.delete)
             commit(edit?.text ?: text)
@@ -287,7 +302,7 @@ class InputController(
         val now = clock()
         if (field.doubleSpace && lastKeyWasSpace && now - lastSpaceAt < DOUBLE_SPACE_MS && word.isEmpty()) {
             val before = before(2)
-            if (before.length == 2 && before[1] == ' ' && (before[0].isLetterOrDigit() || before[0] in ")]}\"'”’")) {
+            if (before.length == 2 && before[1] == ' ' && (before[0].isLetterOrDigit() || before[0] in ")]}\"'”’»")) {
                 editor.batch { deleteBefore(1); commit(". ") }
                 undo = null
                 lastKeyWasSpace = false
@@ -419,7 +434,7 @@ class InputController(
         }
         undo = null
         lastKeyWasSpace = false
-        if (field.learn && slot == literalSlot && literalLearns && isLearnable(typed)) user.learn(typed.lowercase(), 2)
+        if (field.learn && slot == literalSlot && literalLearns && isLearnable(typed)) user.learn(lower(typed), 2)
         val text = if (typed.isEmpty()) withShift(picked) else picked
         val shown = if (slot == verbatimSlot) text else display(text)
         editor.batch {
@@ -452,17 +467,20 @@ class InputController(
     private fun punctUndo(e: SmartPunctuation.Edit) = Undo(e.straight, e.text, "", punct = true)
 
     /** A word as it goes into the field: curly apostrophes when smart punctuation is on. Lookups keep straight ones. */
-    private fun display(w: String) = if (field.smartPunct) SmartPunctuation.curl(w) else w
+    private fun display(w: String) = if (field.smartPunct) SmartPunctuation.curl(w, lang().quotes) else w
+
+    /** Lowercase the way the language being typed does it (Turkish has two of the letter i). */
+    private fun lower(s: String) = lang().lower(s)
 
     private fun isLearnable(w: String) = w.length >= 2 && isPlainWord(w) && !w.endsWith("'")
 
     private fun withShift(text: String) = when (shift) {
-        Shift.ONCE -> text.replaceFirstChar { it.uppercaseChar() }
-        Shift.LOCK -> text.uppercase()
+        Shift.ONCE -> lang().capitalise(text)
+        Shift.LOCK -> lang().upper(text)
         else -> text
     }
 
-    private fun capLike(typed: String, text: String) = if (typed[0].isUpperCase()) text.replaceFirstChar(Char::uppercaseChar) else text
+    private fun capLike(typed: String, text: String) = if (typed[0].isUpperCase()) lang().capitalise(text) else text
 
     /** A lookup on the main thread, for the moment a word is finished before its suggestions came back. */
     private fun lookup(w: String): Result? =
@@ -486,6 +504,8 @@ class InputController(
         r?.autocorrect?.let { return Fix(it, false) }
         // Two words run together ("helloworld"): the engine proposes a split only when no single word fits as well.
         r?.split?.let { (a, b) -> return Fix(capLike(core, "$a $b"), false) }
+        // "i" is a word of its own in Italian, Polish and more; only English writes it with a capital.
+        if (!lang().english) return null
         return Suggester.fixStandaloneI(core).takeIf { it != core }?.let { Fix(it, false) }
     }
 
@@ -546,7 +566,7 @@ class InputController(
         if (result != null && fix == null && field.learn && !result.typedValid && isLearnable(core) &&
             (typed == keepAsTyped || !hasStrongCandidate(core, result))
         ) {
-            user.learn(core.lowercase())
+            user.learn(lower(core))
         }
         val f = fix
         if (f != null && !f.phrase) notePair(f.text) else if (f == null && result?.typedValid == true) notePair(core)
@@ -566,8 +586,8 @@ class InputController(
      */
     private fun hasStrongCandidate(core: String, r: Result): Boolean {
         if (r.autocorrect != null || r.split != null) return true
-        val key = core.lowercase()
-        return r.items.any { isOneSlipAway(key, it.lowercase()) }
+        val key = lower(core)
+        return r.items.any { isOneSlipAway(key, lower(it)) }
     }
 
     /** One letter wrong, missing or extra, or two neighbours swapped. A longer word that merely starts with [typed] is a completion, not a fix. */
@@ -590,7 +610,7 @@ class InputController(
         if (!field.learn || !isPlainWord(next)) return
         // At the start of a field or sentence there is no word before; the empty context still keeps a learned word fresh.
         val prev = prevWord?.takeIf { isPlainWord(it) } ?: ""
-        user.noteNext(prev, next.lowercase())
+        user.noteNext(prev, lower(next))
     }
 
     /** Delete right after an autocorrect (or a glided word) puts things back, and the keyboard learns the user meant it. */
@@ -606,7 +626,7 @@ class InputController(
             // Undoing a case-only fix ("dev" to "Dev") also counts: that is how a lowercase spelling is kept.
             val caseOnly = u.replacement.equals(u.original, ignoreCase = true)
             if (u.learn && field.learn && isLearnable(u.original) && (caseOnly || lookup(u.original)?.typedValid == false)) {
-                user.learn(u.original.lowercase(), 2)
+                user.learn(lower(u.original), 2)
             }
         }
         updateSuggestions()
@@ -773,7 +793,7 @@ class InputController(
         if (rest[j - 1] in SENTENCE_END) { atSentenceStart = true; return }
         var k = j
         while (k > 0 && isWordChar(rest, k - 1)) k--
-        if (k < j) prevWord = SmartPunctuation.straighten(rest.substring(k, j)).lowercase()
+        if (k < j) prevWord = lower(SmartPunctuation.straighten(rest.substring(k, j)))
     }
 
     // ------------------------------------------------------------------ cursor bookkeeping
@@ -862,7 +882,9 @@ class InputController(
      */
     private fun atSentenceBoundary(): Boolean {
         if (cursor == 0 && !selActive) return true
-        val before = readBefore(8) ?: return false
+        val read = readBefore(8) ?: return false
+        // Spanish opens a question or an exclamation with its own mark: the capital comes after it, where a sentence starts.
+        val before = if (read.isNotEmpty() && read.last() in INVERTED_MARKS) read.dropLast(1) else read
         if (before.isEmpty() || before.last() == '\n') return true
         var i = before.length
         while (i > 0 && before[i - 1] == ' ') i--
@@ -999,7 +1021,7 @@ class InputController(
         fun shown(i: Int): String? = slotTexts[i]?.let {
             when (i) {
                 emojiSlot -> it
-                literalSlot -> "“${display(it)}”"
+                literalSlot -> SmartPunctuation.quote(display(it), lang().quotes)
                 verbatimSlot -> it
                 else -> display(it)
             }
@@ -1009,7 +1031,8 @@ class InputController(
 
     /** The right slot shows the emoji a typed word names, never over the quoted word or the one space will commit. */
     private fun offerEmoji(typed: String, corrected: String?) {
-        if (!field.emojiSuggest || typed.isEmpty() || glideFix != null || altSlot[2] || literalSlot == 2 || verbatimSlot == 2) return
+        // Emoji are found by their English names, so only English typing gets them.
+        if (!field.emojiSuggest || !lang().english || typed.isEmpty() || glideFix != null || altSlot[2] || literalSlot == 2 || verbatimSlot == 2) return
         val index = emoji() ?: return
         val e = (corrected?.let(index::forWord) ?: index.forWord(typed)) ?: return
         slotTexts[2] = e.char
@@ -1044,7 +1067,7 @@ class InputController(
         val seq = ++progressSeq
         val px = xs.copyOf(n)
         val py = ys.copyOf(n)
-        val g = GlideGeometry().also { it.copyFrom(geo) }
+        val g = geo.copy()
         val prev = prevWord
         scheduler.background {
             // A newer path, or the lift, has replaced this one while it waited: on a slow phone these pile up, and
@@ -1064,7 +1087,7 @@ class InputController(
     /** The finger lifted: type the best match followed by a space. */
     fun onGlideEnd(xs: FloatArray, ys: FloatArray, n: Int, geo: GlideGeometry) {
         // The view reuses its arrays, and this may have to wait behind an earlier glide: take copies now.
-        glideEnd(xs.copyOf(n), ys.copyOf(n), GlideGeometry().also { it.copyFrom(geo) })
+        glideEnd(xs.copyOf(n), ys.copyOf(n), geo.copy())
     }
 
     private fun glideEnd(px: FloatArray, py: FloatArray, g: GlideGeometry) {
@@ -1077,7 +1100,7 @@ class InputController(
         val id = ++glideIds
         pendingGlide = id
         // A word still being typed is finished first, so it is what the glided word follows.
-        val prev = if (word.isNotEmpty()) word.toString().lowercase() else prevWord
+        val prev = if (word.isNotEmpty()) lower(word.toString()) else prevWord
         scheduler.background {
             val r = try { glide()?.match(px, py, px.size, g, prev) } catch (e: Exception) { null } ?: emptyList()
             scheduler.main { glideDone(id, r) }
@@ -1113,7 +1136,7 @@ class InputController(
         notePair(text)
         word.clear()
         keepAsTyped = null
-        prevWord = text.lowercase()
+        prevWord = lower(text)
         atSentenceStart = false
         spaceAfterPick = true
         glideFix = if (alts.isEmpty()) null else GlideFix(lead, text, alts)
@@ -1136,7 +1159,7 @@ class InputController(
             commit("${g.lead}${display(alt)} ")
         }
         word.clear()
-        prevWord = alt.lowercase()
+        prevWord = lower(alt)
         atSentenceStart = false
         lastKeyWasSpace = false
         spaceAfterPick = true
@@ -1218,8 +1241,9 @@ class InputController(
         /** How far back a delete swipe can reach, in characters. */
         const val REACH_LOOKBACK = 2000
         const val SENTENCE_END = ".!?"
+        const val INVERTED_MARKS = "¿¡"
         const val SMART_SPACE_CHARS = ".,!?;:"
         /** Characters a word follows directly, with no space between. */
-        const val NO_SPACE_BEFORE = "([{<\"'“‘«¿¡-/@#$"
+        const val NO_SPACE_BEFORE = "([{<\"'“‘«„¿¡-/@#$"
     }
 }

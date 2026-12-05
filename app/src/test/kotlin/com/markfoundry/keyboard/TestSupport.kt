@@ -2,8 +2,15 @@ package com.markfoundry.keyboard
 
 import com.markfoundry.keyboard.engine.Dictionary
 import com.markfoundry.keyboard.engine.GlideGeometry
+import com.markfoundry.keyboard.engine.LanguageSpec
 import com.markfoundry.keyboard.engine.NextWords
+import com.markfoundry.keyboard.ui.Layouts
+import com.markfoundry.keyboard.ui.Metrics
+import com.markfoundry.keyboard.ui.Page
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.Random
 
 /** The real shipped data files, loaded once for every test class. */
@@ -94,5 +101,60 @@ object Qwerty {
             px[px.size - 1] += Math.cos(b.toDouble()).toFloat() * offset * w; py[py.size - 1] += Math.sin(b.toDouble()).toFloat() * offset * w
         }
         return Path(px, py)
+    }
+}
+
+/** Small word lists and keyboards for languages whose real data is not in the repo, built in memory. */
+object Fixtures {
+    /**
+     * A word list in the shipped KBD1 layout (tools/build_dict.py): each word with its frequency, 0..255. A word
+     * written with a capital is filed under its lowercase key and shown with the capital.
+     */
+    fun wordList(vararg words: Pair<String, Int>): Dictionary {
+        class Entry(val key: ByteArray, val display: ByteArray?, val freq: Int)
+        val entries = words.map { (w, f) ->
+            val key = w.lowercase()
+            Entry(key.toByteArray(Charsets.UTF_8), if (key == w) null else w.toByteArray(Charsets.UTF_8), f)
+        }.sortedWith { a, b ->
+            val n = minOf(a.key.size, b.key.size)
+            (0 until n).map { (a.key[it].toInt() and 0xFF) - (b.key[it].toInt() and 0xFF) }.firstOrNull { it != 0 } ?: (a.key.size - b.key.size)
+        }
+        val blob = ByteArrayOutputStream()
+        val offsets = ArrayList<Int>()
+        for (e in entries) {
+            offsets += blob.size()
+            blob.write(e.freq)
+            blob.write(if (e.display != null) 2 else 0)
+            blob.write(e.key.size)
+            blob.write(e.key)
+            if (e.display != null) { blob.write(e.display.size); blob.write(e.display) }
+        }
+        offsets += blob.size()
+        val out = ByteBuffer.allocate(8 + offsets.size * 4 + blob.size()).order(ByteOrder.LITTLE_ENDIAN)
+        out.put("KBD1".toByteArray(Charsets.US_ASCII)).putInt(entries.size)
+        offsets.forEach { out.putInt(it) }
+        out.put(blob.toByteArray())
+        return Dictionary.load(out.array().inputStream())
+    }
+
+    /** The letter keys of [lang] as the view lays them out on a 1080 px wide phone, for glide typing. */
+    fun geometry(lang: LanguageSpec): GlideGeometry {
+        val rows = Layouts.build(Page.LETTERS, showEmoji = true, showGlobe = false, lang = lang)
+        Layouts.place(rows, 1080f, Metrics.portrait(3f))
+        return GlideGeometry(lang.layout).also { Layouts.fillGlideGeometry(rows, it) }
+    }
+
+    /** A straight finger path through the keys of [word] on [g], a touch point about every 15 px. */
+    fun path(word: String, g: GlideGeometry): Qwerty.Path {
+        val xs = ArrayList<Float>()
+        val ys = ArrayList<Float>()
+        val slots = word.map { g.layout.slotFolded(it.code) }.filter { it >= 0 }
+        for (i in 0 until slots.size - 1) {
+            val (a, b) = slots[i] to slots[i + 1]
+            val steps = maxOf(1, (Math.hypot((g.cx[b] - g.cx[a]).toDouble(), (g.cy[b] - g.cy[a]).toDouble()) / 15).toInt())
+            for (j in 0 until steps) { xs += g.cx[a] + (g.cx[b] - g.cx[a]) * j / steps; ys += g.cy[a] + (g.cy[b] - g.cy[a]) * j / steps }
+        }
+        xs += g.cx[slots.last()]; ys += g.cy[slots.last()]
+        return Qwerty.Path(xs.toFloatArray(), ys.toFloatArray())
     }
 }

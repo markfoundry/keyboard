@@ -25,31 +25,37 @@ import com.markfoundry.keyboard.engine.Dictionary
 import com.markfoundry.keyboard.engine.EmojiIndex
 import com.markfoundry.keyboard.engine.GlideGeometry
 import com.markfoundry.keyboard.engine.GlideMatcher
-import com.markfoundry.keyboard.engine.Language
+import com.markfoundry.keyboard.engine.LanguageSpec
+import com.markfoundry.keyboard.engine.Languages
 import com.markfoundry.keyboard.engine.NextWords
 import com.markfoundry.keyboard.engine.Suggester
+import com.markfoundry.keyboard.engine.UserWordStore
 import com.markfoundry.keyboard.engine.UserWords
 import com.markfoundry.keyboard.ui.KeyboardView
+import com.markfoundry.keyboard.ui.Layouts
 import com.markfoundry.keyboard.ui.Page
 import com.markfoundry.keyboard.ui.Theme
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 
 /** What typing in one language needs: built together from the same word list, and swapped together. */
-class Engine(val suggester: Suggester, val glide: GlideMatcher)
+class Engine(val suggester: Suggester, val glide: GlideMatcher, val user: UserWords)
 
 /** The Android side: connects the view and the controller to whichever text field is being typed into. */
 class KeyboardService : InputMethodService() {
     private lateinit var prefs: Prefs
-    private lateinit var user: UserWords
+    private lateinit var words: UserWordStore
+    /** Stands in until the first engine is built; nothing is looked up, and so nothing learned, before that. */
+    private val noWords = UserWords(null)
+    private val otherWords = OtherWords()
     private lateinit var replacements: TextReplacements
     private var replacementsVersion = -1
     private lateinit var controller: InputController
     private val editor = IcEditor()
     private var view: KeyboardView? = null
     @Volatile private var emojiIndex: EmojiIndex? = null
-    private var userLoaded = false // loader thread only
     private var whitelist: Map<String, String>? = null // loader thread only
     /** The field being typed into, as last decided, and what it said about itself, so a settings change can decide again. */
     private var config = FieldConfig.PLAIN
@@ -115,47 +121,77 @@ class KeyboardService : InputMethodService() {
         super.onCreate()
         prefs = Prefs(this)
         prefs.listen(prefsListener)
-        user = UserWords(File(filesDir, USER_WORDS_FILE))
+        words = UserWordStore(filesDir)
         replacements = TextReplacements(File(filesDir, TextReplacements.FILE_NAME))
         controller = InputController(
-            editor, ui, { engines.active?.suggester }, { engines.active?.glide }, { emojiIndex }, user, scheduler, replacements = replacements,
+            editor, ui, { engines.active?.suggester }, { engines.active?.glide }, { emojiIndex }, { engines.active?.user ?: noWords },
+            scheduler, replacements = replacements, lang = ::typingLanguage, saveWords = { words.save() },
         )
         clipboard?.addPrimaryClipChangedListener(clipListener)
         controller.emojiPicked = { remember(it) }
         controller.recentEmoji = ::recentEmoji
-        engines.use(currentLanguage())
+        applyLanguages()
         runOn(loader) { loadEmoji() }
     }
 
-    private fun currentLanguage() = if (prefs.hinglish) Language.byId(prefs.language) else Language.ENGLISH
+    /** The language whose keys are showing: an email or web address is typed on plain English keys in any language. */
+    private fun typingLanguage(): LanguageSpec = Layouts.lettersFor(FieldRules.keySet(fieldInputType), engines.language)
 
-    /** A language's word engine. Runs on the loader thread; an exception here makes [engines] fall back to English. */
-    private fun buildEngine(lang: Language): Engine {
-        val dict = assets.open("dict/${lang.id}.bin").use { Dictionary.load(it) }
-        // Contractions and the like are shared: Hinglish is typed with English words mixed in.
-        val shared = whitelist ?: assets.open("dict/en_US.whitelist.tsv").bufferedReader().useLines { lines ->
-            lines.map { it.split('\t') }.filter { it.size == 2 }.associate { it[0] to it[1] }
-        }.also { whitelist = it }
-        if (!userLoaded) { user.load(); userLoaded = true }
-        val next = try { assets.open("dict/${lang.id}.next.bin").use { NextWords.load(it, dict.crc, dict.size) } } catch (e: Exception) { null }
-        if (next == null) Log.w(TAG, "buildEngine: ${lang.id} next-word table missing or built for another dictionary")
-        return Engine(Suggester(dict, shared, user, next, LanguageEngines.padding(lang)), GlideMatcher(dict, next, user))
+    /**
+     * The languages switched on in settings and the one being typed: engines of languages switched off are let go,
+     * the keys follow the language, and the word lists of the others are read so that their words count as words.
+     * Does nothing when nothing changed.
+     */
+    private fun applyLanguages() {
+        val on = prefs.languages.map(Languages::byId)
+        val current = Languages.byId(prefs.language)
+        engines.keep(on.mapTo(HashSet()) { it.id })
+        otherWords.enable(on)
+        engines.use(current)
+        view?.setLanguage(current, on.size > 1)
+        if (otherWords.missing().isNotEmpty()) runOn(loader) {
+            for (lang in otherWords.missing()) {
+                try { wordList(lang) } catch (e: Exception) { Log.w(TAG, "applyLanguages: ${lang.id} word list: ${e.message}") }
+            }
+        }
     }
 
-    /** Globe tap: the other language, named on the space bar for a moment. */
+    /** A language's word list, read once and shared with [otherWords]. Loader thread. */
+    private fun wordList(lang: LanguageSpec): Dictionary =
+        otherWords.get(lang) ?: assets.open("dict/${lang.id}.bin").use { Dictionary.load(it) }.also { otherWords.add(lang, it) }
+
+    private fun readWhitelist(id: String): Map<String, String> = assets.open("dict/$id.whitelist.tsv").bufferedReader().useLines { lines ->
+        lines.map { it.split('\t') }.filter { it.size == 2 }.associate { it[0] to it[1] }
+    }
+
+    /** A language's word engine. Runs on the loader thread; an exception here makes [engines] fall back to English. */
+    private fun buildEngine(lang: LanguageSpec): Engine {
+        val dict = wordList(lang)
+        // English contractions and the like also serve a language typed with English mixed in. Any other language
+        // may bring a list of its own, and does without when it has none.
+        val fixes = if (lang.english) whitelist ?: readWhitelist(Languages.ENGLISH_ID).also { whitelist = it }
+        else try { readWhitelist(lang.id) } catch (e: IOException) { emptyMap() }
+        val user = words.of(lang.wordsId)
+        val next = try { assets.open("dict/${lang.id}.next.bin").use { NextWords.load(it, dict.crc, dict.size) } } catch (e: Exception) { null }
+        if (next == null) Log.w(TAG, "buildEngine: ${lang.id} next-word table missing or built for another dictionary")
+        return Engine(Suggester(dict, fixes, user, next, lang) { otherWords.knows(lang, it) }, GlideMatcher(dict, next, user), user)
+    }
+
+    /** Globe tap: the next language that is switched on, named on the space bar for a moment and said to a screen reader. */
     private fun switchLanguage() {
-        val next = engines.language.other
+        val next = Languages.byId(Languages.next(prefs.languages, engines.language.id))
         prefs.language = next.id
-        engines.use(next)
+        applyLanguages()
         view?.setSpaceLabel(next.label)
+        view?.announceLanguage()
         mainHandler.removeCallbacks(resetSpaceLabel)
         mainHandler.postDelayed(resetSpaceLabel, SPACE_LABEL_MS)
     }
 
-    /** "Forget learned words" in settings. The file is rewritten off the main thread, then the bar is looked up afresh. */
+    /** "Forget learned words" in settings, in every language. The files are rewritten off the main thread, then the bar is looked up afresh. */
     private fun forgetWords() {
         scheduler.background {
-            user.clear()
+            words.clear()
             mainHandler.post { controller.onEngineReady() }
         }
     }
@@ -166,7 +202,7 @@ class KeyboardService : InputMethodService() {
      */
     private fun applyPrefs() {
         if (prefs.clearWordsRequested) { prefs.clearWordsRequested = false; forgetWords() }
-        engines.use(currentLanguage())
+        applyLanguages()
         val v = view
         if (v != null) {
             v.setLook(prefs.theme, prefs.heightScale)
@@ -187,7 +223,7 @@ class KeyboardService : InputMethodService() {
         applyNavBar()
     }
 
-    private fun showGlobe() = prefs.hinglish || shouldOfferSwitchingToNextInputMethod()
+    private fun showGlobe() = prefs.languages.size > 1 || shouldOfferSwitchingToNextInputMethod()
 
     /** The mic key shows where the phone has a voice typing keyboard turned on, in fields that are not private. */
     private fun micOn() = prefs.voice && config.remember && voiceTarget != null
@@ -321,12 +357,13 @@ class KeyboardService : InputMethodService() {
             override fun onGlideEnd(xs: FloatArray, ys: FloatArray, n: Int, geo: GlideGeometry) = controller.onGlideEnd(xs, ys, n, geo)
             override fun onGlideCancel() = controller.onGlideCancel()
             override fun onGlobe() {
-                if (prefs.hinglish) switchLanguage() else if (!switchToNextInputMethod(false)) showPicker()
+                if (prefs.languages.size > 1) switchLanguage() else if (!switchToNextInputMethod(false)) showPicker()
             }
             override fun onGlobeLong() = showPicker()
             override fun onOneHanded(mode: Int) { prefs.oneHanded = mode }
         }
         emojiIndex?.let { v.setEmojiData(it, recentEmoji()) }
+        v.setLanguage(engines.language, prefs.languages.size > 1)
         view = v
         controller.onNewView()
         return v
@@ -348,7 +385,7 @@ class KeyboardService : InputMethodService() {
         editor.inputType = info.inputType
         // The controller goes first: it drops a stale emoji search on a new field, and the view then resets its own page.
         controller.startInput(config, info.initialSelStart, info.initialSelEnd, restarting)
-        engines.use(currentLanguage())
+        applyLanguages()
         voiceTarget = findVoiceTarget()
         readClip()
         view?.let { v ->
@@ -456,7 +493,6 @@ class KeyboardService : InputMethodService() {
 
     private companion object {
         const val TAG = "KB"
-        const val USER_WORDS_FILE = "user_words.txt"
         const val MAX_RECENTS = 30
         const val SPACE_LABEL_MS = 1500L
         /** How long a copy is offered, and how far a clock that disagrees with the copy's time is forgiven. */

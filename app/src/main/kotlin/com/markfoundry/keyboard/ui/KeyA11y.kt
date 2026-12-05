@@ -32,8 +32,11 @@ object KeyA11y {
         "¥" to "yen", "•" to "bullet",
     )
 
-    /** The words for a key: letters with the shift state, named symbols, and what each special key does. */
-    fun describe(kind: KeyKind, label: String, shift: Int, returnLabel: String): String = when (kind) {
+    /**
+     * The words for a key: letters with the shift state, named symbols, and what each special key does. [language] is
+     * the one being typed when the globe switches between several, otherwise null.
+     */
+    fun describe(kind: KeyKind, label: String, shift: Int, returnLabel: String, language: String? = null): String = when (kind) {
         KeyKind.CHAR -> when {
             label.length == 1 && label[0].isLetter() -> if (shift != Shift.OFF) "capital ${label.uppercase()}" else label
             else -> SYMBOLS[label] ?: label
@@ -44,9 +47,9 @@ object KeyA11y {
             else -> "caps lock, on"
         }
         KeyKind.DELETE -> "delete"
-        KeyKind.SPACE -> "space"
+        KeyKind.SPACE -> if (language != null) "space, $language" else "space"
         KeyKind.RETURN -> returnLabel
-        KeyKind.GLOBE -> "next keyboard"
+        KeyKind.GLOBE -> if (language != null) "next language" else "next keyboard"
         KeyKind.EMOJI -> "emoji"
         KeyKind.TAB -> label
         KeyKind.MODE_NUM -> "numbers"

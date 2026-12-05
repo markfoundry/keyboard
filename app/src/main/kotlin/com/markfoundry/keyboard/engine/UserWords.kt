@@ -231,3 +231,70 @@ class UserWords(private val file: File?) {
             s.isNotEmpty() && s.length <= 64 && s.all { it.isLetter() || it == '\'' } && s.any { it.isLetter() }
     }
 }
+
+/**
+ * The learned words of every language, one file per language in [dir] (`user_words_<id>.txt`), so typing German
+ * never teaches the English keyboard anything. A language's words are read the first time they are asked for.
+ *
+ * Before languages there was a single `user_words.txt`. It becomes the English file the first time anything is asked
+ * for: by a rename, which either happens whole or not at all, so nothing in it can be lost.
+ */
+class UserWordStore(private val dir: File?) {
+    private val loaded = HashMap<String, UserWords>()
+    private var migrated = false
+    /** The old file could not be moved: English goes on using it where it is, and the move is tried again next time. */
+    private var englishStaysInOldFile = false
+
+    /** The words of the language [id], read from disk on first use: call from a thread that may read files. */
+    @Synchronized
+    fun of(id: String): UserWords {
+        migrate()
+        return loaded.getOrPut(id) { UserWords(dir?.let { File(it, fileFor(id)) }).also { it.load() } }
+    }
+
+    /** Writes whatever changed, in every language that was used. */
+    fun save() = snapshot().forEach { it.save() }
+
+    /** "Forget learned words": every language, also the ones not used since the keyboard started. */
+    @Synchronized
+    fun clear() {
+        migrate()
+        loaded.values.forEach { it.clear() }
+        if (englishStaysInOldFile && Languages.ENGLISH_ID !in loaded) File(dir, LEGACY_FILE).delete()
+        val files = dir?.listFiles { f -> f.name.startsWith(PREFIX) && f.name.endsWith(SUFFIX) } ?: return
+        val kept = loaded.keys.mapTo(HashSet()) { fileFor(it) }
+        for (f in files) if (f.name !in kept) f.delete()
+    }
+
+    @Synchronized
+    private fun snapshot(): List<UserWords> = loaded.values.toList()
+
+    private fun fileFor(id: String) = if (id == Languages.ENGLISH_ID && englishStaysInOldFile) LEGACY_FILE else fileName(id)
+
+    /** Call with the lock held. */
+    private fun migrate() {
+        if (migrated) return
+        migrated = true
+        val old = dir?.let { File(it, LEGACY_FILE) }?.takeIf { it.exists() } ?: return
+        val english = File(dir, fileName(Languages.ENGLISH_ID))
+        // An English file that is already there is newer than the old one: a copy that lost its race with a crash.
+        if (english.exists()) { old.delete(); return }
+        if (old.renameTo(english)) return
+        // Some file systems refuse the rename. Copy under another name first, so a half-written English file never exists.
+        val tmp = File(dir, english.name + ".tmp")
+        try {
+            old.copyTo(tmp, overwrite = true)
+            if (tmp.renameTo(english)) { old.delete(); return }
+        } catch (_: IOException) { /* the old file is still whole */ }
+        tmp.delete()
+        englishStaysInOldFile = true
+    }
+
+    companion object {
+        const val LEGACY_FILE = "user_words.txt"
+        private const val PREFIX = "user_words_"
+        private const val SUFFIX = ".txt"
+
+        fun fileName(id: String) = "$PREFIX$id$SUFFIX"
+    }
+}
