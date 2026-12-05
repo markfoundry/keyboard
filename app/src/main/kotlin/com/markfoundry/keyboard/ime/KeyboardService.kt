@@ -191,6 +191,7 @@ class KeyboardService : InputMethodService() {
             v.soundOn = prefs.sound
             v.glideOn = config.glide
             v.previewOn = prefs.preview
+            v.setLook(prefs.theme, prefs.heightScale)
             v.refreshTheme()
             v.setKeyConfig(emoji = true, globe = prefs.hinglish || shouldOfferSwitchingToNextInputMethod())
             v.setKeySet(FieldRules.keySet(info.inputType))

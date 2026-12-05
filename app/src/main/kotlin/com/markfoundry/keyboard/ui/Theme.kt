@@ -55,6 +55,13 @@ class Theme(
             altHighlight = Color.parseColor("#0A84FF"),
         )
 
+        /** [mode]: 0 follows the phone, 1 is always light, 2 always dark. */
+        fun forMode(c: Configuration, mode: Int): Theme = when (mode) {
+            1 -> LIGHT
+            2 -> DARK
+            else -> forConfig(c)
+        }
+
         fun forConfig(c: Configuration): Theme =
             if ((c.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES) DARK else LIGHT
     }

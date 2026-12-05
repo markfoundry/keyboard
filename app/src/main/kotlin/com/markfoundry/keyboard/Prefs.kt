@@ -2,6 +2,10 @@ package com.markfoundry.keyboard
 
 import android.content.Context
 
+val HEIGHT_NAMES = listOf("Shortest", "Shorter", "Default", "Taller", "Tallest")
+val HEIGHT_SCALES = floatArrayOf(0.86f, 0.93f, 1f, 1.08f, 1.16f)
+const val DEFAULT_HEIGHT = 2
+
 /** The few switches the user controls. Read when a field opens, so changes apply the next time you start typing. */
 class Prefs(context: Context) {
     private val sp = context.applicationContext.getSharedPreferences("keyboard_prefs", Context.MODE_PRIVATE)
@@ -53,6 +57,18 @@ class Prefs(context: Context) {
         get() = sp.getString(LANGUAGE, "") ?: ""
         set(v) = sp.edit().putString(LANGUAGE, v).apply()
 
+    /** The keyboard's colours: 0 follow the phone, 1 light, 2 dark. */
+    var theme: Int
+        get() = sp.getInt(THEME, 0)
+        set(v) = sp.edit().putInt(THEME, v).apply()
+
+    /** Key height step, an index into [HEIGHT_NAMES]. */
+    var height: Int
+        get() = sp.getInt(HEIGHT, DEFAULT_HEIGHT).coerceIn(0, HEIGHT_NAMES.size - 1)
+        set(v) = sp.edit().putInt(HEIGHT, v).apply()
+
+    val heightScale: Float get() = HEIGHT_SCALES[height]
+
     /** One-handed typing: 0 off, 1 keys on the left, 2 on the right (see ui.Hand). */
     var oneHanded: Int
         get() = sp.getInt(ONE_HANDED, 0)
@@ -86,6 +102,8 @@ class Prefs(context: Context) {
         const val GLIDE_DELETE_WORD = "glide_delete_word"
         const val PREVIEW = "preview"
         const val ONE_HANDED = "one_handed"
+        const val THEME = "theme"
+        const val HEIGHT = "height"
         const val HINGLISH = "hinglish"
         const val LANGUAGE = "language"
         const val REPLACEMENTS_VERSION = "replacements_version"

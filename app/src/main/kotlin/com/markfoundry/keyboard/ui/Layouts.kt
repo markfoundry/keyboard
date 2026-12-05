@@ -66,8 +66,8 @@ class Metrics(
     val totalHeight get() = barH + topPad + keysHeight + bottomPad
 
     companion object {
-        fun portrait(d: Float) = Metrics(50 * d, 9 * d, 42 * d, 12 * d, 14 * d, 6 * d, 3 * d)
-        fun landscape(d: Float) = Metrics(38 * d, 4 * d, 34 * d, 8 * d, 8 * d, 5 * d, 4 * d)
+        fun portrait(d: Float, scale: Float = 1f) = Metrics(50 * d, 9 * d, 42 * d * scale, 12 * d, 14 * d, 6 * d, 3 * d)
+        fun landscape(d: Float, scale: Float = 1f) = Metrics(38 * d, 4 * d, 34 * d * scale, 8 * d, 8 * d, 5 * d, 4 * d)
     }
 
     /** The pads: tighter rows of taller keys in the same overall height. */

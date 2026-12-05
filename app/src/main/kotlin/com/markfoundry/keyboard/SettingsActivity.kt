@@ -2,6 +2,7 @@ package com.markfoundry.keyboard
 
 import android.app.Activity
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
@@ -20,6 +21,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
@@ -67,6 +69,11 @@ class SettingsActivity : Activity() {
         root.addView(card(
             toggle("Hinglish", "Hindi typed in English letters. The globe key switches between English and Hinglish; hold it for other keyboards.", prefs.hinglish) { prefs.hinglish = it },
         ))
+        root.addView(section("Look"))
+        root.addView(card(
+            choiceRow("Theme", listOf("Automatic", "Light", "Dark"), prefs.theme) { prefs.theme = it },
+            heightRow(),
+        ))
         root.addView(section("Feel"))
         root.addView(card(
             toggle("Haptic feedback", "A tick on every key. Follows your phone's touch feedback setting.", prefs.haptics) { prefs.haptics = it },
@@ -103,7 +110,8 @@ class SettingsActivity : Activity() {
             "Word list: Android Open Source Project (Apache 2.0).\n" +
                 "Next-word data: sentences from Tatoeba contributors, tatoeba.org (CC BY 2.0 FR).\n" +
                 "Hinglish data: COMI-LINGUA by LingoIITGN (CC BY 4.0).\n" +
-                "Emoji names: Unicode, Inc.",
+                "Emoji names: Unicode, Inc.\n" +
+                "Typeface: Inter, The Inter Project Authors (SIL OFL 1.1).",
             12f, p.subtle, top = 22,
         ))
 
@@ -325,6 +333,71 @@ class SettingsActivity : Activity() {
         setTextColor(p.accent)
         setPadding(dp(16), dp(14), dp(16), dp(14))
         setOnClickListener { onClick() }
+    }
+
+    /** A row of connected choices, as on the iPhone's segmented control. */
+    private fun choiceRow(title: String, options: List<String>, selected: Int, onChange: (Int) -> Unit): View {
+        val dark = p.bg == 0xFF000000.toInt()
+        val chosen = if (dark) 0xFF636366.toInt() else Color.WHITE
+        val segments = ArrayList<TextView>()
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = rounded(p.field, 9)
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
+        }
+        fun paint(sel: Int) = segments.forEachIndexed { i, t ->
+            t.background = if (i == sel) rounded(chosen, 7) else null
+            t.setTypeface(null, if (i == sel) Typeface.BOLD else Typeface.NORMAL)
+        }
+        options.forEachIndexed { i, name ->
+            segments += TextView(this).apply {
+                text = name
+                textSize = 14f
+                gravity = Gravity.CENTER
+                setTextColor(p.text)
+                setPadding(0, dp(7), 0, dp(7))
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                setOnClickListener { paint(i); onChange(i) }
+            }.also { bar.addView(it) }
+        }
+        paint(selected)
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(14))
+            addView(label(title, 17f, p.text))
+            addView(bar)
+        }
+    }
+
+    private fun heightRow(): View {
+        val value = label(HEIGHT_NAMES[prefs.height], 15f, p.subtle)
+        val bar = SeekBar(this).apply {
+            max = HEIGHT_NAMES.size - 1
+            progress = prefs.height
+            progressTintList = ColorStateList.valueOf(p.accent)
+            thumbTintList = ColorStateList.valueOf(p.accent)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) }
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(b: SeekBar, progress: Int, fromUser: Boolean) {
+                    prefs.height = progress
+                    value.text = HEIGHT_NAMES[progress]
+                }
+                override fun onStartTrackingTouch(b: SeekBar) {}
+                override fun onStopTrackingTouch(b: SeekBar) {}
+            })
+        }
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(label("Keyboard height", 17f, p.text).apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
+            addView(value.apply { layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT) })
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(10))
+            addView(head)
+            addView(bar)
+        }
     }
 
     private fun toggle(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit): View {

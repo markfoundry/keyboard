@@ -7,7 +7,6 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.graphics.Typeface
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
@@ -64,6 +63,8 @@ class KeyboardView(context: Context) : View(context) {
     /** The bubble above a pressed key; without it the key darkens instead. */
     var previewOn = true
 
+    private var themeMode = 0
+    private var heightScale = 1f
     private var theme = Theme.forConfig(resources.configuration)
     private var page = Page.LETTERS
     private var showEmoji = true
@@ -118,7 +119,7 @@ class KeyboardView(context: Context) : View(context) {
     }
     private val labelText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(16f) }
     private val barText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER; textSize = dp(17.5f); typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+        textAlign = Paint.Align.CENTER; textSize = dp(17.5f)
     }
     private val queryText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.LEFT; textSize = dp(16f) }
     private val bubbleText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(34f) }
@@ -195,6 +196,10 @@ class KeyboardView(context: Context) : View(context) {
     private val ptrs = Array(MAX_POINTERS) { Ptr(this) }
 
     init {
+        val fonts = Fonts.get(context)
+        for (t in listOf(letterText, upperText, labelText, queryText, bubbleText, altText, altSmallText, tabText)) t.typeface = fonts.regular
+        hintText.typeface = fonts.regular
+        barText.typeface = fonts.light
         updateMetrics()
         setOnApplyWindowInsetsListener { _, insets ->
             // Gesture navigation can report its bar as hidden, and getInsets() then says 0 while the home bar and the
@@ -313,8 +318,18 @@ class KeyboardView(context: Context) : View(context) {
      * Called every time input starts, and apps restart input while the user is typing. Nothing is rebuilt unless the
      * colours or the orientation really changed, so a finger that is down keeps its key and a held delete keeps going.
      */
+    /** The user's theme (0 phone, 1 light, 2 dark) and key height scale; a change rebuilds the keys. */
+    fun setLook(mode: Int, scale: Float) {
+        if (mode == themeMode && scale == heightScale) return
+        themeMode = mode
+        heightScale = scale
+        theme = Theme.forMode(resources.configuration, mode)
+        updateMetrics()
+        rebuild()
+    }
+
     fun refreshTheme() {
-        val now = Theme.forConfig(resources.configuration)
+        val now = Theme.forMode(resources.configuration, themeMode)
         val wasLand = land
         updateMetrics()
         if (now === theme && land == wasLand) return
@@ -353,7 +368,8 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun updateMetrics() {
         land = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val base = if (land) Metrics.landscape(density) else Metrics.portrait(density)
+        // Landscape has no room to grow, so a taller setting only applies upright.
+        val base = if (land) Metrics.landscape(density, minOf(heightScale, 1f)) else Metrics.portrait(density, heightScale)
         m = if (keySet.pad) base.pad() else base
     }
 
