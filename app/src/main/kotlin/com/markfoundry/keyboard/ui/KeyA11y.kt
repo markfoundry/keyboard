@@ -1,5 +1,7 @@
 package com.markfoundry.keyboard.ui
 
+import com.markfoundry.keyboard.engine.ClipboardHistory
+
 /**
  * What a screen reader is told about the keyboard: one virtual node per key, suggestion and bar button, with ids that
  * encode where it is, and the words spoken for it. Plain functions so the rules can be tested.
@@ -12,6 +14,19 @@ object KeyA11y {
     const val CLIP = 211
     const val BAR_MIC = 213
     const val SEARCH_PILL = 212
+
+    /**
+     * The clipboard page: Clear, then three nodes for each clip (its row, its pin and its delete), in the range from 300,
+     * clear of the keys (1-199) and the bar (200-213).
+     */
+    const val CLIP_CLEAR = 300
+    private const val CLIP_ROW0 = 301
+    const val MAX_CLIP_ROWS = ClipboardHistory.MAX_ITEMS + ClipboardHistory.MAX_PINS
+
+    fun clipNodeId(row: Int, part: Int): Int = CLIP_ROW0 + 3 * row + (part - ClipboardPage.BODY)
+    fun isClipNode(id: Int): Boolean = id in CLIP_CLEAR until CLIP_ROW0 + 3 * MAX_CLIP_ROWS
+    fun clipRowOf(id: Int): Int = (id - CLIP_ROW0) / 3
+    fun clipPartOf(id: Int): Int = (id - CLIP_ROW0) % 3 + ClipboardPage.BODY
 
     /** Screen readers treat nodes of this class as keyboard keys. */
     const val KEY_CLASS = "android.inputmethodservice.Keyboard\$Key"
@@ -53,5 +68,12 @@ object KeyA11y {
         KeyKind.MODE_ABC -> "letters"
         KeyKind.MODE_SYM -> "symbols"
         KeyKind.SPACER -> ""
+    }
+
+    /** The words for a clipboard node: the row speaks its first line, its two buttons say what they do. */
+    fun describeClip(part: Int, text: String, pinned: Boolean): String = when (part) {
+        ClipboardPage.BODY -> "paste ${text.trim().lineSequence().first().trim().take(80)}" + if (pinned) ", pinned" else ""
+        ClipboardPage.PIN -> if (pinned) "unpin" else "pin"
+        else -> "delete"
     }
 }
