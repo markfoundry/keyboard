@@ -7,6 +7,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.view.View
 import android.view.ViewGroup
+import com.markfoundry.keyboard.Sizing
 
 /**
  * Where the theme picker's tiles go, in plain numbers so it can be tested. Tiles are at least [minTile] wide with [gap]
@@ -129,7 +130,7 @@ class AccentDot(context: Context) : View(context) {
     private val path = Path()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), (MIN_DP * resources.displayMetrics.density).toInt())
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), Sizing.px(MIN_DP, resources.displayMetrics.density))
     }
 
     override fun onDraw(c: Canvas) {
