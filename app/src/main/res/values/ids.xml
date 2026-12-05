@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fixed ids so the settings screen keeps typed text and the scroll position across rotation and a dark-mode switch. -->
+    <item name="settings_scroll" type="id" />
+    <item name="settings_try_field" type="id" />
+    <item name="settings_replacement_phrase" type="id" />
+    <item name="settings_replacement_shortcut" type="id" />
+</resources>
