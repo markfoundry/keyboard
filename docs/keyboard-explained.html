@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keyboard, explained</title>
+<style>
+@font-face { font-family: "InterKB"; src: url("../app/src/main/assets/fonts/Inter.ttf") format("truetype"); font-weight: 100 900; font-display: swap; }
+:root {
+  --bg: #090b0f; --bg2: #0f131a; --card: #121822; --card2: #161d29; --line: #232c3a; --line2: #2f3a4c;
+  --text: #e9edf4; --mute: #8d99ab; --dim: #5d6879;
+  --blue: #3d92ff; --amber: #ffb547; --mint: #46dfb0; --rose: #ff6b8b; --violet: #a58bff;
+  --sans: "InterKB", Inter, system-ui, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(900px 500px at 82% -8%, rgba(61,146,255,.16), transparent 60%),
+    radial-gradient(700px 420px at -6% 18%, rgba(70,223,176,.08), transparent 60%),
+    linear-gradient(var(--bg), var(--bg)); }
+a { color: inherit; }
+code, .mono { font-family: var(--mono); font-size: .86em; }
+code { background: rgba(255,255,255,.07); padding: .1em .38em; border-radius: 5px; color: #cfe0ff; }
+button { font: inherit; color: inherit; cursor: pointer; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 0 28px; }
+
+/* top bar */
+.top { position: sticky; top: 0; z-index: 50; backdrop-filter: blur(14px); background: rgba(9,11,15,.72); border-bottom: 1px solid var(--line); }
+.top .wrap { display: flex; align-items: center; gap: 28px; height: 56px; }
+.brand { font-weight: 700; letter-spacing: -.02em; display: flex; align-items: center; gap: 10px; }
+.brand i { width: 22px; height: 22px; border-radius: 6px; background: linear-gradient(135deg, var(--blue), #7cc0ff); display: grid; place-items: center; }
+.brand i::after { content: ""; width: 10px; height: 6px; border-radius: 2px; background: #fff; opacity: .95; }
+.top nav { display: flex; gap: 4px; margin-left: auto; flex-wrap: wrap; }
+.top nav a { text-decoration: none; color: var(--mute); font-size: 14px; padding: 6px 11px; border-radius: 8px; transition: .15s; }
+.top nav a:hover { color: var(--text); background: rgba(255,255,255,.06); }
+
+/* hero */
+.hero { padding: 84px 0 34px; }
+.kicker { font: 600 12px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--blue); margin-bottom: 22px; }
+h1 { font-size: clamp(40px, 6.4vw, 84px); line-height: .98; letter-spacing: -.045em; margin: 0 0 24px; font-weight: 800; max-width: 12.5em; }
+h1 em { font-style: normal; background: linear-gradient(100deg, var(--blue), var(--mint)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lede { font-size: clamp(17px, 1.7vw, 21px); color: #b9c3d3; max-width: 40em; margin: 0 0 30px; }
+.chips { display: flex; flex-wrap: wrap; gap: 10px; }
+.chip { border: 1px solid var(--line2); background: rgba(255,255,255,.03); padding: 7px 14px; border-radius: 999px; font-size: 13.5px; color: #cdd6e4; }
+.chip b { color: #fff; font-weight: 650; }
+
+/* workbench */
+.wb { display: grid; grid-template-columns: minmax(0, 1fr) 468px; gap: 56px; align-items: start; padding-bottom: 40px; }
+.stage { position: sticky; top: 76px; max-height: calc(100vh - 88px); overflow-y: auto; scrollbar-width: none; }
+.stage::-webkit-scrollbar { display: none; }
+.col section { padding: 54px 0 12px; scroll-margin-top: 70px; }
+.col h2 { font-size: clamp(28px, 3.2vw, 40px); letter-spacing: -.035em; line-height: 1.05; margin: 0 0 12px; font-weight: 760; }
+.col h2 small { display: block; font: 600 12px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--blue); margin-bottom: 14px; }
+.col p { color: #b4bfcf; max-width: 42em; margin: 0 0 18px; }
+.col p b { color: var(--text); font-weight: 600; }
+
+/* device */
+.ctl { display: grid; gap: 10px; margin-bottom: 14px; }
+.row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.row > label { font: 600 11px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--dim); width: 70px; flex: none; }
+.seg { display: inline-flex; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; }
+.seg button { border: 0; background: transparent; padding: 6px 12px; border-radius: 7px; font-size: 13px; color: var(--mute); transition: .12s; }
+.seg button:hover { color: var(--text); }
+.seg button.on { background: #263248; color: #fff; box-shadow: 0 1px 0 rgba(255,255,255,.06) inset; }
+.tog { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 7px 12px; font-size: 13px; color: var(--mute); transition: .12s; }
+.tog.on { color: #fff; border-color: var(--blue); background: rgba(61,146,255,.14); }
+input[type=range] { accent-color: var(--blue); width: 150px; }
+#hname { font-size: 13px; color: var(--mute); min-width: 62px; }
+
+.phone { position: relative; border-radius: 34px; padding: 10px 10px 0; background: linear-gradient(#1a212d, #10151d); border: 1px solid var(--line2); box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 0 1px rgba(0,0,0,.5); width: max-content; max-width: 100%; margin: 0 auto; transform-origin: top center; }
+.app { width: 411px; height: 214px; background: #0c1016; border-radius: 22px 22px 0 0; padding: 14px 16px; position: relative; overflow: hidden; }
+.app .bar { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--dim); margin-bottom: 10px; }
+.app .ttl { font-size: 13px; color: var(--mute); font-weight: 600; margin-bottom: 8px; }
+.field { background: #151c27; border: 1px solid #243044; border-radius: 12px; padding: 12px 14px; min-height: 108px; font-size: 18px; line-height: 1.35; white-space: pre-wrap; word-break: break-word; color: #eef2f8; position: relative; }
+.field.one { min-height: 0; height: 46px; display: flex; align-items: center; overflow: hidden; white-space: nowrap; }
+.field.url { border-radius: 999px; }
+.field .ph { color: #566175; }
+.caret { display: inline-block; width: 2px; height: 1.05em; background: var(--blue); vertical-align: -.16em; margin: 0 -1px; animation: blink 1.05s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.hint { font-size: 12px; color: var(--dim); margin-top: 8px; }
+.cap { margin: 14px auto 0; min-height: 52px; max-width: 432px; font-size: 14px; color: #c3cddc; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 11px 14px; }
+.cap b { color: #fff; }
+
+/* keyboard replica */
+.kbwrap { position: relative; width: 411px; overflow: hidden; background: var(--kbbg); border-radius: 0 0 24px 24px; user-select: none; -webkit-user-select: none; touch-action: none; }
+.kbwrap.light { --kbbg: #D1D4D9; --letter: #FFFFFF; --special: #ACB1BA; --shadow: #898A8D; --kt: #000; --sub: #60636B; --div: #B9BCC2; --pressedbar: #C1C4CA; --hi: rgba(255,255,255,.7); --accent: #007AFF; --shiftkey: #fff; --handle: #000; }
+.kbwrap.dark { --kbbg: #2A2A2C; --letter: #6B6B6D; --special: #48484A; --shadow: #161617; --kt: #fff; --sub: #B0B0B5; --div: #454548; --pressedbar: #3A3A3C; --hi: rgba(255,255,255,.2); --accent: #0A84FF; --shiftkey: #D9D9D9; --handle: #fff; }
+.kbwrap { color: var(--kt); }
+.kbl { position: absolute; inset: 0; }
+.key { position: absolute; display: flex; align-items: center; justify-content: center; background: var(--letter); border-radius: 5.5px; box-shadow: 0 1.1px 0 var(--shadow); font-size: 25px; font-weight: 400; color: var(--kt); transition: opacity .15s, background .06s; }
+.key.sp { background: var(--special); }
+.key.lbl { font-size: 17px; }
+.key.down { filter: brightness(.82); }
+.key.sp.down { background: var(--letter); filter: none; }
+.key.shifton { background: var(--shiftkey); color: #000; }
+.key.accent { background: var(--accent); color: #fff; }
+.key.accent.down { filter: brightness(.82); }
+.key svg { width: 26px; height: 26px; overflow: visible; }
+.key.emoji svg .cut { fill: var(--special); }
+.key.emoji svg .cutl { stroke: var(--special); }
+.key.emoji.down svg .cut { fill: var(--letter); }
+.key.emoji.down svg .cutl { stroke: var(--letter); }
+.key .hintsub { position: absolute; bottom: 4px; font-size: 8.5px; letter-spacing: .06em; font-weight: 600; }
+.key.pad { font-size: 28px; }
+.kbwrap.tp .key { color: transparent; }
+.kbwrap.tp .key svg { opacity: 0; }
+.kbwrap.tp .key.space { background: var(--letter); }
+.barl { position: absolute; top: 0; display: flex; }
+.slot { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 17px; border-left: 1px solid var(--div); margin: 9px 0; transition: background .1s; cursor: default; overflow: hidden; white-space: nowrap; padding: 0 6px; }
+.slot:first-child { border-left: 0; }
+.slot.b { font-weight: 640; }
+.slot.down { background: var(--pressedbar); border-radius: 8px; }
+.pill { position: absolute; top: 7px; height: 36px; border-radius: 10px; background: var(--hi); display: flex; align-items: center; justify-content: center; font-size: 16px; color: var(--sub); }
+.strip { position: absolute; left: 0; right: 0; bottom: 0; }
+.handle { position: absolute; left: 50%; bottom: 8px; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: var(--handle); opacity: .85; }
+.hidearrow { position: absolute; right: 54px; bottom: 6px; width: 18px; height: 18px; opacity: .65; }
+.grid { position: absolute; overflow-x: auto; overflow-y: hidden; display: grid; grid-auto-flow: column; grid-template-rows: repeat(4, 1fr); scrollbar-width: none; }
+.grid::-webkit-scrollbar { display: none; }
+.grid { touch-action: pan-x; }
+.grid button { background: none; border: 0; font-size: 28px; line-height: 1; padding: 0; width: 44px; display: grid; place-items: center; }
+.grid button:active { background: var(--pressedbar); border-radius: 8px; }
+.glabel { position: absolute; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--sub); }
+svg.bub { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.alt { position: absolute; background: var(--letter); border-radius: 10px; box-shadow: 0 1.2px 0 var(--shadow); display: flex; padding: 0 4px; pointer-events: none; z-index: 5; }
+.alt .c { display: grid; place-items: center; font-size: 24px; color: var(--kt); }
+.alt .c.sel { background: var(--accent); color: #fff; border-radius: 7px; }
+.alt .c svg { width: 26px; height: 26px; }
+.arrowbtn { position: absolute; width: 40px; height: 52px; display: grid; place-items: center; color: var(--sub); }
+.kbwrap.spotting .key:not(.spot), .kbwrap.spotting .barl:not(.spot), .kbwrap.spotting .strip:not(.spot) { opacity: .22; }
+.spot { box-shadow: 0 0 0 2px var(--amber), 0 0 24px rgba(255,181,71,.55) !important; }
+.band { position: absolute; left: 0; right: 0; pointer-events: none; display: none; border-top: 1px dashed; border-bottom: 1px dashed; }
+.anat .band { display: block; }
+.band span { position: absolute; left: 6px; top: 50%; transform: translateY(-50%); font: 700 10px/1 var(--mono); letter-spacing: .04em; padding: 3px 6px; border-radius: 4px; color: #000; white-space: nowrap; }
+.toast { position: absolute; left: 50%; transform: translateX(-50%); bottom: 46px; background: rgba(15,19,26,.92); color: #fff; padding: 7px 12px; border-radius: 9px; font-size: 12.5px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 9; white-space: nowrap; }
+.toast.show { opacity: 1; }
+
+/* cards */
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px 18px 16px; transition: .15s; }
+.card h3 { margin: 0 0 6px; font-size: 16px; letter-spacing: -.01em; }
+.card p { font-size: 14.5px; margin: 0 0 12px; color: #a8b4c6; }
+.try { border: 1px solid var(--line2); background: rgba(255,255,255,.04); border-radius: 9px; padding: 6px 12px; font-size: 13px; color: #d7e2f4; transition: .12s; }
+.try:hover { border-color: var(--blue); background: rgba(61,146,255,.14); color: #fff; }
+
+.parts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+.plist { display: grid; gap: 6px; }
+.plist button { text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 13px; display: flex; gap: 10px; align-items: baseline; transition: .12s; }
+.plist button:hover, .plist button.on { border-color: var(--amber); background: #1c1a14; }
+.plist b { font-size: 14.5px; font-weight: 620; }
+.plist span { font: 500 11.5px var(--mono); color: var(--dim); margin-left: auto; white-space: nowrap; }
+.pdetail { position: sticky; top: 80px; background: linear-gradient(180deg, var(--card2), var(--card)); border: 1px solid var(--line2); border-radius: 16px; padding: 20px; min-height: 240px; }
+.pdetail h3 { margin: 0 0 4px; font-size: 20px; letter-spacing: -.02em; }
+.pdetail .code { font: 500 12.5px var(--mono); color: var(--amber); margin-bottom: 12px; }
+.pdetail p { font-size: 14.5px; margin: 0 0 10px; }
+.pdetail ul { margin: 8px 0 0; padding-left: 18px; color: #a8b4c6; font-size: 14px; }
+.pdetail li { margin-bottom: 4px; }
+
+/* pipeline */
+.pipe { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin: 16px 0; }
+.step { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 10px; text-align: left; font-size: 13px; color: var(--mute); transition: .15s; }
+.step i { display: block; font: 700 11px var(--mono); color: var(--dim); margin-bottom: 6px; font-style: normal; }
+.step.on { border-color: var(--blue); background: rgba(61,146,255,.12); color: #fff; }
+.step.on i { color: var(--blue); }
+.step.done { color: #c9d4e6; }
+.pdesc { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; min-height: 120px; font-size: 14.5px; color: #c3cddc; }
+.pdesc code { white-space: nowrap; }
+.pcontrols { display: flex; gap: 8px; margin-top: 12px; }
+
+/* architecture */
+.lanes { display: grid; gap: 12px; margin: 16px 0 14px; }
+.lane { border: 1px solid var(--line); border-radius: 16px; background: rgba(18,24,34,.6); padding: 12px 14px 14px; }
+.lane h4 { margin: 0 0 10px; font: 700 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); display: flex; gap: 10px; align-items: center; }
+.lane h4 em { font-style: normal; color: var(--mute); font-weight: 500; letter-spacing: 0; text-transform: none; }
+.nodes { display: flex; flex-wrap: wrap; gap: 7px; }
+.node { background: var(--card2); border: 1px solid var(--line2); border-radius: 9px; padding: 6px 10px; font: 500 12.5px var(--mono); color: #cfd9ea; display: flex; gap: 8px; align-items: baseline; transition: .12s; }
+.node small { color: var(--dim); font-size: 10.5px; }
+.node:hover { border-color: var(--blue); color: #fff; }
+.node.on { border-color: var(--blue); background: rgba(61,146,255,.18); color: #fff; }
+.node.link { border-color: var(--mint); color: #fff; box-shadow: 0 0 0 1px rgba(70,223,176,.35); }
+.ndetail { background: linear-gradient(180deg, var(--card2), var(--card)); border: 1px solid var(--line2); border-radius: 16px; padding: 18px 20px; min-height: 130px; }
+.ndetail h3 { margin: 0 0 2px; font: 600 17px var(--mono); }
+.ndetail .meta { font-size: 12.5px; color: var(--dim); margin-bottom: 10px; }
+.ndetail p { margin: 0 0 8px; font-size: 14.5px; }
+.ndetail .talks { font-size: 13px; color: var(--mint); }
+
+/* decisions / table / numbers */
+.dec { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+.dec .card h3::before { content: counter(d, decimal-leading-zero); counter-increment: d; font: 700 11px var(--mono); color: var(--blue); display: block; margin-bottom: 8px; letter-spacing: .1em; }
+.dec { counter-reset: d; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 8px; }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 600 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--dim); }
+td:first-child { font-weight: 600; white-space: nowrap; }
+td span { color: var(--mute); }
+.nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 14px; }
+.num { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px 16px; }
+.num b { display: block; font-size: 34px; letter-spacing: -.04em; line-height: 1.05; font-weight: 780; }
+.num span { font-size: 13px; color: var(--mute); }
+.note { font-size: 13px; color: var(--dim); margin-top: 12px; }
+footer { border-top: 1px solid var(--line); padding: 30px 0 60px; color: var(--dim); font-size: 13px; }
+
+@media (max-width: 1060px) {
+  .wb { grid-template-columns: 1fr; gap: 10px; }
+  .stage { position: static; order: -1; }
+  .parts { grid-template-columns: 1fr; }
+  .pdetail { position: static; }
+}
+@media (max-width: 640px) {
+  .grid2, .dec, .nums { grid-template-columns: 1fr 1fr; }
+  .pipe { grid-template-columns: repeat(3, 1fr); }
+  .top nav { display: none; }
+}
+</style>
+</head>
+<body>
+
+<header class="top"><div class="wrap">
+  <div class="brand"><i></i>Keyboard</div>
+  <nav>
+    <a href="#what">What it is</a><a href="#anatomy">Anatomy</a><a href="#features">Features</a>
+    <a href="#flow">How typing works</a><a href="#built">How it is built</a><a href="#numbers">Numbers</a>
+  </nav>
+</div></header>
+
+<div class="wrap hero">
+  <div class="kicker">A personal Android keyboard</div>
+  <h1>Types fast. Corrects well. <em>Never phones home.</em></h1>
+  <p class="lede">This is a from-scratch Android keyboard with English and Hinglish, glide typing, next-word prediction and a quiet, clean look. Everything runs on the phone, and the app asks for no internet permission at all. The keyboard on the right is a working replica: tap it, hold keys, change the field, and use the guide on the left to see what every piece is called and how it is made.</p>
+  <div class="chips">
+    <span class="chip"><b>0</b> internet permissions</span>
+    <span class="chip"><b>1.5 MB</b> release app</span>
+    <span class="chip"><b>2</b> languages</span>
+    <span class="chip"><b>313</b> unit tests</span>
+    <span class="chip">Kotlin only, no libraries</span>
+  </div>
+</div>
+
+<div class="wrap wb">
+<div class="col">
+
+<section id="what">
+  <h2><small>01 What it is</small>A keyboard you fully own</h2>
+  <p>Keyboard is an <b>Android input method</b>: once you select it, every app uses it to type. Its package is <code>com.markfoundry.keyboard</code>. It was built to feel quick and calm on a phone: big, even keys, a three-slot suggestion bar, popups that follow your thumb, and settings that apply the moment you change them.</p>
+  <div class="grid2">
+    <div class="card"><h3>Private by construction</h3><p>No internet permission means the app cannot send anything anywhere. Words you teach it stay in a private file that is also excluded from phone backup.</p></div>
+    <div class="card"><h3>Small and plain</h3><p>One custom drawing view, the Kotlin standard library, and nothing else. No UI toolkit, no support libraries. That is why the release build is about 1.5 MB.</p></div>
+    <div class="card"><h3>English and Hinglish</h3><p>Hinglish is Hindi typed in Roman letters (kya, bahut, nahi). Each language has its own word list and next-word table, and you switch with the globe on the emoji key.</p></div>
+    <div class="card"><h3>Tuned by hand</h3><p>Colour, key size, gaps and fonts are measured and tuned by eye against real phones. Height has five steps and the theme follows the phone or stays light or dark.</p></div>
+  </div>
+</section>
+
+<section id="anatomy">
+  <h2><small>02 Anatomy</small>What every part is called</h2>
+  <p>Hover or tap a name to light it up on the keyboard. The grey words on the right are the names used in the code. Turn on <b>Blueprint</b> above the keyboard to see the spacing in dp (the same units the code uses; this replica is drawn at 1 dp = 1 px).</p>
+  <div class="parts">
+    <div class="plist" id="plist"></div>
+    <div class="pdetail" id="pdetail"></div>
+  </div>
+</section>
+
+<section id="features">
+  <h2><small>03 Features</small>Press the buttons and watch</h2>
+  <p>Each demo drives the real replica through the same handlers a finger would use, so what you see is how the keyboard behaves.</p>
+  <div class="grid2" id="featgrid"></div>
+</section>
+
+<section id="flow">
+  <h2><small>04 How typing works</small>From a touch to a corrected word</h2>
+  <p>Step through what happens when you type <code>teh</code> and press space. The keyboard on the right replays each step.</p>
+  <div class="pipe" id="pipe"></div>
+  <div class="pdesc" id="pdesc"></div>
+  <div class="pcontrols"><button class="try" id="pprev">Back</button><button class="try" id="pnext">Next step</button><button class="try" id="pplay">Play all</button></div>
+</section>
+
+<section id="built">
+  <h2><small>05 How it is built</small>The pieces, and who talks to whom</h2>
+  <p>The code is split so that the typing rules and the word engine contain no Android calls and can be tested on a laptop. Tap any file name to see what it does and which others it works with.</p>
+  <div class="lanes" id="lanes"></div>
+  <div class="ndetail" id="ndetail"></div>
+
+  <h2 style="margin-top:44px"><small>Decisions</small>Choices that shaped it</h2>
+  <div class="dec" id="dec"></div>
+
+  <h2 style="margin-top:44px"><small>Data</small>Where the words come from</h2>
+  <p>The word lists are built offline by small Python tools in the repository and shipped as compact binary files. Credits live in the app's Licences card and in the <code>NOTICE</code> file.</p>
+  <table>
+    <tr><th>Source</th><th>Used for</th><th>Licence</th></tr>
+    <tr><td>AOSP word list</td><td><span>English words and frequencies</span></td><td>Apache 2.0</td></tr>
+    <tr><td>Tatoeba sentences</td><td><span>English next-word table</span></td><td>CC BY 2.0 FR</td></tr>
+    <tr><td>COMI-LINGUA</td><td><span>Hinglish words</span></td><td>CC BY 4.0</td></tr>
+    <tr><td>Unicode emoji data</td><td><span>Emoji names for search</span></td><td>Unicode terms</td></tr>
+    <tr><td>Inter (subset)</td><td><span>The key and bar font, 173 KB</span></td><td>SIL OFL 1.1</td></tr>
+  </table>
+</section>
+
+<section id="numbers">
+  <h2><small>06 Numbers</small>What was measured</h2>
+  <div class="nums" id="nums"></div>
+  <p class="note">Autocorrect rates come from fixed typo samples (English 86.8%, Hinglish 84.9%). Glide figures use generated finger paths, so they are an upper bound; the held-out run on real swipe traces scored 84.3% top-1 and 93.6% in the top three.</p>
+</section>
+
+</div>
+
+<aside class="stage" id="stage">
+  <div class="ctl">
+    <div class="row"><label>Field</label><div class="seg" id="sField"></div></div>
+    <div class="row"><label>Theme</label><div class="seg" id="sTheme"></div><label style="width:auto;margin-left:6px">Lang</label><div class="seg" id="sLang"></div></div>
+    <div class="row"><label>Height</label><input type="range" id="rH" min="0" max="4" step="1" value="2"><span id="hname">Default</span></div>
+    <div class="row"><label>Extras</label><button class="tog" id="tBlue">Blueprint</button><button class="tog" id="tSound">Click sound</button><button class="tog" id="tHaptic">Haptics</button></div>
+  </div>
+  <div class="phone" id="phone">
+    <div class="app">
+      <div class="bar"><span id="appTitle">Notes</span><span>9:41</span></div>
+      <div class="ttl" id="fieldTitle">New note</div>
+      <div class="field" id="field"></div>
+    </div>
+    <div class="kbwrap dark" id="kbw"><div class="kbl" id="kb"></div></div>
+  </div>
+  <div class="cap" id="cap">Tap the keys. Hold <b>e</b> for accents, hold the <b>smiley</b> for the globe, hold <b>space</b> to move the cursor.</div>
+</aside>
+</div>
+
+<footer><div class="wrap">Keyboard, a personal project. This page is a local file: nothing on it is loaded from the internet, and the keyboard above is a replica drawn for explanation, not the app itself.</div></footer>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* ------------------------------------------------------------------ state and data */
+const W = 411, STRIP = 32, SCALES = [.86, .93, 1, 1.08, 1.16], HNAMES = ['Shortest', 'Shorter', 'Default', 'Taller', 'Tallest'];
+const S = { page: 'letters', shift: 1, field: 'text', dark: true, h: 2, lang: 'en', text: '', caret: 0, hand: 0, label: null,
+  sound: false, haptics: false, blueprint: false, tp: false, tab: 0, justSpaced: false, lastCorr: null, busy: false };
+
+const ALTS = { a: 'àáâäæãåā', e: 'èéêëēėę', i: 'îïíīįì', o: 'ôöòóœøōõ', u: 'ûüùúū', y: 'ÿý', c: 'çćč', n: 'ñń', s: 'ßśš', l: 'ł', z: 'žźż', d: 'ð',
+  '$': '€£¥₹¢', '-': '–—•', '"': '“”„»«', "'": '‘’', '?': '¿', '!': '¡', '0': '°', '/': '\\', '.': '…', '&': '§', '%': '‰' };
+const EN = ("the be to of and a in that have i it for not on with he as you do at this but his by from they we say her she or an will my one all would there their what so up out if about who get which go me when make can like time no just him know take people into year your good some could them see other than then now look only come its over think also back after use two how our work first well way even new want because any these give day most us is are was were been has had did does am here many much more very too really still should must may might shall tell ask find need feel try leave call keep let put seem help show hear play run move live believe bring happen write provide sit stand lose pay meet include continue set learn change lead understand watch follow stop create speak read allow add spend grow open walk win offer remember love consider appear buy wait serve die send expect build stay fall cut reach kill remain thanks thank please hello hi hey okay yes sorry great sure right again always never maybe today tomorrow yesterday tonight morning night home house phone message email meeting friend family school office money water food coffee dinner lunch weekend week month number name place problem question answer idea reason thing life world country city street car train bus flight ticket hotel trip photo video music movie game book story news text keyboard typing type fast quick quickly slow slowly beautiful happy sad angry tired busy free ready late early soon already almost enough together another every both each few little long big small old young high low same different important possible true real best better worst worse hate enjoy wish hope plan decide choose agree disagree though although while until since before during between without within against around through across along under above below behind beside beyond receive weird definitely separate accommodate address calendar necessary occasion beginning government environment don't can't won't i'm i've it's that's you're we're they're isn't aren't wasn't didn't doesn't couldn't wouldn't shouldn't i'll we'll you'll a lot").split(' ');
+const HI = ("kya hai nahi bahut accha theek yaar kaise kab kahan kaun kyun kyunki mera meri mere tera teri tere aap aapka tum tumhara hum hamara main mujhe tumhe karo kar karna karte kiya raha rahi rahe hoon ho hain tha thi chalo chal abhi phir bhi lekin aur ya kuch sab bas matlab samajh dekho bolo jaldi paisa ghar khana pani dost bhai behen mummy papa kal aaj subah shaam raat din kaam chhutti kitna zyada kam thoda shukriya namaste haan na mat zaroor pakka sach pyaar dil mast badhiya bindaas sahi galat pata").split(' ');
+const PROPER = { india: 'India', delhi: 'Delhi', mumbai: 'Mumbai', monday: 'Monday', friday: 'Friday', sunday: 'Sunday', london: 'London', english: 'English' };
+const TYPO = { teh: 'the', hte: 'the', adn: 'and', dont: "don't", cant: "can't", wont: "won't", im: "I'm", ive: "I've", thier: 'their', recieve: 'receive',
+  wierd: 'weird', definately: 'definitely', seperate: 'separate', alot: 'a lot', youre: "you're", thats: "that's", didnt: "didn't", doesnt: "doesn't", isnt: "isn't", taht: 'that', woudl: 'would' };
+const TYPO_HI = { bahtu: 'bahut', nhi: 'nahi', nai: 'nahi', kyaa: 'kya', acha: 'accha', thk: 'theek', bhaii: 'bhai' };
+const NEXT = { i: ['am', 'have', 'think'], the: ['best', 'same', 'first'], how: ['are', 'to', 'do'], thank: ['you', 'god', 'u'], see: ['you', 'the', 'what'], what: ['is', 'are', 'do'],
+  can: ['you', 'i', 'we'], are: ['you', 'we', 'they'], good: ['morning', 'night', 'luck'], let: ['me', 'us', 'know'], "i'm": ['not', 'going', 'sorry'], hello: ['there', 'how', 'everyone'],
+  please: ['let', 'send', 'call'], thanks: ['for', 'a', 'so'], hi: ['there', 'how', 'everyone'], on: ['the', 'my', 'a'], to: ['the', 'be', 'do'], you: ['are', 'can', 'have'], a: ['lot', 'few', 'good'] };
+const NEXT_HI = { kya: ['hai', 'tum', 'kar'], main: ['ghar', 'theek', 'abhi'], tum: ['kaise', 'kya', 'kab'], aap: ['kaise', 'kya', 'ka'], bahut: ['accha', 'der', 'zyada'], nahi: ['hai', 'pata', 'yaar'],
+  kal: ['milte', 'aana', 'kya'], abhi: ['aata', 'tak', 'nahi'], haan: ['yaar', 'bilkul', 'theek'], accha: ['hai', 'laga', 'chalo'] };
+const EMOJI = [
+  ['😀','😃','😄','😁','😆','😅','😂','🙂','😉','😊','😇','🥰','😍','🤩','😘','😋','😜','🤔','😎','🥳','😴','😭','😡','🤯'],
+  ['🐶','🐱','🐭','🐹','🐰','🦊','🐻','🐼','🐨','🐯','🦁','🐮','🐷','🐸','🐵','🐔','🐧','🐦','🦆','🦉','🐝','🦋','🐢','🐙'],
+  ['🍎','🍐','🍊','🍋','🍌','🍉','🍇','🍓','🍒','🍑','🥭','🍍','🥥','🥝','🍅','🥑','🍕','🍔','🍟','🌮','🍣','🍩','🍪','☕'],
+  ['⚽','🏀','🏈','⚾','🎾','🏐','🏉','🎱','🏓','🏸','🥊','🎮','🎯','🎲','🎸','🎹','🎤','🎧','🎬','🎨','🧩','♟','🏆','🥇'],
+  ['🚗','🚕','🚌','🚎','🏎','🚓','🚑','🚒','🚲','🛵','🏍','✈','🚀','🚁','⛵','🚂','🏠','🏢','🏰','🗽','🌋','🏝','🌅','🌃'],
+  ['⌚','📱','💻','⌨','🖥','🖨','📷','🔦','💡','🔋','📚','✏','📌','📎','🔑','🔒','🧲','💰','💳','📦','🎁','🧸','🛒','⏰'],
+  ['❤','🧡','💛','💚','💙','💜','🖤','💔','✨','⭐','🔥','💯','✔','❌','❓','❗','➕','➖','♻','⚠','🔔','🎵','💬','💤'],
+  ['🏁','🚩','🎌','🏴','🏳','🇮🇳','🇺🇸','🇬🇧','🇨🇦','🇦🇺','🇯🇵','🇫🇷','🇩🇪','🇧🇷','🇿🇦','🇳🇬','🇰🇷','🇪🇸','🇮🇹','🇲🇽','🇷🇺','🇸🇬','🇦🇪','🇳🇿']
+];
+const TABNAMES = ['Smileys', 'Animals', 'Food', 'Activity', 'Travel', 'Objects', 'Symbols', 'Flags'];
+const TABICONS = ['😀', '🐻', '🍎', '⚽', '🚗', '💡', '❤', '🏁'];
+
+/* ------------------------------------------------------------------ suggestions engine (a small stand-in) */
+const dictCache = {};
+function dict() {
+  const k = S.lang; if (dictCache[k]) return dictCache[k];
+  const words = k === 'hi' ? EN.concat(HI) : EN;
+  const rank = new Map(); words.forEach((w, i) => { if (!rank.has(w)) rank.set(w, i); });
+  return dictCache[k] = { words, rank };
+}
+function dl(a, b) { // Damerau-Levenshtein
+  const n = a.length, m = b.length, d = [];
+  for (let i = 0; i <= n; i++) { d[i] = [i]; }
+  for (let j = 1; j <= m; j++) d[0][j] = j;
+  for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) {
+    const c = a[i - 1] === b[j - 1] ? 0 : 1;
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c);
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+  }
+  return d[n][m];
+}
+const norm = w => w.toLowerCase().replace(/’/g, "'");
+const cased = (typed, w) => (typed[0] && typed[0] !== typed[0].toLowerCase() && w[0] !== 'I' ? w[0].toUpperCase() + w.slice(1) : w);
+function correction(word) {
+  if (!word || word.length < 2) return null;
+  const w = norm(word), D = dict();
+  const typos = S.lang === 'hi' ? Object.assign({}, TYPO, TYPO_HI) : TYPO;
+  if (typos[w]) return cased(word, typos[w]);
+  if (PROPER[w] && word === word.toLowerCase()) return PROPER[w];
+  if (D.rank.has(w)) return null;
+  if (w.length < 4) return null;
+  let best = null, bd = 9, br = 1e9;
+  for (const c of D.words) {
+    if (Math.abs(c.length - w.length) > 2) continue;
+    const d = dl(w, c); const r = D.rank.get(c);
+    if (d < bd || (d === bd && r < br)) { best = c; bd = d; br = r; }
+  }
+  if (best && (bd <= 1 || (w.length >= 5 && bd <= 2))) return cased(word, best);
+  return null;
+}
+function completions(word, n) {
+  const w = norm(word), D = dict(), out = [];
+  for (const c of D.words) { if (c !== w && c.startsWith(w) && !out.includes(c)) out.push(c); if (out.length >= n) break; }
+  return out;
+}
+function startOfSentence() { const b = S.text.slice(0, S.caret); return b.trim() === '' || /[.!?]\s+$/.test(b) || /\n\s*$/.test(b); }
+function suggest() {
+  if (S.field !== 'text') return { slots: ['', '', ''], bold: false, kind: 'off' };
+  const before = S.text.slice(0, S.caret), m = before.match(/[A-Za-z'’]+$/), word = m ? m[0] : '';
+  if (!word) {
+    const prev = (before.trim().match(/([A-Za-z'’]+)[^A-Za-z'’]*$/) || [])[1];
+    if (startOfSentence() || !prev) return { slots: S.lang === 'hi' ? ['Main', 'Kya', 'Aap'] : ['I', 'The', 'He'], bold: false, kind: 'start' };
+    const t = (S.lang === 'hi' ? Object.assign({}, NEXT, NEXT_HI) : NEXT)[norm(prev)] || (S.lang === 'hi' ? ['hai', 'aur', 'kya'] : ['the', 'and', 'to']);
+    return { slots: t.slice(0, 3), bold: false, kind: 'next' };
+  }
+  const c = correction(word);
+  if (c) { const alt = completions(word, 1)[0] || completions(c, 1)[0] || ''; return { slots: ['“' + word + '”', c, alt], bold: true, kind: 'fix', fix: c }; }
+  const comp = completions(word, 2);
+  if (dict().rank.has(norm(word))) return { slots: [comp[0] || '', word, comp[1] || ''], bold: false, kind: 'word' };
+  return { slots: ['“' + word + '”', comp[0] || '', comp[1] || ''], bold: false, kind: 'partial' };
+}
+
+/* ------------------------------------------------------------------ text model */
+function insert(s) { S.text = S.text.slice(0, S.caret) + s + S.text.slice(S.caret); S.caret += s.length; }
+function replaceBefore(n, s) { S.text = S.text.slice(0, S.caret - n) + s + S.text.slice(S.caret); S.caret += s.length - n; }
+function wordBefore() { const m = S.text.slice(0, S.caret).match(/[A-Za-z'’]+$/); return m ? m[0] : ''; }
+function plain() { return S.field !== 'text'; }
+function afterEdit() {
+  if (S.shift !== 2) S.shift = (!plain() && startOfSentence()) ? 1 : 0;
+  renderField(); renderBar(); renderKeysCase();
+}
+function applyCorrection() {
+  const w = wordBefore(); if (!w || plain()) return null;
+  const c = correction(w); if (!c) return null;
+  replaceBefore(w.length, c); return { orig: w, rep: c };
+}
+function typeChar(ch) {
+  S.lastCorr = null;
+  if (S.page === 'letters' && /[a-z]/i.test(ch) && ch.length === 1 && !plain()) { ch = S.shift ? ch.toUpperCase() : ch.toLowerCase(); }
+  else if (S.page === 'letters' && /[a-z]/i.test(ch) && ch.length === 1) ch = ch.toLowerCase();
+  if (/^[.,!?;:]$/.test(ch)) applyCorrection();
+  if (ch === "'" && !plain()) ch = '’';
+  insert(ch); S.justSpaced = false;
+  if (S.shift === 1) S.shift = 0;
+  afterEdit();
+}
+function typeSpace() {
+  if (S.field === 'number' || S.field === 'phone') return;
+  const b = S.text.slice(0, S.caret);
+  if (!plain() && S.justSpaced && /[A-Za-z0-9’']\s$/.test(b)) { replaceBefore(1, '. '); S.justSpaced = false; S.lastCorr = null; afterEdit(); return; }
+  const fix = applyCorrection();
+  insert(' ');
+  S.lastCorr = fix ? { orig: fix.orig, rep: fix.rep, end: S.caret } : null;
+  S.justSpaced = true; afterEdit();
+}
+function backspace() {
+  if (S.caret === 0) return;
+  const lc = S.lastCorr;
+  if (lc && S.caret === lc.end) { replaceBefore(lc.rep.length + 1, lc.orig); S.lastCorr = null; S.justSpaced = false; afterEdit(); return; }
+  S.lastCorr = null; S.justSpaced = false;
+  const chars = [...S.text.slice(0, S.caret)]; const last = chars[chars.length - 1];
+  replaceBefore(last.length, ''); afterEdit();
+}
+function typeReturn() {
+  if (S.field === 'text') { applyCorrection(); S.lastCorr = null; insert('\n'); S.justSpaced = false; afterEdit(); }
+  else toast(S.field === 'web' ? 'Go: the page would load now' : S.field === 'email' ? 'Next: moves to the next field' : 'Done: closes the keyboard');
+}
+function pickSlot(i) {
+  const sg = suggest(); const t = sg.slots[i]; if (!t || sg.kind === 'off') return;
+  S.lastCorr = null;
+  if (sg.kind === 'start' || sg.kind === 'next') { insert(t + ' '); }
+  else { const w = wordBefore(); replaceBefore(w.length, t.replace(/[“”]/g, '')); insert(' '); }
+  S.justSpaced = true; afterEdit();
+}
+
+/* ------------------------------------------------------------------ layout */
+const chars = (s, w = 1) => [...s].map(c => ({ k: 'char', l: c, w, alts: ALTS[c] ? [...ALTS[c]] : [] }));
+const spacer = w => ({ k: 'spacer', w });
+const PAD = 10 / 3;
+function bottomRow(mode, label) {
+  const left = 10 - 5; // return 2.5, mode 1.25, emoji 1.25
+  const row = [{ k: mode, l: label, w: 1.25 }, { k: 'emoji', l: '', w: 1.25 }];
+  if (S.field === 'email') { row.push({ k: 'space', l: 'space', w: left - 2 }, ...chars('@.')); }
+  else if (S.field === 'web') {
+    row.push({ k: 'space', l: 'space', w: left - 2 * .75 - 1.5 }, ...chars('./', .75), { k: 'char', l: '.com', w: 1.5, alts: ['.net', '.org', '.edu', '.co.uk'] });
+  } else row.push({ k: 'space', l: 'space', w: left });
+  row.push({ k: 'return', l: retLabel(), w: 2.5, accent: retAccent() });
+  return row;
+}
+function retLabel() { return { text: 'return', email: 'next', web: 'go', number: 'done', phone: 'done' }[S.field]; }
+function retAccent() { return S.field === 'web' || S.field === 'number' || S.field === 'phone'; }
+function buildRows() {
+  if (S.field === 'number') return [chars('123', PAD), chars('456', PAD), chars('789', PAD), [spacer(PAD), ...chars('0', PAD), { k: 'delete', l: '', w: PAD }]];
+  if (S.field === 'phone') {
+    const hints = ['', 'ABC', 'DEF', 'GHI', 'JKL', 'MNO', 'PQRS', 'TUV', 'WXYZ'];
+    const d = i => ({ k: 'char', l: String(i + 1), w: PAD, hint: hints[i] });
+    return [[d(0), d(1), d(2)], [d(3), d(4), d(5)], [d(6), d(7), d(8)], [...chars('*#', PAD / 2), { k: 'char', l: '0', w: PAD, hint: '+', alts: ['+'], altsOnly: true }, { k: 'delete', l: '', w: PAD }]];
+  }
+  if (S.page === 'numbers') return [chars('1234567890'), chars('-/:;()$&@"'), [{ k: 'sym', l: '#+=', w: 1.5 }, ...chars(".,?!'", 1.4), { k: 'delete', l: '', w: 1.5 }], bottomRow('abc', 'ABC')];
+  if (S.page === 'symbols') return [chars('[]{}#%^*+='), chars('_\\|~<>€£¥•'), [{ k: 'num', l: '123', w: 1.5 }, ...chars(".,?!'", 1.4), { k: 'delete', l: '', w: 1.5 }], bottomRow('abc', 'ABC')];
+  if (S.page === 'emoji') { const n = TABICONS.length; return [[], [], [], [{ k: 'abc', l: 'ABC', w: 1.25 }, ...TABICONS.map((t, i) => ({ k: 'tab', l: t, i, w: 7.5 / n })), { k: 'delete', l: '', w: 1.25 }]]; }
+  return [chars('qwertyuiop'), [spacer(.5), ...chars('asdfghjkl'), spacer(.5)], [{ k: 'shift', l: '', w: 1.3 }, spacer(.2), ...chars('zxcvbnm'), spacer(.2), { k: 'delete', l: '', w: 1.3 }], bottomRow('num', '123')];
+}
+function metrics() {
+  const sc = SCALES[S.h]; let m = { barH: 50, topPad: 9, keyH: 42 * sc, vGap: 12, bottomPad: 14, hGap: 6, margin: 3 };
+  if (S.field === 'number' || S.field === 'phone') { m.keyH = (4 * m.keyH + 3 * m.vGap - 3 * m.hGap) / 4; m.vGap = m.hGap; }
+  return m;
+}
+let L = null;
+function layout() {
+  const m = metrics(), rows = buildRows(), pad = S.field === 'number' || S.field === 'phone';
+  const full = Math.min(W, 640), kbW = S.hand ? Math.round(full * .8) : full, kbLeft = S.hand === 2 ? W - kbW : S.hand === 1 ? 0 : Math.round((W - kbW) / 2);
+  const pitch = (kbW - 2 * m.margin + m.hGap) / 10, keys = [];
+  rows.forEach((row, r) => { let x = m.margin; const y = m.barH + m.topPad + r * (m.keyH + m.vGap);
+    for (const k of row) { const wp = k.w * pitch; Object.assign(k, { x: kbLeft + x, y, w: wp - m.hGap, h: m.keyH, r }); x += wp; keys.push(k); } });
+  const rowsBottom = m.barH + m.topPad + 4 * m.keyH + 3 * m.vGap, total = rowsBottom + m.bottomPad;
+  return (L = { m, rows, keys, kbW, kbLeft, total, height: total + STRIP, pad });
+}
+
+/* ------------------------------------------------------------------ rendering */
+const kb = $('#kb'), kbw = $('#kbw');
+const ICON = {
+  shift: on => `<svg viewBox="0 0 24 24"><path d="M12 3.5 21 13.2h-5.4V20H8.4v-6.8H3z" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>${on === 2 ? '<path d="M8.4 22.6h7.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>' : ''}</svg>`,
+  delete: () => `<svg viewBox="0 0 24 24"><path d="M9.2 5H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9.2L2.5 12z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m11.6 9.2 5.4 5.6m0-5.6-5.4 5.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`,
+  emoji: () => `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.5" fill="currentColor"/><circle class="cut" cx="8.5" cy="9.4" r="1.4"/><circle class="cut" cx="15.5" cy="9.4" r="1.4"/><path class="cutl" d="M7 14.4q5 5.2 10 0" fill="none" stroke-width="1.7" stroke-linecap="round"/></svg>`,
+  globe: () => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.4" ry="9.5"/><path d="M2.5 12h19M4.6 7.4h14.8M4.6 16.6h14.8"/></svg>`,
+  hand: m => { const bw = m ? 15 : 22, x = m === 1 ? 2 : m === 2 ? 22 - bw : 12 - bw / 2; return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="${x}" y="6" width="${bw}" height="12" rx="2.4"/><path d="M${x + 4} 14.5h${bw - 8}" stroke-linecap="round"/><g fill="currentColor" stroke="none"><circle cx="${x + 4}" cy="9.3" r=".9"/><circle cx="${x + bw / 2}" cy="9.3" r=".9"/><circle cx="${x + bw - 4}" cy="9.3" r=".9"/></g>${m === 1 ? '<path d="m21 9-3 3 3 3"/>' : m === 2 ? '<path d="m3 9 3 3-3 3"/>' : ''}</svg>`; }
+};
+function renderKb() {
+  layout();
+  const { m, keys, kbW, kbLeft, total, height } = L;
+  kbw.className = 'kbwrap ' + (S.dark ? 'dark' : 'light') + (S.blueprint ? ' anat' : '') + (S.tp ? ' tp' : '');
+  kbw.style.height = height + 'px';
+  let h = '';
+  h += `<div class="barl" id="bar" style="left:${kbLeft}px;width:${kbW}px;height:${m.barH}px"></div>`;
+  for (const k of keys) {
+    if (k.k === 'spacer') continue;
+    const cls = ['key']; let inner = k.l || '', st = `left:${k.x}px;top:${k.y}px;width:${k.w}px;height:${k.h}px;`;
+    if (['shift', 'delete', 'num', 'abc', 'sym', 'emoji', 'return', 'tab'].includes(k.k)) cls.push('sp');
+    if (k.k === 'char') cls.push('ch');
+    if (k.k === 'space') cls.push('space', 'lbl');
+    if (['num', 'abc', 'sym'].includes(k.k)) cls.push('lbl', 'mode');
+    if (k.k === 'return') { cls.push('lbl', 'ret'); if (k.accent) { cls.splice(cls.indexOf('sp'), 1); cls.push('accent'); } }
+    if (k.k === 'shift') { inner = ICON.shift(S.shift); if (S.shift) cls.push('shifton'); }
+    if (k.k === 'delete') inner = ICON.delete();
+    if (k.k === 'emoji') { inner = ICON.emoji(); cls.push('emoji'); }
+    if (k.k === 'tab') { cls.push('tabk'); inner = `<span style="font-size:15px;${S.tab === k.i ? '' : 'opacity:.55'}">${k.l}</span>`; }
+    if (k.k === 'space') inner = S.label || 'space';
+    if (k.k === 'char') { if (S.field === 'phone' || S.field === 'number') cls.push('pad'); if (k.l.length > 1) cls.push('lbl'); inner = shown(k.l); if (k.hint) inner += `<span class="hintsub">${k.hint === '+' ? '' : k.hint}</span>`; }
+    h += `<div class="${cls.join(' ')}" data-i="${keys.indexOf(k)}" style="${st}">${inner}</div>`;
+  }
+  h += `<div class="strip" id="strip" style="height:${STRIP}px"><div class="handle"></div><svg class="hidearrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></div>`;
+  h += band(0, m.barH, 'rgba(255,181,71,.15)', '#ffb547', `Suggestion bar  ${m.barH} dp`);
+  h += band(m.barH, m.topPad, 'rgba(70,223,176,.22)', '#46dfb0', `Top pad ${m.topPad}`);
+  h += band(m.barH + m.topPad, total - m.bottomPad - m.barH - m.topPad, 'rgba(61,146,255,.10)', '#3d92ff', `Key rows  4 x ${m.keyH.toFixed(1)} dp, ${S.field === 'number' || S.field === 'phone' ? 6 : 12} apart`);
+  h += band(total - m.bottomPad, m.bottomPad, 'rgba(255,107,139,.22)', '#ff6b8b', `Bottom pad ${m.bottomPad}`);
+  h += band(total, STRIP, 'rgba(165,139,255,.22)', '#a58bff', `Bottom strip  ${STRIP} dp (system)`);
+  kb.innerHTML = h;
+  renderBar(); renderGrid(); renderHandArrow();
+  fitPhone();
+}
+const shown = l => (S.page === 'letters' && l.length === 1 && /[a-z]/.test(l) ? (S.shift ? l.toUpperCase() : l) : l);
+function band(y, h, bg, col, label) { return `<div class="band" style="top:${y}px;height:${h}px;background:${bg};border-color:${col}"><span style="background:${col}">${label}</span></div>`; }
+function renderKeysCase() {
+  if (!L) return;
+  $$('.key', kb).forEach(el => {
+    const k = L.keys[+el.dataset.i]; if (!k) return;
+    if (k.k === 'char' && S.page === 'letters' && k.l.length === 1 && /[a-z]/.test(k.l)) el.firstChild.nodeValue = S.shift ? k.l.toUpperCase() : k.l;
+    if (k.k === 'shift') { el.innerHTML = ICON.shift(S.shift); el.classList.toggle('shifton', !!S.shift); }
+    if (k.k === 'space') el.textContent = S.label || 'space';
+  });
+}
+function renderBar() {
+  const bar = $('#bar', kb); if (!bar) return;
+  const { m, kbW } = L;
+  if (L.pad) { bar.innerHTML = ''; const r = L.keys.find(k => k.k === 'return'); bar.className = 'barl'; if (!$('#padret', kb)) { const d = document.createElement('div'); d.id = 'padret'; d.className = 'key accent lbl'; d.dataset.pad = '1'; d.style.cssText = `left:${L.kbLeft + kbW - 3 - 2.5 * (kbW - 6 + 6) / 10 + 6}px;top:6px;width:${2.5 * (kbW - 6 + 6) / 10 - 6}px;height:${m.barH - 12}px`; d.textContent = retLabel(); kb.appendChild(d); } return; }
+  if (S.page === 'emoji') { bar.innerHTML = `<div class="pill" style="left:10px;right:10px;width:${kbW - 20}px">Search Emoji</div>`; return; }
+  const sg = suggest();
+  bar.innerHTML = sg.slots.map((t, i) => `<div class="slot${sg.bold && i === 1 ? ' b' : ''}" data-s="${i}">${t || ''}</div>`).join('');
+}
+function renderGrid() {
+  const old = $('#egrid', kb); if (old) old.remove(); const ol = $('#glabel', kb); if (ol) ol.remove();
+  if (S.page !== 'emoji') return;
+  const { m, kbW, kbLeft } = L, top = m.barH + 20, bottom = m.barH + m.topPad + 3 * (m.keyH + m.vGap) - 4;
+  const lab = document.createElement('div'); lab.id = 'glabel'; lab.className = 'glabel'; lab.style.cssText = `left:${kbLeft + 14}px;top:${m.barH + 2}px`; lab.textContent = TABNAMES[S.tab]; kb.appendChild(lab);
+  const g = document.createElement('div'); g.id = 'egrid'; g.className = 'grid'; g.style.cssText = `left:${kbLeft + 4}px;top:${top}px;width:${kbW - 8}px;height:${bottom - top}px`;
+  g.innerHTML = EMOJI[S.tab].map(e => `<button>${e}</button>`).join('');
+  g.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.lastCorr = null; insert(b.textContent); S.justSpaced = false; afterEdit(); click('key'); });
+  kb.appendChild(g);
+}
+function renderHandArrow() {
+  if (!S.hand) return;
+  const { m, kbW, kbLeft } = L, d = document.createElement('div'); d.className = 'arrowbtn'; d.dataset.hand = '1';
+  d.style.cssText = `top:${m.barH + m.topPad + m.keyH * 1.5}px;left:${S.hand === 1 ? kbW + (W - kbW) / 2 - 20 : (W - kbW) / 2 - 20}px`;
+  d.innerHTML = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${S.hand === 1 ? 'm9 5 7 7-7 7' : 'm15 5-7 7 7 7'}"/></svg>`;
+  kb.appendChild(d);
+}
+function renderField() {
+  const f = $('#field'), pre = S.text.slice(0, S.caret), post = S.text.slice(S.caret), esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const ph = { text: 'Type something', email: 'name@example.com', web: 'Search or type a web address', number: 'Amount', phone: 'Phone number' }[S.field];
+  f.className = 'field' + (S.field !== 'text' ? ' one' : '') + (S.field === 'web' ? ' url' : '');
+  f.innerHTML = esc(pre) + '<i class="caret"></i>' + esc(post) + (S.text ? '' : `<span class="ph">${ph}</span>`);
+  $('#fieldTitle').textContent = { text: 'New note', email: 'Email', web: 'Address bar', number: 'Amount', phone: 'Phone' }[S.field];
+  $('#appTitle').textContent = { text: 'Notes', email: 'Sign in', web: 'Browser', number: 'Payment', phone: 'Contact' }[S.field];
+}
+function fitPhone() {
+  const p = $('#phone'), avail = (p.parentElement.clientWidth || 468); const need = 411 + 20 + 2;
+  p.style.transform = avail < need ? `scale(${avail / need})` : '';
+  p.style.marginBottom = avail < need ? `-${(1 - avail / need) * p.offsetHeight}px` : '';
+}
+window.addEventListener('resize', fitPhone);
+
+/* ------------------------------------------------------------------ feedback */
+let ac = null, toastT = 0;
+function click(kind) {
+  if (S.haptics && navigator.vibrate) navigator.vibrate(7);
+  if (!S.sound) return;
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)(); const t = ac.currentTime, f = kind === 'del' ? 1150 : kind === 'mod' ? 1450 : 1850;
+    [f, f * 1.62].forEach((fr, i) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = fr; g.gain.setValueAtTime(i ? .04 : .08, t); g.gain.exponentialRampToValueAtTime(.0001, t + .03); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + .04); });
+    const b = ac.createBuffer(1, 600, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+    const s = ac.createBufferSource(), g = ac.createGain(); g.gain.value = .05; s.buffer = b; s.connect(g).connect(ac.destination); s.start(t);
+  } catch (e) { /* audio not available */ }
+}
+function toast(msg) {
+  let t = $('.toast', kbw); if (!t) { t = document.createElement('div'); t.className = 'toast'; kbw.appendChild(t); }
+  t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1700);
+}
+function caption(html) { $('#cap').innerHTML = html; }
+function setLabel(txt) { S.label = txt; renderKeysCase(); clearTimeout(setLabel.t); setLabel.t = setTimeout(() => { S.label = null; renderKeysCase(); }, 1500); }
+
+/* ------------------------------------------------------------------ touch */
+let P = null; // the one active press
+function pt(e) { const r = kb.getBoundingClientRect(); return { x: (e.clientX - r.left) * (W / r.width), y: (e.clientY - r.top) * (L.height / r.height) }; }
+function keyAtPt(x, y) {
+  const { m, keys, total } = L;
+  if (y >= total) return { strip: true };
+  if (y < m.barH) return { bar: true };
+  let band = clamp(Math.floor((y - m.barH - m.topPad + m.vGap / 2) / (m.keyH + m.vGap)), 0, 3), best = null, bd = 1e9;
+  for (const k of keys) { if (k.r !== band) continue; const dx = x < k.x ? k.x - x : x > k.x + k.w ? x - k.x - k.w : 0;
+    if (k.k === 'spacer') { if (dx === 0 && L.pad) return null; continue; } if (dx < bd) { bd = dx; best = k; } }
+  return best;
+}
+const el = k => kb.querySelector(`.key[data-i="${L.keys.indexOf(k)}"]`);
+function bubble(k, on) {
+  let b = $('#bub', kb); if (b) b.remove(); if (!on) return;
+  const { m } = L, bw = k.w * 1.62, bh = m.keyH * 1.2, l = clamp(k.x + k.w / 2 - bw / 2, 2, W - 2 - bw), top = k.y - bh, neck = k.y, bottom = k.y + k.h, kl = k.x, kr = k.x + k.w, rad = 10, kr2 = 6, curve = m.keyH * .33, r = l + bw;
+  const d = `M${l + rad} ${top}L${r - rad} ${top}Q${r} ${top} ${r} ${top + rad}L${r} ${neck - 4}C${r} ${neck + 4} ${kr} ${neck - 2} ${kr} ${neck + curve}L${kr} ${bottom - kr2}Q${kr} ${bottom} ${kr - kr2} ${bottom}L${kl + kr2} ${bottom}Q${kl} ${bottom} ${kl} ${bottom - kr2}L${kl} ${neck + curve}C${kl} ${neck - 2} ${l} ${neck + 4} ${l} ${neck - 4}L${l} ${top + rad}Q${l} ${top} ${l + rad} ${top}Z`;
+  const label = S.page === 'letters' && S.shift && k.l.length === 1 ? k.l.toUpperCase() : k.l;
+  const ns = 'http://www.w3.org/2000/svg', s = document.createElementNS(ns, 'svg'); s.setAttribute('class', 'bub'); s.id = 'bub'; s.setAttribute('width', W); s.setAttribute('height', L.height);
+  s.innerHTML = `<path d="${d}" transform="translate(0 1.2)" fill="var(--shadow)"/><path d="${d}" fill="var(--letter)"/><text x="${(l + r) / 2}" y="${top + (neck - top) * .52}" text-anchor="middle" dominant-baseline="central" font-size="36" font-family="InterKB,system-ui" fill="var(--kt)">${label}</text>`;
+  kb.appendChild(s);
+}
+function openAlt(k, items, mode) { // mode: 'text' or 'emoji'
+  closeAlt();
+  const n = items.length, cell = mode === 'emoji' ? 52 : items.some(i => typeof i === 'string' && i.length > 1) ? 58 : Math.max(34, k.w);
+  const stripW = n * cell, rtl = k.x + k.w / 2 > W / 2, raw = rtl ? k.x + k.w + 4 - stripW : k.x - 4, left = clamp(raw, 6, W - 6 - stripW), h = L.m.keyH * 1.15, top = Math.max(4, k.y - h - 10 + 0);
+  const d = document.createElement('div'); d.id = 'alt'; d.className = 'alt'; d.style.cssText = `left:${left - 4}px;top:${top}px;width:${stripW + 8}px;height:${h}px`;
+  d.innerHTML = items.map((it, i) => `<div class="c" style="width:${cell}px;${typeof it === 'string' && it.length > 1 ? 'font-size:17px' : ''}">${typeof it === 'string' ? it : it.html}</div>`).join('');
+  kb.appendChild(d); P.alt = { items, left, cell, rtl, idx: 0, mode, el: d }; return d;
+}
+function selAlt(i) { const a = P && P.alt; if (!a) return; a.idx = i; $$('.c', a.el).forEach((c, j) => c.classList.toggle('sel', j === i)); }
+function closeAlt() { const a = $('#alt', kb); if (a) a.remove(); if (P) P.alt = null; }
+
+kb.addEventListener('pointerdown', e => {
+  if (S.busy || !L) return; if (e.target.closest('#egrid')) return;
+  e.preventDefault(); const { x, y } = pt(e); try { kb.setPointerCapture(e.pointerId); } catch (err) { /* synthetic or ended pointer */ }
+  if (e.target.closest('[data-hand]')) { setHand(0); return; }
+  if (e.target.closest('#padret')) { typeReturn(); click('mod'); return; }
+  const hit = keyAtPt(x, y); P = { id: e.pointerId, x0: x, y0: y, x, y, hit, long: false, rep: 0, tpx: x, tpy: y };
+  if (!hit) return;
+  if (hit.strip) { stripFlash(); return; }
+  if (hit.bar) { const s = $$('.slot', kb)[Math.floor((x - L.kbLeft) / (L.kbW / 3))]; if (s && !L.pad) { s.classList.add('down'); P.slot = +s.dataset.s; } if (S.page === 'emoji' && !L.pad) toast('In the app this opens emoji search'); return; }
+  const k = hit; P.key = k; const n = el(k); if (n) n.classList.add('down');
+  if (k.k === 'char' && k.l.length === 1 && !L.pad) bubble(k, true);
+  if (k.k === 'delete') { backspace(); click('del'); P.timer = setTimeout(function rep() { if (!P || P.key !== k) return; P.rep++; backspace(); P.timer = setTimeout(rep, Math.max(40, 90 - P.rep * 2)); }, 420); return; }
+  click(k.k === 'char' ? 'key' : 'mod');
+  const longOk = (k.k === 'char' && (k.alts.length || k.altsOnly)) || k.k === 'emoji' || k.k === 'space';
+  if (longOk) P.timer = setTimeout(() => longPress(k), 380);
+});
+function longPress(k) {
+  if (!P || P.key !== k) return; P.long = true;
+  if (S.haptics && navigator.vibrate) navigator.vibrate(12);
+  if (k.k === 'space') { S.tp = true; kbw.classList.add('tp'); bubble(k, false); P.tpx = P.x; P.tpy = P.y; P.tpAcc = 0; return; }
+  bubble(k, false);
+  if (k.k === 'emoji') {
+    const items = [{ html: ICON.globe(), v: 'globe' }];
+    if (!L.pad) items.push({ html: ICON.hand(1), v: 'h1' }, { html: ICON.hand(0), v: 'h0' }, { html: ICON.hand(2), v: 'h2' });
+    openAlt(k, items, 'emoji'); selAlt(0); return;
+  }
+  const list = k.altsOnly ? k.alts : [k.l, ...k.alts]; openAlt(k, list, 'text'); selAlt(0);
+}
+kb.addEventListener('pointermove', e => {
+  if (!P || e.pointerId !== P.id) return; const { x, y } = pt(e); P.x = x; P.y = y;
+  if (P.alt) { const a = P.alt; let c = clamp(Math.floor((x - a.left) / a.cell), 0, a.items.length - 1); selAlt(a.rtl ? a.items.length - 1 - c : c); return; }
+  if (S.tp && P.key && P.key.k === 'space' && P.long) {
+    P.tpAcc = (P.tpAcc || 0) + (x - P.tpx); P.tpx = x; const step = 9; let mv = 0;
+    while (P.tpAcc >= step) { P.tpAcc -= step; mv++; } while (P.tpAcc <= -step) { P.tpAcc += step; mv--; }
+    if (mv) moveCaret(mv); return;
+  }
+  if (P.key && !P.long && Math.abs(x - P.x0) + Math.abs(y - P.y0) > 60 && P.key.k === 'char') { /* a drag off a key just cancels the press visually */ }
+});
+function moveCaret(n) { S.caret = clamp(S.caret + n, 0, S.text.length); S.lastCorr = null; S.justSpaced = false; renderField(); renderBar(); }
+kb.addEventListener('pointerup', e => { if (P && e.pointerId === P.id) finish(false); });
+kb.addEventListener('pointercancel', e => { if (P && e.pointerId === P.id) finish(true); });
+function finish(cancel) {
+  const p = P; if (!p) return; clearTimeout(p.timer);
+  $$('.down', kb).forEach(n => n.classList.remove('down')); bubble(null, false);
+  if (S.tp) { S.tp = false; kbw.classList.remove('tp'); P = null; closeAlt(); return; }
+  if (p.alt) { const a = p.alt, it = a.items[a.idx]; closeAlt(); P = null; if (!cancel) pick(p.key, it); return; }
+  P = null; if (cancel || !p.hit) return;
+  if (p.hit.bar) { if (p.slot != null) { pickSlot(p.slot); click('key'); } return; }
+  const k = p.key; if (!k || p.long) return;
+  switch (k.k) {
+    case 'char': typeChar(k.l); break;
+    case 'space': typeSpace(); break;
+    case 'return': typeReturn(); break;
+    case 'shift': tapShift(); break;
+    case 'num': case 'abc': case 'sym': S.page = k.k === 'num' ? 'numbers' : k.k === 'sym' ? 'symbols' : 'letters'; if (S.page === 'letters') S.shift = !plain() && startOfSentence() ? 1 : 0; renderKb(); break;
+    case 'emoji': S.page = 'emoji'; renderKb(); break;
+    case 'tab': S.tab = k.i; renderKb(); break;
+    default: break;
+  }
+}
+let lastShift = 0;
+function tapShift() { const now = Date.now(); if (S.shift === 0) S.shift = (now - lastShift < 350) ? 2 : 1; else if (S.shift === 1) S.shift = (now - lastShift < 350) ? 2 : 0; else S.shift = 0; lastShift = now; renderKeysCase(); }
+function pick(k, it) {
+  if (typeof it === 'string') { S.lastCorr = null; if (k.k === 'char' && it.length === 1 && S.page === 'letters' && S.shift) it = it.toUpperCase(); insert(it); S.justSpaced = false; if (S.shift === 1) S.shift = 0; afterEdit(); return; }
+  if (it.v === 'globe') { switchLang(); return; }
+  setHand(it.v === 'h1' ? 1 : it.v === 'h2' ? 2 : 0);
+}
+function setHand(h) { S.hand = h; renderKb(); caption(h ? 'One-handed mode: the keyboard shrinks to <b>80%</b> and slides to one side. Tap the small arrow to go back.' : 'Back to the normal full-width keyboard.'); }
+function switchLang(to) {
+  S.lang = to || (S.lang === 'en' ? 'hi' : 'en'); setLabel(S.lang === 'hi' ? 'Hinglish' : 'English'); syncSeg(); renderBar();
+  caption(`Language is now <b>${S.lang === 'hi' ? 'Hinglish' : 'English'}</b>. The space bar names it for a moment, then goes back to <b>space</b>.`);
+}
+function stripFlash() { const st = $('#strip', kb); if (!st) return; st.classList.add('spot'); st.style.opacity = 1; toast('Held back: the home gesture lives here'); setTimeout(() => st.classList.remove('spot'), 700); }
+document.addEventListener('visibilitychange', () => { if (document.hidden && P) finish(true); });
+
+/* ------------------------------------------------------------------ controls */
+function seg(id, items, get, set) {
+  const box = $(id); box.innerHTML = items.map(([v, t]) => `<button data-v="${v}">${t}</button>`).join('');
+  box.onclick = e => { const b = e.target.closest('button'); if (!b) return; set(b.dataset.v); sync(); };
+  function sync() { $$('button', box).forEach(b => b.classList.toggle('on', b.dataset.v === String(get()))); }
+  sync(); return sync;
+}
+const syncs = [];
+function syncSeg() { syncs.forEach(f => f()); }
+syncs.push(seg('#sField', [['text', 'Text'], ['email', 'Email'], ['web', 'Web'], ['number', 'Number'], ['phone', 'Phone']], () => S.field, v => setField(v)));
+syncs.push(seg('#sTheme', [['dark', 'Dark'], ['light', 'Light']], () => S.dark ? 'dark' : 'light', v => { S.dark = v === 'dark'; renderKb(); }));
+syncs.push(seg('#sLang', [['en', 'English'], ['hi', 'Hinglish']], () => S.lang, v => switchLang(v)));
+function setField(v) {
+  S.field = v; S.page = 'letters'; S.hand = 0; S.text = ''; S.caret = 0; S.lastCorr = null; S.justSpaced = false; S.shift = v === 'text' ? 1 : 0;
+  renderKb(); renderField();
+  const msg = { text: 'Text field: three suggestions, autocorrect and capital letters at the start of a sentence.',
+    email: 'Email field: the space bar gives way to <b>@</b> and <b>.</b>, and nothing is corrected or learned.',
+    web: 'Web address: <b>.</b>, <b>/</b> and <b>.com</b> (hold it for .net, .org and more) sit beside a shorter space bar, because the address bar is also a search box. The return key says <b>go</b>.',
+    number: 'Number pad: big keys, no suggestion bar, and the return key moves up where the bar was.',
+    phone: 'Phone pad: letters under the digits, and holding <b>0</b> gives <b>+</b>.' }[v];
+  caption(msg);
+}
+$('#rH').addEventListener('input', e => { S.h = +e.target.value; $('#hname').textContent = HNAMES[S.h]; renderKb(); });
+const tgl = (id, key, after) => $(id).addEventListener('click', e => { S[key] = !S[key]; e.currentTarget.classList.toggle('on', S[key]); if (after) after(); });
+tgl('#tBlue', 'blueprint', renderKb); tgl('#tSound', 'sound', () => { if (S.sound) click('key'); }); tgl('#tHaptic', 'haptics', () => { if (S.haptics) click('key'); });
+
+/* ------------------------------------------------------------------ scripted demos */
+async function tapKey(label, hold = 90) {
+  const k = L.keys.find(k => (k.l === label || k.k === label) && k.k !== 'spacer'); if (!k) return;
+  const n = el(k); if (n) n.classList.add('down'); if (k.k === 'char' && k.l.length === 1) bubble(k, true); click(k.k === 'char' ? 'key' : 'mod');
+  await sleep(hold); if (n) n.classList.remove('down'); bubble(null, false);
+  if (k.k === 'char') typeChar(k.l); else if (k.k === 'space') typeSpace(); else if (k.k === 'delete') backspace(); else if (k.k === 'shift') tapShift();
+  await sleep(70);
+}
+async function typeWord(w) { for (const c of w) await tapKey(c, 70); }
+async function reset(field = 'text', lang = 'en') { S.busy = true; if (S.field !== field) setField(field); S.page = 'letters'; S.text = ''; S.caret = 0; S.lastCorr = null; S.shift = field === 'text' ? 1 : 0; S.lang = lang; syncSeg(); renderKb(); renderField(); await sleep(150); }
+const DEMOS = {
+  fix: async () => { await reset(); caption('Typing <b>teh</b>. The bar shows what space will do, in bold.'); await typeWord('teh'); await sleep(700); caption('The bar offers <b>The</b> in bold. Space applies it.'); await tapKey('space'); await sleep(500); caption('<b>teh</b> became <b>The</b>, with a capital because it starts a sentence.'); },
+  undo: async () => { await DEMOS.fix(); await sleep(900); caption('Backspace right after a correction undoes it and gives your word back.'); await tapKey('delete', 140); await sleep(500); caption('Your <b>teh</b> is back, exactly as typed.'); },
+  next: async () => { await reset(); await typeWord('thank'); await tapKey('space'); caption('After <b>thank</b> the bar predicts the next word from a table built from sentences: <b>you, god, u</b>.'); await sleep(900); pickSlot(0); click('key'); await sleep(500); caption('Tapping a suggestion types it and a space.'); },
+  hi: async () => { await reset('text', 'hi'); caption('Hinglish mode. The word list is English plus Roman Hindi.'); await typeWord('bahtu'); await sleep(600); await tapKey('space'); await sleep(500); caption('<b>bahtu</b> became <b>bahut</b>. Then the next-word table suggests <b>accha, der, zyada</b>.'); },
+  hold: async () => { await reset(); const k = L.keys.find(k => k.k === 'emoji'); const n = el(k); n.classList.add('down'); P = { key: k, x: k.x, y: k.y, hit: k }; await sleep(300); longPress(k); caption('Holding the <b>smiley</b> opens a strip: the <b>globe</b> first, then the one-handed choices. Let go straight away to switch language.'); await sleep(2200); n.classList.remove('down'); closeAlt(); P = null; },
+  track: async () => { await reset(); await typeWord('hello'); await tapKey('space'); await typeWord('world'); caption('Holding <b>space</b> turns the keys blank and the keyboard into a trackpad. Slide to move the cursor.'); const k = L.keys.find(k => k.k === 'space'); P = { key: k, x: 200, y: k.y, long: true, tpx: 200 }; S.tp = true; kbw.classList.add('tp'); for (let i = 0; i < 7; i++) { moveCaret(-1); await sleep(160); } await sleep(300); for (let i = 0; i < 3; i++) { moveCaret(1); await sleep(160); } S.tp = false; kbw.classList.remove('tp'); P = null; },
+  shiftlock: async () => { await reset(); S.shift = 0; renderKeysCase(); caption('Tap shift once for one capital. Tap twice quickly for caps lock.'); await tapKey('shift', 100); await tapKey('shift', 100); await sleep(500); await typeWord('abc'); caption('Caps lock stays on until you tap shift again.'); },
+  fields: async () => { for (const f of ['email', 'web', 'number', 'phone', 'text']) { await reset(f); S.busy = true; await sleep(1700); } },
+};
+async function runDemo(name) { if (S.busy) return; try { await DEMOS[name](); } finally { S.busy = false; } }
+
+/* ------------------------------------------------------------------ guide content */
+const FEATS = [
+  ['Autocorrect', 'Fixes a likely typo when you press space, and shows the fix in bold first so nothing surprises you.', 'fix', 'Type teh'],
+  ['Undo a correction', 'Backspace straight after a correction puts back exactly what you typed.', 'undo', 'Show undo'],
+  ['Next word', 'Predicts what comes next from a table built on sentences, and learns your own word pairs.', 'next', 'Type thank'],
+  ['Hinglish', 'Hindi in Roman letters, with its own words, fixes and next-word table.', 'hi', 'Type bahtu'],
+  ['Globe on the emoji key', 'Hold the smiley: the globe switches language, and the one-handed choices sit beside it.', 'hold', 'Hold the smiley'],
+  ['Trackpad', 'Hold space and slide to move the cursor, a character per 9 dp.', 'track', 'Hold space'],
+  ['Shift and caps lock', 'Once, lock, and a chord: hold shift with one finger while another types a capital.', 'shiftlock', 'Try shift'],
+  ['Layout follows the field', 'Email, web address, number and phone fields each get their own keys.', 'fields', 'Cycle fields'],
+];
+$('#featgrid').innerHTML = FEATS.map(f => `<div class="card"><h3>${f[0]}</h3><p>${f[1]}</p><button class="try" data-demo="${f[2]}">${f[3]}</button></div>`).join('') +
+  `<div class="card"><h3>Glide typing</h3><p>Slide across letters without lifting. The path is matched against word shapes (the SHARK2 idea) and the best word is typed. Not in this replica, but it is in the app.</p></div>` +
+  `<div class="card"><h3>Emoji</h3><p>A five row grid with recents, skin tones and search by name. The pictures come from the phone's own font, so no image files are bundled.</p></div>`;
+$('#featgrid').addEventListener('click', e => { const b = e.target.closest('[data-demo]'); if (b) runDemo(b.dataset.demo); });
+
+const PARTS = [
+  { n: 'Suggestion bar', c: 'Metrics.barH = 50 dp', sel: '#bar', d: 'The strip above the keys with three slots. On the emoji page it holds the search pill, and on number pads the return key moves up into it.', li: ['Left slot: your typed word in quotes when it is not a word', 'Middle slot: the best guess, bold when space will apply it', 'Right slot: another option'], demo: () => { S.busy = true; typeWord('teh').then(() => S.busy = false); } },
+  { n: 'Top pad', c: 'Metrics.topPad = 9 dp', sel: null, band: 1, d: 'Breathing room between the bar and the first row. Key popups also borrow this space.', li: [] },
+  { n: 'Letter keys', c: 'Key(KeyKind.CHAR)', sel: '.key.ch', d: 'The main keys. Each is a weight in a row of ten units, so the same row works at any phone width. Gaps are 6 dp across and 12 dp down, and a gap belongs to the nearest key so there are no dead spots.', li: ['Height is 42 dp times the height step (0.86 to 1.16)', 'Second row is inset by half a key on each side'] },
+  { n: 'Shift key', c: 'KeyKind.SHIFT', sel: '.key:has(svg path[d^="M12 3.5"])', d: 'Three states: off, once and lock, drawn as an outline arrow, a solid arrow, and a solid arrow with a bar. It lights white when active.', li: ['Double tap for caps lock', 'Hold it with one finger and type a capital with another (a chord)'] },
+  { n: 'Delete key', c: 'KeyKind.DELETE', sel: '.key:has(svg path[d^="M9.2 5"])', d: 'Deletes on touch down, repeats while held, speeds up, then removes whole words. Straight after an autocorrect it undoes the correction instead.', li: [] },
+  { n: 'Mode key', c: 'MODE_NUM / MODE_ABC / MODE_SYM', sel: '.key.mode', d: 'Switches between letters, numbers (123) and symbols (#+=). Slide from it to a key and let go to type that key and return to letters.', li: [] },
+  { n: 'Emoji key', c: 'KeyKind.EMOJI', sel: '.key.emoji', d: 'A tap opens the emoji page. A hold opens a strip with the globe (let go straight away to switch language) and the one-handed choices.', li: ['No separate globe key, which keeps the row clean and the bottom margin small'], demo: () => runDemo('hold') },
+  { n: 'Space bar', c: 'KeyKind.SPACE', sel: '.key.space', d: 'Types a space, makes a period on a double tap, and becomes a trackpad when held. After a language switch it shows the language name for a moment.', li: ['Web address fields keep a shorter one beside dot, slash and .com'], demo: () => runDemo('track') },
+  { n: 'Return key', c: 'KeyKind.RETURN', sel: '.key.ret, #padret', d: 'The label follows the field: return, go, search, send, next or done. It turns blue when it finishes something.', li: [] },
+  { n: 'Key popup', c: 'drawBubble()', sel: null, d: 'The bubble that grows above the key under your thumb, so your finger does not hide what you typed. It narrows into the key like a speech bubble and is drawn from one path.', li: ['Width 1.62 keys, height 1.2 keys'], demo: () => { const k = L.keys.find(k => k.l === 'g'); if (k) { bubble(k, true); setTimeout(() => bubble(null, false), 1800); } } },
+  { n: 'Accent strip', c: 'drawAltStrip()', sel: null, d: 'Hold a letter for its variants (e gives è é ê ë and more). Slide across the strip and let go to pick one.', li: [], demo: () => { const k = L.keys.find(k => k.l === 'e'); if (!k) return; P = { key: k, hit: k }; openAlt(k, [k.l, ...k.alts], 'text'); selAlt(1); setTimeout(() => { closeAlt(); P = null; }, 2200); } },
+  { n: 'Bottom pad', c: 'Metrics.bottomPad = 14 dp', sel: null, band: 3, d: 'Empty space under the last row so thumbs do not graze the edge.', li: [] },
+  { n: 'Bottom strip', c: 'Strip, the system inset', sel: '#strip', d: 'The area the phone keeps for its home gesture or navigation buttons. It is exactly as tall as the system asks for (32 dp on a Galaxy S24) and no taller. A touch here is held back, and only counts if it lifts within 8 dp of the keys.', li: ['Keeps keys from stealing the home swipe'], demo: () => stripFlash() },
+];
+const plist = $('#plist'), pdetail = $('#pdetail');
+plist.innerHTML = PARTS.map((p, i) => `<button data-p="${i}"><b>${p.n}</b><span>${p.c.split(' =')[0].split(',')[0]}</span></button>`).join('');
+function spot(i, on) {
+  kbw.classList.remove('spotting'); $$('.spot', kb).forEach(n => n.classList.remove('spot')); $$('.band', kb).forEach(b => b.style.display = '');
+  if (!on) return; const p = PARTS[i];
+  if (p.sel) { let found = []; try { found = $$(p.sel, kb); } catch (e) { found = []; } if (found.length) { found.forEach(n => n.classList.add('spot')); kbw.classList.add('spotting'); } }
+  if (p.band != null) $$('.band', kb).forEach((b, j) => { b.style.display = j === p.band ? 'block' : 'none'; });
+}
+function showPart(i, pin) {
+  const p = PARTS[i]; pdetail.innerHTML = `<h3>${p.n}</h3><div class="code">${p.c}</div><p>${p.d}</p>${p.li.length ? '<ul>' + p.li.map(x => `<li>${x}</li>`).join('') + '</ul>' : ''}${p.demo ? '<div style="margin-top:14px"><button class="try" id="pdemo">Show on keyboard</button></div>' : ''}`;
+  $$('#plist button').forEach((b, j) => b.classList.toggle('on', j === i));
+  const d = $('#pdemo'); if (d) d.onclick = () => { if (!S.busy) p.demo(); };
+}
+let pinned = 0, pinnedOn = false; showPart(0);
+plist.addEventListener('mouseover', e => { const b = e.target.closest('button'); if (b) spot(+b.dataset.p, true); });
+plist.addEventListener('mouseleave', () => spot(pinned, pinnedOn));
+plist.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; pinned = +b.dataset.p; pinnedOn = true; showPart(pinned); spot(pinned, true); });
+kb.addEventListener('pointerdown', () => { if (pinnedOn) { pinnedOn = false; spot(0, false); } }, true);
+
+/* typing pipeline */
+const STEPS = [
+  ['Touch', 'KeyboardView', 'Your finger lands on <b>t</b>. The view finds the nearest key in that row (gaps belong to the closest key), shows the popup, ticks, clicks, and remembers the press. The letter is typed when you lift, which is why a slide off a key can cancel it.'],
+  ['Compose', 'InputController', 'The key becomes text in the controller. It keeps the word you are in the middle of (<code>teh</code>) and asks the engine for suggestions after each letter. All of this is plain Kotlin that never touches Android directly.'],
+  ['Search', 'Suggester', 'The engine looks <code>teh</code> up in a delete-index: every word with one or two letters removed is precomputed, so finding near words is a hash lookup, not a scan of the whole list.'],
+  ['Rank', 'TypingCost', 'Candidates are scored by how plausible the slip is (swapping two letters is cheap, hitting a far key is costly) and by how common the word is. <code>the</code> wins by a wide margin. A word you taught it counts too.'],
+  ['Show', 'KeyboardView', 'The bar shows <b>"teh"</b> on the left, <b>The</b> in the middle in <b>bold</b>, because space would apply it. The capital comes from the start of the sentence.'],
+  ['Apply', 'KeyboardService', 'You press space. The controller replaces <code>teh</code> with <code>The</code> and adds the space through the input connection, remembering your original. Backspace now would give <code>teh</code> back, and learning skips this word because you were corrected.'],
+];
+let sIdx = 0;
+$('#pipe').innerHTML = STEPS.map((s, i) => `<button class="step" data-i="${i}"><i>${String(i + 1).padStart(2, '0')}</i>${s[0]}</button>`).join('');
+async function showStep(i, run = true) {
+  sIdx = clamp(i, 0, STEPS.length - 1); const s = STEPS[sIdx];
+  $$('#pipe .step').forEach((b, j) => { b.classList.toggle('on', j === sIdx); b.classList.toggle('done', j < sIdx); });
+  $('#pdesc').innerHTML = `<div class="mono" style="color:var(--blue);margin-bottom:8px">${s[1]}</div>${s[2]}`;
+  if (!run || S.busy) return; S.busy = true;
+  try {
+    if (sIdx === 0) { await reset(); const k = L.keys.find(k => k.l === 't'); bubble(k, true); await sleep(600); bubble(null, false); }
+    else if (sIdx === 1) { await reset(); await typeWord('teh'); }
+    else if (sIdx >= 2 && sIdx <= 4) { if (norm(wordBefore()) !== 'teh') { await reset(); await typeWord('teh'); } }
+    else if (sIdx === 5) { if (norm(wordBefore()) !== 'teh') { await reset(); await typeWord('teh'); } await tapKey('space'); }
+  } finally { S.busy = false; }
+}
+$('#pipe').addEventListener('click', e => { const b = e.target.closest('.step'); if (b) showStep(+b.dataset.i); });
+$('#pnext').onclick = () => showStep(sIdx + 1); $('#pprev').onclick = () => showStep(sIdx - 1);
+$('#pplay').onclick = async () => { if (S.busy) return; for (let i = 0; i < STEPS.length; i++) { await showStep(i); await sleep(1900); } };
+showStep(0, false);
+
+/* architecture */
+const LANES = [
+  ['Android shell', 'talks to the phone', [
+    ['KeyboardService', 339, 'The Android entry point (an InputMethodService). Creates the view, receives what the field says about itself, owns the connection to the text box, builds each language engine on a second thread, and listens to settings so changes apply live.', ['InputController', 'KeyboardView', 'FieldRules', 'LanguageEngines', 'Prefs']],
+    ['FieldRules', 113, 'Reads the field (email, web address, number, password, "no suggestions") and decides which keys it gets and which typing rules apply. Pure functions, so they are easy to test.', ['KeyboardService', 'Layouts']],
+    ['Prefs', 130, 'The settings store, read live. Theme, height step, sounds, typing switches and Hinglish.', ['KeyboardService', 'SettingsActivity']],
+    ['SettingsActivity', 541, 'The settings screen, built in code: languages, look, feel, your words, and a Licences card.', ['Prefs']],
+  ]],
+  ['Typing rules', 'plain Kotlin, no Android calls', [
+    ['InputController', 1037, 'The brain. Composes the word being typed, autocorrects on space or punctuation, undoes on backspace, makes the double-space period, decides capitals, applies glide results and decides what to learn. It talks to the text box only through Editor.', ['Editor', 'Suggester', 'UserWords', 'GlideMatcher', 'SmartPunctuation', 'TextReplacements']],
+    ['Editor', 63, 'A thin interface over the real input connection, so the controller can be tested with a fake text box.', ['InputController']],
+    ['SmartPunctuation', 39, 'Curly quotes and apostrophes, and fixes spaces around punctuation.', ['InputController']],
+    ['TextReplacements', 71, 'Your own shortcuts: type a short code and it expands to a phrase.', ['InputController']],
+    ['LanguageEngines', 102, 'Keeps one engine per language, built once in the background, so switching between English and Hinglish is instant afterwards.', ['KeyboardService', 'Suggester', 'NextWords']],
+  ]],
+  ['Word engine', 'plain Kotlin, tested on a laptop', [
+    ['Suggester', 290, 'Candidate search and ranking for autocorrect, completion and proper-noun capitals. Decides what is safe to correct.', ['DeleteIndex', 'TypingCost', 'Dictionary', 'NextWords', 'UserWords']],
+    ['TypingCost', 201, 'What a mistake costs, from the key layout: neighbouring keys and swapped letters are cheap, far keys are expensive.', ['Suggester', 'GlideMatcher']],
+    ['DeleteIndex', 170, 'Every word with letters deleted, precomputed, so near-miss lookup is a hash hit.', ['Suggester']],
+    ['Dictionary', 100, 'Reads the binary word list and checks a checksum so a word list and its next-word table can never drift apart.', ['Suggester', 'NextWords']],
+    ['NextWords', 102, 'For each word, the few words most likely to follow, stored as numbers plus a bit for proper nouns.', ['Suggester', 'Dictionary']],
+    ['UserWords', 233, 'What you teach it: new words and word pairs. Entries fade if unused, are stored privately and are never backed up.', ['Suggester', 'InputController']],
+    ['GlideMatcher', 326, 'Glide typing: compares your finger path with the shape each word would trace and picks the closest, including words with apostrophes and your own words.', ['TypingCost', 'InputController', 'Layouts']],
+    ['EmojiIndex', 66, 'Emoji search by name.', ['KeyboardView']],
+    ['Language', 13, 'The two languages: English (en_US) and Hinglish (hi_Latn).', ['LanguageEngines']],
+  ]],
+  ['Screen', 'one custom drawing view', [
+    ['KeyboardView', 1807, 'The whole keyboard as one View. Static keys are drawn once into a cached bitmap; touches, popups and trails are drawn over it. It handles several fingers, long-press strips, the trackpad, the glide trail, one-handed mode and screen-reader support. No UI toolkit.', ['Layouts', 'Theme', 'Fonts', 'KeyClicks', 'Trackpad', 'ShiftChord', 'EmojiGrid', 'KeyA11y', 'InputController']],
+    ['Layouts', 318, 'Rows and key weights per field, the Metrics (all sizes in dp) and the Strip rules for the system inset. Plain numbers, so they are unit tested.', ['KeyboardView', 'FieldRules']],
+    ['Theme', 68, 'Two flat colour sets, light and dark, tuned by eye.', ['KeyboardView']],
+    ['Fonts', 22, 'Loads the Inter font (a 173 KB subset) at the right weight.', ['KeyboardView']],
+    ['KeyClicks', 152, 'ClickSynth builds the key click from two quick fading tones and a noise tick at three pitches. It plays through a sound pool, so there are no audio files.', ['KeyboardView']],
+    ['Trackpad', 36, 'Turns finger movement on the space bar into cursor steps.', ['KeyboardView']],
+    ['ShiftChord', 53, 'Hold shift with one finger, type a capital with another.', ['KeyboardView']],
+    ['EmojiGrid', 153, 'The scrolling emoji grid with recents and skin tones.', ['KeyboardView']],
+    ['KeyA11y', 55, 'Names and ids that let a screen reader announce keys and suggestions.', ['KeyboardView']],
+  ]],
+  ['Offline tools', 'Python, run on a laptop', [
+    ['build_dict.py', 0, 'Turns the AOSP word list into the compact English dictionary.', ['Dictionary']],
+    ['build_next.py', 0, 'Builds the next-word tables from Tatoeba sentences.', ['NextWords']],
+    ['build_hinglish.py', 0, 'Builds the Hinglish list from COMI-LINGUA plus the English words, filtering out the English typos that annotators had rewritten.', ['Dictionary']],
+    ['build_emoji.py', 0, 'Builds the emoji search index from Unicode data.', ['EmojiIndex']],
+    ['glide_dataset.py', 0, 'Prepares real swipe traces to measure glide accuracy.', ['GlideMatcher']],
+  ]],
+];
+const NODES = {}; LANES.forEach(l => l[2].forEach(n => NODES[n[0]] = { name: n[0], loc: n[1], d: n[2], links: n[3], lane: l[0] }));
+$('#lanes').innerHTML = LANES.map(l => `<div class="lane"><h4>${l[0]} <em>${l[1]}</em></h4><div class="nodes">${l[2].map(n => `<button class="node" data-n="${n[0]}">${n[0]}${n[1] ? `<small>${n[1]}</small>` : ''}</button>`).join('')}</div></div>`).join('');
+function showNode(name) {
+  const n = NODES[name]; $$('.node').forEach(b => { b.classList.toggle('on', b.dataset.n === name); b.classList.toggle('link', n.links.includes(b.dataset.n)); });
+  $('#ndetail').innerHTML = `<h3>${n.name}</h3><div class="meta">${n.lane}${n.loc ? `, ${n.loc} lines` : ''}</div><p>${n.d}</p><div class="talks">Works with: ${n.links.join(', ')}</div>`;
+}
+$('#lanes').addEventListener('click', e => { const b = e.target.closest('.node'); if (b) showNode(b.dataset.n); });
+showNode('InputController');
+
+$('#dec').innerHTML = [
+  ['No internet permission', 'The manifest simply does not ask for it, so a bug or a library cannot send what you type. Cloud features, if ever added, would be opt-in and separate.'],
+  ['One drawing view', 'A single custom View draws every key. It means fewer layers between a touch and a pixel, full control of popups and multi-touch, and a 1.5 MB app.'],
+  ['Word lists are frozen together', 'The dictionary and next-word table store word numbers, so they must be built as a pair. A checksum is checked at load; a mismatch fails loudly instead of suggesting nonsense.'],
+  ['Inter instead of the system font', 'A subset of Inter (open licence, 173 KB) gives the same clean letters on every phone, with no restricted fonts in the repository.'],
+  ['A synthesized click', 'The click is generated from two tones and a noise tick, then played through a sound pool. No audio files to license or ship.'],
+  ['Learning that forgets', 'Words you teach it fade when unused, and a word you were just corrected on is not learned. The file is private and excluded from backup.'],
+  ['Settings apply live', 'The service listens for preference changes, so theme, height, sounds and typing switches change on the open keyboard without restarting it.'],
+  ['Tested without a phone', 'The typing rules and engine have no Android calls, so 313 unit tests run in seconds on a laptop, including fake text boxes and race conditions.'],
+].map(d => `<div class="card"><h3>${d[0]}</h3><p style="margin:0">${d[1]}</p></div>`).join('');
+
+const NUMS = [[6600, 'lines of app code (Kotlin)'], [3900, 'lines of tests'], [313, 'unit tests, none failing'], [1.5, 'MB release app'], [5, 'height steps'], [2, 'languages'], [0, 'internet permissions'], [173, 'KB font subset']];
+$('#nums').innerHTML = NUMS.map((n, i) => `<div class="num"><b data-to="${n[0]}">0</b><span>${n[1]}</span></div>`).join('');
+const io = new IntersectionObserver(es => es.forEach(en => { if (!en.isIntersecting) return; io.unobserve(en.target); const b = en.target, to = +b.dataset.to, dec = to % 1 ? 1 : 0, t0 = performance.now();
+  (function f(t) { const k = clamp((t - t0) / 900, 0, 1), v = to * (1 - Math.pow(1 - k, 3)); b.textContent = (dec ? v.toFixed(1) : Math.round(v).toLocaleString()); if (k < 1) requestAnimationFrame(f); })(t0); }), { threshold: .4 });
+$$('.num b').forEach(b => io.observe(b));
+
+/* ------------------------------------------------------------------ go */
+renderKb(); renderField(); renderBar();
+document.fonts && document.fonts.ready.then(() => renderKb());
+})();
+</script>
+</body>
+</html>
