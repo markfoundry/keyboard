@@ -111,6 +111,14 @@ class CorrectionsTest {
         assertEquals("John", s.suggest("Jhon").autocorrect) // a name, so the usual bar
     }
 
+    @Test fun tenLetterWordsStayFast() {
+        val words = "understsnd experiance intresting enviroment goverments definitley beautifull restaurnat keyboardss".split(' ')
+        repeat(30) { words.forEach { s.suggest(it) } }
+        val ms = DoubleArray(200) { i -> val t0 = System.nanoTime(); s.suggest(words[i % words.size]); (System.nanoTime() - t0) / 1e6 }
+        ms.sort()
+        assertTrue("p95 ${ms[190]} ms", ms[190] < 8.0)
+    }
+
     @Test fun suggestStaysFast() {
         val p99 = CorrectionBench.latencyP99(s, CorrectionBench.sample().map { it.typo } + CorrectionBench.guard())
         assertTrue("p99 $p99 ms", p99 <= 10.0)
