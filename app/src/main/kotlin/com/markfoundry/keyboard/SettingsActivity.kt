@@ -102,6 +102,7 @@ class SettingsActivity : Activity() {
         root.addView(label(
             "Word list: Android Open Source Project (Apache 2.0).\n" +
                 "Next-word data: sentences from Tatoeba contributors, tatoeba.org (CC BY 2.0 FR).\n" +
+                "Hinglish data: COMI-LINGUA by LingoIITGN (CC BY 4.0).\n" +
                 "Emoji names: Unicode, Inc.",
             12f, p.subtle, top = 22,
         ))

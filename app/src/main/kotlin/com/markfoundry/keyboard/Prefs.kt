@@ -45,7 +45,7 @@ class Prefs(context: Context) {
 
     /** Hinglish (Hindi in Roman letters) is offered as a second language on the globe key. */
     var hinglish: Boolean
-        get() = sp.getBoolean(HINGLISH, false)
+        get() = sp.getBoolean(HINGLISH, true)
         set(v) = sp.edit().putBoolean(HINGLISH, v).apply()
 
     /** The language last typed in, a [com.markfoundry.keyboard.engine.Language] id. */
