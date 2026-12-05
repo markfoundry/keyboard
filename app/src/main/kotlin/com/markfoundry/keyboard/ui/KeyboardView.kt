@@ -124,8 +124,8 @@ class KeyboardView(context: Context) : View(context) {
     private var m = Metrics.portrait(density)
     private val radius = dp(5.5f)
     private val shadowDy = dp(1.1f)
-    private val gridTop get() = m.barH + dp(20f)
-    private val gridBottom get() = m.barH + m.topPad + 3 * (m.keyH + m.vGap) - dp(4f)
+    private val gridTop get() = m.emojiTop(density)
+    private val gridBottom get() = m.emojiBottom(density)
 
     // ---- paints and scratch objects, allocated once so touching and drawing never allocate ----
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -143,7 +143,6 @@ class KeyboardView(context: Context) : View(context) {
     private val bubbleText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(34f) }
     private val altText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(25f) }
     private val altSmallText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(18f) }
-    private val tabText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(20f) }
     private val icon = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; strokeWidth = dp(1.7f); strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
     }
@@ -218,10 +217,12 @@ class KeyboardView(context: Context) : View(context) {
 
     private val ptrs = Array(MAX_POINTERS) { Ptr(this) }
     private val chord = ShiftChord()
+    /** The finger scrolling the emoji grid, when one is. */
+    private var scrollOwner: Ptr? = null
 
     init {
         val fonts = Fonts.get(context)
-        for (t in listOf(letterText, upperText, labelText, queryText, bubbleText, altText, altSmallText, tabText)) t.typeface = fonts.regular
+        for (t in listOf(letterText, upperText, labelText, queryText, bubbleText, altText, altSmallText)) t.typeface = fonts.regular
         hintText.typeface = fonts.regular
         barText.typeface = fonts.light
         updateMetrics()
@@ -377,6 +378,7 @@ class KeyboardView(context: Context) : View(context) {
     private fun dropTouches() {
         if (ptrs.any { it.active && it.glide }) callbacks?.onGlideCancel() // the controller must not wait for its end
         endChord()
+        scrollOwner = null
         ptrs.forEach { cancelTimers(it); it.reset() }
         rows.forEach { r -> r.forEach { it.pressed = false } }
         barReturn.pressed = false
@@ -683,7 +685,7 @@ class KeyboardView(context: Context) : View(context) {
         val cx = k.x + k.w / 2f
         val cy = k.y + k.h / 2f
         if (k.kind == KeyKind.TAB) {
-            drawCentered(c, k.label, cx, cy, tabText)
+            drawTabIcon(c, Layouts.EMOJI_TABS.indexOf(k.label), cx, cy)
             return
         }
         // A pad's delete is only its glyph, straight on the backdrop.
@@ -736,6 +738,96 @@ class KeyboardView(context: Context) : View(context) {
 
     /** A key pops up a bubble when pressed; keys without one (".com") darken instead. */
     private fun showsBubble(k: Key) = previewOn && !keySet.pad && k.label.length == 1
+
+    /** The emoji tabs as line icons about 18 dp across: clock, face, bear, burger, ball, car, bulb, heart, flag. */
+    private fun drawTabIcon(c: Canvas, tab: Int, cx: Float, cy: Float) {
+        val u = density
+        icon.color = theme.subtleText
+        icon.strokeWidth = 1.6f * u
+        fill.color = theme.subtleText
+        path.reset()
+        when (tab) {
+            0 -> {
+                c.drawCircle(cx, cy, 8.5f * u, icon)
+                c.drawLine(cx, cy, cx, cy - 5f * u, icon)
+                c.drawLine(cx, cy, cx + 3.8f * u, cy + 2.2f * u, icon)
+            }
+            1 -> {
+                c.drawCircle(cx, cy, 8.5f * u, icon)
+                c.drawCircle(cx - 3f * u, cy - 2.2f * u, 1.1f * u, fill)
+                c.drawCircle(cx + 3f * u, cy - 2.2f * u, 1.1f * u, fill)
+                path.moveTo(cx - 4.2f * u, cy + 2f * u)
+                path.quadTo(cx, cy + 6.4f * u, cx + 4.2f * u, cy + 2f * u)
+                c.drawPath(path, icon)
+            }
+            2 -> {
+                // Head, then only the outer part of each ear so the strokes do not cross.
+                c.drawCircle(cx, cy + u, 7.5f * u, icon)
+                rect.set(cx - 8.2f * u, cy - 7.9f * u, cx - 2.8f * u, cy - 2.5f * u)
+                c.drawArc(rect, 112f, 232f, false, icon)
+                rect.set(cx + 2.8f * u, cy - 7.9f * u, cx + 8.2f * u, cy - 2.5f * u)
+                c.drawArc(rect, 196f, 232f, false, icon)
+                c.drawCircle(cx - 2.8f * u, cy - 0.6f * u, 1f * u, fill)
+                c.drawCircle(cx + 2.8f * u, cy - 0.6f * u, 1f * u, fill)
+                c.drawCircle(cx, cy + 3.4f * u, 1.3f * u, fill)
+            }
+            3 -> {
+                rect.set(cx - 8f * u, cy - 9f * u, cx + 8f * u, cy + 5f * u)
+                path.arcTo(rect, 180f, 180f)
+                path.close()
+                c.drawPath(path, icon)
+                c.drawLine(cx - 8f * u, cy + 1.5f * u, cx + 8f * u, cy + 1.5f * u, icon)
+                c.drawRoundRect(cx - 8f * u, cy + 4.5f * u, cx + 8f * u, cy + 8f * u, 1.8f * u, 1.8f * u, icon)
+            }
+            4 -> {
+                c.drawCircle(cx, cy, 8.5f * u, icon)
+                c.drawLine(cx, cy - 8.5f * u, cx, cy + 8.5f * u, icon)
+                c.drawLine(cx - 8.5f * u, cy, cx + 8.5f * u, cy, icon)
+                path.moveTo(cx - 6f * u, cy - 6f * u)
+                path.quadTo(cx - 2.4f * u, cy, cx - 6f * u, cy + 6f * u)
+                path.moveTo(cx + 6f * u, cy - 6f * u)
+                path.quadTo(cx + 2.4f * u, cy, cx + 6f * u, cy + 6f * u)
+                c.drawPath(path, icon)
+            }
+            5 -> {
+                path.moveTo(cx - 6.5f * u, cy - 1.5f * u)
+                path.lineTo(cx - 5f * u, cy - 7f * u)
+                path.lineTo(cx + 5f * u, cy - 7f * u)
+                path.lineTo(cx + 6.5f * u, cy - 1.5f * u)
+                c.drawPath(path, icon)
+                c.drawRoundRect(cx - 8.5f * u, cy - 1.5f * u, cx + 8.5f * u, cy + 5f * u, 2.5f * u, 2.5f * u, icon)
+                c.drawCircle(cx - 5f * u, cy + 1.8f * u, 1.2f * u, fill)
+                c.drawCircle(cx + 5f * u, cy + 1.8f * u, 1.2f * u, fill)
+                c.drawLine(cx - 6f * u, cy + 5f * u, cx - 6f * u, cy + 7.8f * u, icon)
+                c.drawLine(cx + 6f * u, cy + 5f * u, cx + 6f * u, cy + 7.8f * u, icon)
+            }
+            6 -> {
+                rect.set(cx - 6f * u, cy - 8.5f * u, cx + 6f * u, cy + 3.5f * u)
+                path.arcTo(rect, 135f, 270f)
+                path.lineTo(cx + 2.6f * u, cy + 4.5f * u)
+                path.lineTo(cx - 2.6f * u, cy + 4.5f * u)
+                path.close()
+                c.drawPath(path, icon)
+                c.drawLine(cx - 2f * u, cy + 7.2f * u, cx + 2f * u, cy + 7.2f * u, icon)
+            }
+            7 -> {
+                path.moveTo(cx, cy + 7.5f * u)
+                path.cubicTo(cx - 11f * u, cy - u, cx - 5f * u, cy - 10f * u, cx, cy - 4f * u)
+                path.cubicTo(cx + 5f * u, cy - 10f * u, cx + 11f * u, cy - u, cx, cy + 7.5f * u)
+                c.drawPath(path, icon)
+            }
+            8 -> {
+                c.drawLine(cx - 6f * u, cy - 8f * u, cx - 6f * u, cy + 8.5f * u, icon)
+                path.moveTo(cx - 6f * u, cy - 7.5f * u)
+                path.cubicTo(cx - 2f * u, cy - 9.5f * u, cx + 2f * u, cy - 5.5f * u, cx + 7f * u, cy - 7.5f * u)
+                path.lineTo(cx + 7f * u, cy + 0.5f * u)
+                path.cubicTo(cx + 2f * u, cy + 2.5f * u, cx - 2f * u, cy - 1.5f * u, cx - 6f * u, cy + 0.5f * u)
+                path.close()
+                c.drawPath(path, icon)
+            }
+        }
+        icon.strokeWidth = dp(1.7f)
+    }
 
     private fun drawTabHighlight(c: Canvas) {
         val tabs = rows.lastOrNull() ?: return
@@ -1047,7 +1139,7 @@ class KeyboardView(context: Context) : View(context) {
         p.grid = true
         p.emoji = grid.emojiAt(x, y)
         val e = p.emoji ?: return
-        if (hapticsOn) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        // No tick yet: this may be the start of a scroll. The tick comes with the pick (or the skin tone strip).
         if (e.variants.isNotEmpty()) handler.postDelayed(p.longRun, LONG_PRESS_MS)
     }
 
@@ -1125,9 +1217,10 @@ class KeyboardView(context: Context) : View(context) {
             handler.removeCallbacks(p.longRun)
         }
         if (p.dragging) {
-            grid.scrollBy(p.lastX - x)
+            // One finger scrolls at a time; a second one dragging alongside would double the speed.
+            if (scrollOwner == null) scrollOwner = p
+            if (scrollOwner === p) { grid.scrollBy(p.lastX - x); invalidate() }
             p.lastX = x
-            invalidate()
         }
     }
 
@@ -1159,6 +1252,7 @@ class KeyboardView(context: Context) : View(context) {
         barPressed = -1
         invalidate()
         if (cancel || y >= m.barH || barTargetAt(x) != target) return
+        if (target in 0..2 || target >= BAR_RESULT0) click(ClickSynth.LETTER)
         when {
             target in 0..2 -> callbacks?.onSuggestion(target)
             target == BAR_PILL -> callbacks?.onEmojiSearch(true)
@@ -1170,20 +1264,28 @@ class KeyboardView(context: Context) : View(context) {
     private fun gridUp(p: Ptr, id: Int, cancel: Boolean) {
         val chars = p.alt
         val e = p.emoji
+        val scrolling = scrollOwner === p
+        if (scrolling) scrollOwner = null
         when {
             cancel -> {}
-            chars != null -> callbacks?.onEmoji(chars[p.altIndex])
+            chars != null -> pickEmoji(chars[p.altIndex])
             p.dragging -> {
                 val vt = velocity
-                if (vt != null) {
+                if (vt != null && scrolling) {
                     vt.computeCurrentVelocity(1000, maxFling)
                     scroller.fling(grid.scrollX.toInt(), 0, (-vt.getXVelocity(id)).toInt(), 0, 0, grid.maxScroll().toInt(), 0, 0)
                 }
             }
-            e != null -> callbacks?.onEmoji(e.char)
+            e != null -> pickEmoji(e.char)
         }
         velocity?.clear()
         invalidate()
+    }
+
+    private fun pickEmoji(s: String) {
+        if (hapticsOn) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        click(ClickSynth.LETTER)
+        callbacks?.onEmoji(s)
     }
 
     private fun keyUp(p: Ptr, k: Key, cancel: Boolean) {
@@ -1458,13 +1560,15 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun feedback(k: Key) {
         if (hapticsOn) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-        if (soundOn) {
-            clicks?.play(when (k.kind) {
-                KeyKind.CHAR, KeyKind.TAB -> ClickSynth.LETTER
-                KeyKind.DELETE -> ClickSynth.DELETE
-                else -> ClickSynth.MODIFIER
-            })
-        }
+        click(when (k.kind) {
+            KeyKind.CHAR, KeyKind.TAB -> ClickSynth.LETTER
+            KeyKind.DELETE -> ClickSynth.DELETE
+            else -> ClickSynth.MODIFIER
+        })
+    }
+
+    private fun click(kind: Int) {
+        if (soundOn) clicks?.play(kind)
     }
 
     override fun onDetachedFromWindow() {

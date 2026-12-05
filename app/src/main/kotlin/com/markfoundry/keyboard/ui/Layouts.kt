@@ -76,6 +76,10 @@ class Metrics(
         fun landscape(d: Float, scale: Float = 1f) = Metrics(38 * d, 4 * d, 34 * d * scale, 8 * d, 8 * d, 5 * d, 4 * d)
     }
 
+    /** The emoji grid's top (under its section label) and bottom (above the tab row), for a screen of density [d]. */
+    fun emojiTop(d: Float) = barH + 20 * d
+    fun emojiBottom(d: Float) = barH + topPad + 3 * (keyH + vGap) - 4 * d
+
     /** The pads: tighter rows of taller keys in the same overall height. */
     fun pad(): Metrics = Metrics(barH, topPad, (keysHeight - 3 * hGap) / 4f, hGap, bottomPad, hGap, margin)
 }
@@ -134,8 +138,14 @@ object Layouts {
 
     private val DOT_COM_ALTS = listOf(".net", ".org", ".edu", ".co.uk")
 
-    /** One icon per emoji tab: Frequently Used, then the eight groups in order. */
-    val EMOJI_TAB_ICONS = listOf("🕘", "😀", "🐻", "🍔", "⚽", "🚗", "💡", "🔣", "🏁")
+    /**
+     * The emoji tabs: Frequently Used, then the eight groups in order. The view draws each as a line icon; the names
+     * are what a screen reader says.
+     */
+    val EMOJI_TABS = listOf(
+        "frequently used", "smileys and people", "animals and nature", "food and drink", "activity",
+        "travel and places", "objects", "symbols", "flags",
+    )
 
     private fun chars(s: String, weight: Float = 1f): List<Key> =
         s.map { c -> Key(KeyKind.CHAR, c.toString(), weight, ALTS[c.toString()]?.map { it.toString() } ?: emptyList()) }
@@ -217,7 +227,7 @@ object Layouts {
         Page.EMOJI -> listOf(
             emptyList(), emptyList(), emptyList(),
             listOf(Key(KeyKind.MODE_ABC, "ABC", 1.25f)) +
-                EMOJI_TAB_ICONS.map { Key(KeyKind.TAB, it, (10f - 2.5f) / EMOJI_TAB_ICONS.size) } +
+                EMOJI_TABS.map { Key(KeyKind.TAB, it, (10f - 2.5f) / EMOJI_TABS.size) } +
                 Key(KeyKind.DELETE, "", 1.25f),
         )
         else -> listOf(
