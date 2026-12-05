@@ -49,6 +49,8 @@ class ThemeTest {
             Triple("text on word highlight", ratio(t.text, bar), text), Triple("text on search pill", ratio(t.text, pill), text),
             Triple("subtle text on background", ratio(t.subtleText, t.background), text), Triple("subtle text on pill", ratio(t.subtleText, pill), text),
             Triple("shift arrow on shift", ratio(t.shiftOnGlyph, t.shiftOnKey), mark), Triple("subtle glyph on letter key", ratio(t.subtleText, t.letterKey), mark),
+            Triple("subtle glyph on pressed bar", ratio(t.subtleText, t.pressedBar), mark),
+            Triple("word highlight on background", ratio(bar, t.background), 1.2), // the mark of the word space will commit
             Triple("close cross on subtle", ratio(t.specialKey, t.subtleText), mark),
             Triple("idle tab icon", ratio(over(t.subtleText, 0xB8, t.background), t.background), mark),
             Triple("open tab icon", ratio(over(t.text, 0xD0, tab), tab), mark),
