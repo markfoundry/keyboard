@@ -101,6 +101,7 @@ class KeyboardService : InputMethodService() {
         override fun setEmojiSearch(active: Boolean, query: String, results: List<String>) {
             view?.setEmojiSearch(active, query, results)
         }
+        override fun setClip(label: String?) { view?.setClip(label) }
     }
 
     override fun onCreate() {

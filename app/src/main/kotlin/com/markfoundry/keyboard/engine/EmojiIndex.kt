@@ -86,7 +86,8 @@ class EmojiIndex(val groups: List<List<Emoji>>) {
             if (!ok) continue
             val name = e.nameLower()
             if (name == q) score += 200 else if (name.startsWith(q)) score += 100
-            scored += (score * 100_000 - order) to e
+            // Equal scores: the shorter name first ("cat face" before "cat face with tears of joy"), then keyboard order.
+            scored += (score * 100_000 - name.length * 2_000 - order) to e
         }
         scored.sortByDescending { it.first }
         return scored.take(limit).map { it.second }

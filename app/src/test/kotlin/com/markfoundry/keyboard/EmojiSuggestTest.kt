@@ -54,6 +54,13 @@ class EmojiSuggestTest {
         assertNull(real.forWord("lovely"))
     }
 
+    @Test fun shorterNamesRankFirstAmongEqualMatches() {
+        val names = real.search("cat", 12).map { it.name.lowercase() }
+        assertEquals("cat", names[0])
+        assertEquals("cat face", names[1])
+        assertTrue(names.indexOf("cat face") < names.indexOf("cat with tears of joy"))
+    }
+
     // ---- in the controller
 
     private val editor = FakeEditor()
