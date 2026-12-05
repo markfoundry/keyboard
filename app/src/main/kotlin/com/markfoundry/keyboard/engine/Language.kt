@@ -10,7 +10,10 @@ enum class Quotes {
     GERMAN,
     /** «double» and a curly apostrophe; a single quote that opens stays straight. */
     FRENCH,
-    /** Nothing is changed: the language's own quote rules are not simple enough to get right. */
+    /**
+     * Nothing is changed. Decided for the twelve languages whose quote rules are not simple enough to get right from
+     * a single key (which mark opens, nesting, spacing): a straight quote is never wrong there, a guessed one can be.
+     */
     STRAIGHT,
 }
 
@@ -171,7 +174,8 @@ object Languages {
      *
      * An [existing] install had English and the Hinglish switch ([hinglish], on unless turned off) and was typing in
      * [typing]: it keeps exactly those. A new install gets the phone's language when it is one of ours, English, and
-     * Hinglish too on a phone set to India.
+     * Hinglish too on a phone set to India. The phone's language is saved even when its word list is not [available]
+     * yet: it is skipped wherever the list is used, and comes on by itself when an update brings the words.
      */
     fun initial(
         existing: Boolean, hinglish: Boolean, typing: String?, localeLanguage: String, localeCountry: String,
@@ -184,10 +188,30 @@ object Languages {
         // Norwegian phones say "nb" or the older "no".
         val language = if (localeLanguage == "no") "nb" else localeLanguage
         val local = all.firstOrNull { it.localeLanguage.isNotEmpty() && it.localeLanguage == language }?.id
-        val wanted = listOfNotNull(local, ENGLISH_ID, HINGLISH_ID.takeIf { localeCountry.equals("IN", ignoreCase = true) })
-        val enabled = usable(wanted, available)
-        return Initial(enabled, enabled[0])
+        val wanted = listOfNotNull(local, ENGLISH_ID, HINGLISH_ID.takeIf { localeCountry.equals("IN", ignoreCase = true) }).distinct()
+        return Initial(wanted, usable(wanted, available)[0])
     }
 
+    /**
+     * Whether the keyboard was in use before it had a list of languages: it has settings saved, or the app was
+     * updated since it was installed (first and last install times differ).
+     */
+    fun installedBefore(hasSavedSettings: Boolean, firstInstallTime: Long, lastUpdateTime: Long): Boolean =
+        hasSavedSettings || firstInstallTime != lastUpdateTime
+
+    /**
+     * The saved list [saved] (which may name languages without data yet) with [id] switched on or off. The last
+     * language that can actually be typed stays on.
+     */
+    fun toggledSaved(saved: List<String>, id: String, on: Boolean, available: List<LanguageSpec>): List<String> {
+        val usable = usable(saved, available)
+        return when {
+            on -> if (id in saved) saved else saved + id
+            toggled(usable, id, false) == usable -> saved.ifEmpty { usable }
+            else -> saved - id
+        }
+    }
+
+    /** [enabled] is what to save, [current] the language to type in first. */
     class Initial(val enabled: List<String>, val current: String)
 }

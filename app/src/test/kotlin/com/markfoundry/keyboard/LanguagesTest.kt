@@ -156,7 +156,27 @@ class LanguagesTest {
         assertEquals(listOf("pt_BR", "en_US"), Languages.initial(false, true, null, "pt", "PT", everything).enabled)
         assertEquals(listOf("nb", "en_US"), Languages.initial(false, true, null, "no", "NO", everything).enabled)
         assertEquals("a language we do not have", listOf("en_US"), Languages.initial(false, true, null, "ja", "JP", everything).enabled)
-        assertEquals("a language whose data was not shipped", listOf("en_US"), Languages.initial(false, true, null, "de", "DE", shippedToday).enabled)
+    }
+
+    /** German phone, German words not shipped yet: German is saved, English is typed, and German lights up with its data. */
+    @Test fun thePhonesLanguageIsSavedEvenBeforeItsWordsAreShipped() {
+        val start = Languages.initial(existing = false, hinglish = true, typing = null, "de", "DE", shippedToday)
+        assertEquals(listOf("de", "en_US"), start.enabled)
+        assertEquals("en_US", start.current)
+        assertEquals(listOf("en_US"), Languages.usable(start.enabled, shippedToday))
+        assertEquals("once the words arrive", listOf("de", "en_US"), Languages.usable(start.enabled, everything))
+        // Switching things on and off in settings meanwhile does not lose it, and English cannot be switched off.
+        assertEquals(listOf("de", "en_US"), Languages.toggledSaved(start.enabled, "en_US", on = false, shippedToday))
+        assertEquals(listOf("de", "en_US", "hi_Latn"), Languages.toggledSaved(start.enabled, "hi_Latn", on = true, shippedToday))
+        assertEquals(listOf("de", "hi_Latn"), Languages.toggledSaved(listOf("de", "en_US", "hi_Latn"), "en_US", on = false, shippedToday))
+        assertEquals(listOf("en_US"), Languages.toggledSaved(listOf("de", "en_US"), "de", on = false, everything))
+        assertEquals(listOf("de"), Languages.toggledSaved(listOf("de"), "de", on = false, everything))
+    }
+
+    @Test fun anInstallCountsAsExistingWhenItHasSettingsOrWasUpdated() {
+        assertFalse("just installed, nothing saved", Languages.installedBefore(false, 1_000L, 1_000L))
+        assertTrue("settings were saved", Languages.installedBefore(true, 1_000L, 1_000L))
+        assertTrue("updated over an older version that never saved a setting", Languages.installedBefore(false, 1_000L, 2_000L))
     }
 
     @Test fun hinglishComesOnlyWithAPhoneSetToIndia() {

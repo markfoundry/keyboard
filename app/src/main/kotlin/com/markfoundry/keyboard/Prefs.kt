@@ -80,9 +80,9 @@ class Prefs(context: Context) {
      * The languages the globe key goes through, as ids in that order. Never empty, and only languages this build
      * has: one whose data is missing is skipped here but stays saved, so it comes back with its data.
      */
-    var languages: List<String>
-        get() = Languages.usable((sp.getString(LANGUAGES, "") ?: "").split(',').filter { it.isNotEmpty() }, available)
-        set(v) = sp.edit().putString(LANGUAGES, v.joinToString(",")).apply()
+    val languages: List<String> get() = Languages.usable(savedLanguages(), available)
+
+    private fun savedLanguages() = (sp.getString(LANGUAGES, "") ?: "").split(',').filter { it.isNotEmpty() }
 
     /** The language being typed in, one of [languages]. */
     var language: String
@@ -91,7 +91,7 @@ class Prefs(context: Context) {
 
     /** Switches one language on or off. The last one left stays on. */
     fun setLanguageEnabled(id: String, on: Boolean) {
-        languages = Languages.toggled(languages, id, on)
+        sp.edit().putString(LANGUAGES, Languages.toggledSaved(savedLanguages(), id, on, available).joinToString(",")).apply()
     }
 
     /**
@@ -101,14 +101,14 @@ class Prefs(context: Context) {
      * is read from there being saved settings, or from the app having been updated since it was installed.
      */
     private fun chooseLanguages(context: Context) {
-        val updated = try {
-            context.packageManager.getPackageInfo(context.packageName, 0).let { it.firstInstallTime != it.lastUpdateTime }
+        val existing = try {
+            context.packageManager.getPackageInfo(context.packageName, 0).let { Languages.installedBefore(sp.all.isNotEmpty(), it.firstInstallTime, it.lastUpdateTime) }
         } catch (e: Exception) {
-            false
+            sp.all.isNotEmpty()
         }
         val locale = context.resources.configuration.locales.get(0)
         val start = Languages.initial(
-            existing = updated || sp.all.isNotEmpty(), hinglish = sp.getBoolean(HINGLISH, true), typing = sp.getString(LANGUAGE, null),
+            existing = existing, hinglish = sp.getBoolean(HINGLISH, true), typing = sp.getString(LANGUAGE, null),
             localeLanguage = locale?.language ?: "", localeCountry = locale?.country ?: "", available = available,
         )
         sp.edit().putString(LANGUAGES, start.enabled.joinToString(",")).putString(LANGUAGE, start.current).remove(HINGLISH).apply()
