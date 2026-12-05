@@ -126,16 +126,18 @@ class Suggester(
 
     /**
      * How sure ([confidence]) a correction of the unknown word [typed] into [fix] must be before it is applied
-     * without asking. Never into a rare word: what was typed is as likely a word the dictionary lacks ("Pooja" is not
-     * "Poona"). A capital the user chose (auto-capital comes at the start of a sentence) says a name was meant, so
-     * anything but a name must be much surer: "Jhon" becomes "John" and "Teh" "The", "Sagar" does not become
-     * "Sugar". A short unknown word is more often slang or an abbreviation ("pls", "bruh") than a long one.
+     * without asking. Never into a rare name: what was typed is as likely a name the dictionary lacks ("Pooja" is not
+     * "Poona"); a rare word is fine ("exagerate"), and in Hinglish most words are rare. A capital the user chose
+     * (auto-capital comes at the start of a sentence) says a name was meant, so anything but a name must be much
+     * surer: "Jhon" becomes "John" and "Teh" "The", "Sagar" does not become "Sugar". A short unknown word is more
+     * often slang or an abbreviation ("pls", "bruh") than a long one.
      */
     private fun threshold(typed: String, fix: String, atStart: Boolean): Float {
         val id = dict.indexOf(fix.lowercase())
+        val name = id >= 0 && dict.display(id)[0].isUpperCase()
         return when {
-            id < 0 || dict.freq(id) < MIN_TARGET_FREQ -> Float.MAX_VALUE
-            !atStart && typed[0].isUpperCase() && !dict.display(id)[0].isUpperCase() -> CHOSEN_CAPITAL_THRESHOLD
+            id < 0 || name && dict.freq(id) < MIN_NAME_FREQ -> Float.MAX_VALUE
+            !atStart && typed[0].isUpperCase() && !name -> CHOSEN_CAPITAL_THRESHOLD
             typed.length <= SHORT_WORD -> SHORT_THRESHOLD
             else -> AUTOCORRECT_THRESHOLD
         }
@@ -255,7 +257,7 @@ class Suggester(
         private const val SHORT_WORD = 6
         private const val CHOSEN_CAPITAL_THRESHOLD = 0.35f
         private const val MIN_MARGIN = 10
-        private const val MIN_TARGET_FREQ = 78
+        private const val MIN_NAME_FREQ = 78
 
         /**
          * A word that is not a word yet may still be the start of one; LatinIME charges 0.4836 for the first

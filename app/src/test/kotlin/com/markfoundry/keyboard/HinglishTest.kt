@@ -88,6 +88,8 @@ class HinglishTest {
     @Test fun fixesATypoInAHinglishWord() {
         assertEquals("bahut", suggester.suggest("bahtu").autocorrect)
         assertEquals("mujhe", suggester.suggest("mujeh").autocorrect)
+        // Most Hinglish words are rare in the merged list ("zabardasti" is 75 of 255); that is no reason to leave a slip.
+        for ((typo, word) in listOf("zabardsati" to "zabardasti", "shaandsr" to "shaandar", "dekhinga" to "dekhunga")) assertEquals(word, suggester.suggest(typo).autocorrect)
     }
 
     @Test fun suggestsHinglishFollowers() {
