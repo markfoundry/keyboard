@@ -124,15 +124,16 @@ def clear_flags(groups, lang: langs.Lang, scan):
     Clears the "possibly offensive" mark on common words. The AOSP mark lands on ordinary words (German "kommen", French
     "sein", Spanish "perro", Turkish "açtı") and a flagged word is never suggested or corrected to. A mark is cleared when
     the word is at least lang.flag_freq frequent in the AOSP list, or the sentences use it once in 20,000 sentences (8 times
-    at least), unless it is on the language's list of vulgar words (lang.vulgar). A rare flagged word keeps its mark: it is
-    rarely wrongly hidden and the mark may be right. Returns the cleared keys.
+    at least), or it is on the language's list of harmless words (lang.harmless: rare ordinary words such as German
+    "jüdisch" that no threshold reaches), unless it is on the language's list of vulgar words (lang.vulgar). Returns the
+    cleared keys.
     """
     need = max(8, scan.sentences // FLAG_SENTENCES_PER_USE)
     cleared = []
     for key, variants in groups.items():
         if key in lang.vulgar or not any(v[2] for v in variants):
             continue
-        if max(v[1] for v in variants) >= lang.flag_freq or scan.uses(key) >= need:
+        if (key in lang.harmless or max(v[1] for v in variants) >= lang.flag_freq or scan.uses(key) >= need):
             groups[key] = [(w, f, False) for w, f, _ in variants]
             cleared.append(key)
     return cleared

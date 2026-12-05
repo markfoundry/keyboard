@@ -41,6 +41,7 @@ class Lang:
     determiners: frozenset = frozenset()  # capitals language: words right before a noun, to tell nouns from names
     flag_freq: int = 100     # an AOSP "possibly offensive" mark is cleared on a word at least this frequent ...
     vulgar: frozenset = frozenset()  # ... or used a lot in sentences (see build_dict.clear_flags), unless it is one of these
+    harmless: frozenset = frozenset()  # a mark on one of these is cleared at any frequency: rare ordinary words the thresholds miss
     keep_english: frozenset = frozenset()  # English words (ENGLISH_WORDS) that are also words of this language
 
     @property
@@ -135,13 +136,13 @@ LANGS = {l.id: l for l in [
     ENGLISH,
     Lang("es", "es", "spa", 80, "áéíóúüñ", min_prev=8, min_pair=2, vulgar=_words("mierda trío puta perra culo pene anal ano erección erótica porno pornografía penetración joder"), probes=("gracias", "buenos", "por", "no", "me")),
     Lang("fr", "fr", "fra", 80, "àâäçéèêëîïôöùûüÿœæ", apostrophes=True, min_prev=12, min_pair=3, keep_english=_words("once"), vulgar=_words("cul con cons chatte foutre fout putain bite bordel connard connerie pute salope pisse merde pénis pénétration pornographique érotique hardcore tournante"), probes=("merci", "je", "c'est", "bonne", "s'il")),
-    Lang("de", "de", "deu", 80, "äöüßé", capitals=True, corpus_skip="ß", name_margin=20, determiners=_DE_DETERMINERS, min_prev=12, min_pair=3, vulgar=_words("scheiße dreier"), probes=("danke", "ich", "guten", "wie", "bitte")),
-    Lang("pt_BR", "pt_BR", "por", 80, "áàâãçéêíóôõúü", min_prev=8, min_pair=2, vulgar=_words("penetração anal pornô vagina merda cadela"), probes=("obrigado", "eu", "bom", "você", "muito")),
-    Lang("it", "it", "ita", 80, "àèéìíòóùú", apostrophes=True, min_prev=16, min_pair=3, keep_english=_words("once"), vulgar=_words("cazzo merda culo puttana pene penetrazione anale erotico porno bastardo marocchino"), probes=("grazie", "buon", "io", "non", "come")),
-    Lang("nl", "nl", "nld", 80, "áâäçéèêëíîïóôöúûüñ", apostrophes=True, min_prev=4, min_pair=2, probes=("dank", "ik", "goede", "hoe", "wat")),
-    Lang("tr", "tr", "tur", 80, "âçğıîöşüû", turkish=True, min_prev=12, min_pair=3, keep_english=_words("of"), vulgar=_words("am porno erotik pornografik anal sperm bok fahişe zenci"), probes=("teşekkür", "ben", "çok", "bu", "nasıl")),
-    Lang("pl", "pl", "pol", 80, "ąćęłńóśźż", min_prev=4, min_pair=2, vulgar=_words("gówno kurwa"), probes=("dziękuję", "ja", "dzień", "jak", "nie")),
-    Lang("sv", "sv", "swe", 80, "åäöéü", min_prev=3, min_pair=2, vulgar=_words("samlag hardcore pornografi pornografisk penis säd skit"), probes=("tack", "jag", "god", "hur", "vad")),
+    Lang("de", "de", "deu", 80, "äöüßé", capitals=True, corpus_skip="ß", name_margin=20, determiners=_DE_DETERMINERS, min_prev=12, min_pair=3, harmless=_words("jüdisch bisexuell sinnlich stöhnen lecken blasen geblasen latte"), vulgar=_words("scheiße dreier"), probes=("danke", "ich", "guten", "wie", "bitte")),
+    Lang("pt_BR", "pt_BR", "por", 80, "áàâãçéêíóôõúü", min_prev=8, min_pair=2, harmless=_words("nudez testículos faciais"), vulgar=_words("penetração anal pornô vagina merda cadela"), probes=("obrigado", "eu", "bom", "você", "muito")),
+    Lang("it", "it", "ita", 80, "àèéìíòóùú", apostrophes=True, min_prev=16, min_pair=3, keep_english=_words("once"), harmless=_words("impotente mutande facciale"), vulgar=_words("cazzo merda culo puttana pene penetrazione anale erotico porno bastardo marocchino"), probes=("grazie", "buon", "io", "non", "come")),
+    Lang("nl", "nl", "nld", 80, "áâäçéèêëíîïóôöúûüñ", apostrophes=True, min_prev=4, min_pair=2, harmless=_words("zuigen spuiten minderjarigen racistisch geschoren achterdeur stout naaktheid handboeien likt likken snee strippen"), probes=("dank", "ik", "goede", "hoe", "wat")),
+    Lang("tr", "tr", "tur", 80, "âçğıîöşüû", turkish=True, min_prev=12, min_pair=3, keep_english=_words("of"), harmless=_words("bebekler dudak kalkma heybetli"), vulgar=_words("am porno erotik pornografik anal sperm bok fahişe zenci"), probes=("teşekkür", "ben", "çok", "bu", "nasıl")),
+    Lang("pl", "pl", "pol", 80, "ąćęłńóśźż", min_prev=4, min_pair=2, harmless=_words("kakao dzięcioł uczennica laski nago naga laska apartament czarni"), vulgar=_words("gówno kurwa"), probes=("dziękuję", "ja", "dzień", "jak", "nie")),
+    Lang("sv", "sv", "swe", 80, "åäöéü", min_prev=3, min_pair=2, harmless=_words("tjur spruta lesbisk"), vulgar=_words("samlag hardcore pornografi pornografisk penis säd skit"), probes=("tack", "jag", "god", "hur", "vad")),
     Lang("ro", "ro", "ron", 90, "ăâîșț", cedilla_to_comma=True, single_letters="aeio", min_prev=3, min_pair=2, probes=("mulțumesc", "eu", "bună", "cum", "nu")),
     Lang("cs", "cs", "ces", 85, "áéěíóúůýčďňřšťž", min_prev=3, min_pair=2, probes=("děkuji", "já", "dobrý", "jak", "to")),
     Lang("da", "da", "dan", 80, "æøåéèöäü", min_prev=3, min_pair=2, probes=("tak", "jeg", "god", "hvad", "hvordan")),
