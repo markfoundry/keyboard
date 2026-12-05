@@ -77,6 +77,23 @@ class LayoutsTest {
         assertEquals(listOf(".net", ".org", ".edu", ".co.uk"), dotCom.alts)
     }
 
+    /** The accent strip over the top row: it fits in portrait, and in landscape it comes down instead of being cut off. */
+    @Test fun accentStripOverTheTopRowStaysOnScreen() {
+        val d = 3f
+        for ((m, clipped) in listOf(Metrics.portrait(d) to false, Metrics.landscape(d) to true, Metrics.portrait(d, 1.16f) to true)) {
+            val keyY = m.barH + m.topPad
+            val h = m.keyH * 1.15f
+            val top = Layouts.popupTop(keyY, h, 10 * d, 0f)
+            assertTrue(top >= 0f)
+            assertEquals(clipped, keyY - h - 10 * d < 0f)
+            if (!clipped) assertEquals(keyY - h - 10 * d, top, 0.01f)
+        }
+        // A lower row keeps its gap above the key.
+        val m = Metrics.landscape(d)
+        val secondRow = m.barH + m.topPad + m.keyH + m.vGap
+        assertEquals(secondRow - m.keyH * 1.15f - 10 * d, Layouts.popupTop(secondRow, m.keyH * 1.15f, 10 * d, 0f), 0.01f)
+    }
+
     /** One-handed on a 360 dp phone (Galaxy S24): the nine-cell strips of "a" and "o" are wider than the keys. */
     @Test fun aStripWiderThanTheKeyboardShrinksToFit() {
         val d = 3f

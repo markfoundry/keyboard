@@ -1,0 +1,90 @@
+package com.markfoundry.keyboard
+
+import com.markfoundry.keyboard.ui.FieldKind
+import com.markfoundry.keyboard.ui.KeyKind
+import com.markfoundry.keyboard.ui.KeySet
+import com.markfoundry.keyboard.ui.Layouts
+import com.markfoundry.keyboard.ui.Metrics
+import com.markfoundry.keyboard.ui.Page
+import com.markfoundry.keyboard.ui.Strip
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The strip under the keys, with insets measured on a Galaxy S24 and on the API 35 emulator. */
+class StripTest {
+    private val band = Strip.GLOBE_BAND_DP
+
+    @Test fun samsungGestureNavigationIsNotAButtonBar() {
+        // Galaxy S24: a 39 px handle and 84 px of gestures, with the hide arrow in the bottom 90 px or so.
+        for (d in listOf(2.625f, 2.8125f, 3f)) {
+            assertFalse(Strip.buttonBar(tappableBottom = 0, density = d))
+            assertFalse(Strip.buttonBar(39, d))
+            assertFalse(Strip.buttonBar(84, d))
+            assertFalse(Strip.buttonBar(90, d))
+        }
+    }
+
+    @Test fun systemButtonsUnderTheKeyboardAreAButtonBar() {
+        // Emulator, three buttons: nav 126, tappable 126. Gesture navigation there draws back and switcher buttons in
+        // the keyboard's own window: nav 63 but tappable 126, and they covered the globe.
+        assertTrue(Strip.buttonBar(tappableBottom = 126, density = 2.625f))
+        // Three buttons on a 3x phone: 48 dp.
+        assertTrue(Strip.buttonBar(144, 3f))
+    }
+
+    @Test fun gestureNavigationKeepsTodaysStrip() {
+        val d = 3f
+        val inset = maxOf(39f, 84f)
+        val h = Strip.height(inset, buttons = false, globe = true, band = band * d)
+        assertEquals(132f, h, 0f) // max(84, 44 dp): the globe shares its row with the home handle
+        assertEquals(h, Strip.globeBand(h, buttons = false, band = band * d), 0f)
+        // Without the globe the strip is only the system's inset.
+        assertEquals(inset, Strip.height(inset, buttons = false, globe = false, band = band * d), 0f)
+    }
+
+    @Test fun aButtonBarGetsTheGlobeBandOnTop() {
+        val d = 2.625f
+        val h = Strip.height(126f, buttons = true, globe = true, band = band * d)
+        assertEquals(126f + band * d, h, 0.01f)
+        // The globe's band ends where the system's buttons begin.
+        assertEquals(band * d, Strip.globeBand(h, buttons = true, band = band * d), 0.01f)
+        assertEquals(126f, Strip.height(126f, buttons = true, globe = false, band = band * d), 0f)
+    }
+
+    @Test fun touchesBelowTheKeysAreHeldBackThenIgnored() {
+        val d = 3f
+        val m = Metrics.portrait(d)
+        val slop = Strip.SLOP_DP * d
+        assertEquals(Strip.Zone.KEYS, Strip.zone(m.totalHeight - 1f, m.totalHeight, slop))
+        assertEquals(Strip.Zone.SLOP, Strip.zone(m.totalHeight, m.totalHeight, slop))
+        assertEquals(Strip.Zone.SLOP, Strip.zone(m.totalHeight + slop - 1f, m.totalHeight, slop))
+        assertEquals(Strip.Zone.OUTSIDE, Strip.zone(m.totalHeight + slop, m.totalHeight, slop))
+        assertEquals(Strip.Zone.OUTSIDE, Strip.zone(m.totalHeight + 84f, m.totalHeight, slop))
+    }
+
+    /** A home swipe from the bottom-right corner of the number pad starts just under delete. */
+    @Test fun theBottomRowStillOwnsItsOwnPaddingAndGaps() {
+        val d = 3f
+        val m = Metrics.portrait(d).pad()
+        val rows = Layouts.build(Page.LETTERS, showEmoji = true, showGlobe = false, keys = KeySet(FieldKind.NUMBER))
+        val w = 1080f
+        Layouts.place(rows, w, m)
+        val delete = rows[3].last()
+        assertEquals(KeyKind.DELETE, delete.kind)
+        // In the bottom padding, under delete: still delete (the view only checks the zone below the keyboard).
+        assertSame(delete, Layouts.hitKey(rows, m, w - 10f, m.totalHeight - 1f, pad = true))
+        // The pad's empty corner is no key.
+        assertNull(Layouts.hitKey(rows, m, rows[3][0].x + 5f, rows[3][0].y + 5f, pad = true))
+        // On the letters a gap belongs to the nearest key.
+        val letters = Layouts.build(Page.LETTERS, true, false)
+        val lm = Metrics.portrait(d)
+        Layouts.place(letters, w, lm)
+        val q = letters[0][0]
+        assertSame(q, Layouts.hitKey(letters, lm, 0f, q.y + q.h / 2f, pad = false))
+        assertSame(letters[0][1], Layouts.hitKey(letters, lm, letters[0][1].x - lm.hGap / 4f, q.y + 1f, pad = false))
+    }
+}

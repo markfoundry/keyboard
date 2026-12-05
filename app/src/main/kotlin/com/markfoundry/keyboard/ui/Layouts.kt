@@ -66,12 +66,67 @@ class Metrics(
     val totalHeight get() = barH + topPad + keysHeight + bottomPad
 
     companion object {
+        /** Below this screen height (in dp) the keyboard takes its low, compact form: phones on their side. */
+        const val COMPACT_HEIGHT_DP = 480
+
+        /** Whether a screen [screenHeightDp] tall gets the compact keys. Height decides, not orientation: an unfolded phone is wide but tall enough. */
+        fun compact(screenHeightDp: Int): Boolean = screenHeightDp in 1 until COMPACT_HEIGHT_DP
+
         fun portrait(d: Float, scale: Float = 1f) = Metrics(50 * d, 9 * d, 42 * d * scale, 12 * d, 14 * d, 6 * d, 3 * d)
         fun landscape(d: Float, scale: Float = 1f) = Metrics(38 * d, 4 * d, 34 * d * scale, 8 * d, 8 * d, 5 * d, 4 * d)
     }
 
+    /** The emoji grid's top (under its section label) and bottom (above the tab row), for a screen of density [d]. */
+    fun emojiTop(d: Float) = barH + 20 * d
+    fun emojiBottom(d: Float) = barH + topPad + 3 * (keyH + vGap) - 4 * d
+
     /** The pads: tighter rows of taller keys in the same overall height. */
     fun pad(): Metrics = Metrics(barH, topPad, (keysHeight - 3 * hGap) / 4f, hGap, bottomPad, hGap, margin)
+}
+
+/**
+ * The strip under the bottom row, which the keyboard shares with the system's navigation. Plain numbers in pixels so
+ * the rules can be tested; the view feeds it the window insets.
+ */
+object Strip {
+    /** The globe's band when it has one of its own: the height of the iPhone's row under the keys. */
+    const val GLOBE_BAND_DP = 44f
+    /** How far below the keys a press still counts (with its effects held back until release). */
+    const val SLOP_DP = 8f
+    /**
+     * A bar of system buttons under the keyboard is about 48 dp of tappable inset: three- or two-button navigation, and
+     * also gesture navigation on Pixel-style phones, where the system draws a back (hide keyboard) button and a keyboard
+     * switcher at the bottom of the keyboard's own window (the emulator reports nav 63 px, tappable 126 px). Samsung's
+     * gesture navigation keeps its hide arrow in the bottom 30 dp or so (a 39 px handle, 84 px of gestures on the S24),
+     * well under this.
+     */
+    private const val BUTTON_BAR_MIN_DP = 40f
+
+    enum class Zone { KEYS, SLOP, OUTSIDE }
+
+    /** True when the system's buttons take the bottom [tappableBottom] pixels, so the globe needs a band above them. */
+    fun buttonBar(tappableBottom: Int, density: Float): Boolean = tappableBottom >= BUTTON_BAR_MIN_DP * density
+
+    /**
+     * The strip's height. Without the globe it is the system's [inset] alone. With it, a gesture handle shares the
+     * globe's [band] (the taller wins, today's look), while a bar of buttons gets the band on top of it so the globe
+     * is never under the system's back button.
+     */
+    fun height(inset: Float, buttons: Boolean, globe: Boolean, band: Float): Float = when {
+        !globe -> inset
+        buttons -> inset + band
+        else -> maxOf(inset, band)
+    }
+
+    /** The globe's band, measured down from the top of a strip [stripH] tall. */
+    fun globeBand(stripH: Float, buttons: Boolean, band: Float): Float = if (buttons) band else stripH
+
+    /** Where a touch at [y] falls against the bottom of the keys ([keysBottom], the keyboard's height without the strip). */
+    fun zone(y: Float, keysBottom: Float, slop: Float): Zone = when {
+        y < keysBottom -> Zone.KEYS
+        y < keysBottom + slop -> Zone.SLOP
+        else -> Zone.OUTSIDE
+    }
 }
 
 object Layouts {
@@ -84,8 +139,14 @@ object Layouts {
 
     private val DOT_COM_ALTS = listOf(".net", ".org", ".edu", ".co.uk")
 
-    /** One icon per emoji tab: Frequently Used, then the eight groups in order. */
-    val EMOJI_TAB_ICONS = listOf("🕘", "😀", "🐻", "🍔", "⚽", "🚗", "💡", "🔣", "🏁")
+    /**
+     * The emoji tabs: Frequently Used, then the eight groups in order. The view draws each as a line icon; the names
+     * are what a screen reader says.
+     */
+    val EMOJI_TABS = listOf(
+        "frequently used", "smileys and people", "animals and nature", "food and drink", "activity",
+        "travel and places", "objects", "symbols", "flags",
+    )
 
     private fun chars(s: String, weight: Float = 1f): List<Key> =
         s.map { c -> Key(KeyKind.CHAR, c.toString(), weight, ALTS[c.toString()]?.map { it.toString() } ?: emptyList()) }
@@ -167,7 +228,7 @@ object Layouts {
         Page.EMOJI -> listOf(
             emptyList(), emptyList(), emptyList(),
             listOf(Key(KeyKind.MODE_ABC, "ABC", 1.25f)) +
-                EMOJI_TAB_ICONS.map { Key(KeyKind.TAB, it, (10f - 2.5f) / EMOJI_TAB_ICONS.size) } +
+                EMOJI_TABS.map { Key(KeyKind.TAB, it, (10f - 2.5f) / EMOJI_TABS.size) } +
                 Key(KeyKind.DELETE, "", 1.25f),
         )
         else -> listOf(
@@ -192,6 +253,38 @@ object Layouts {
         }
     }
 
+    /**
+     * The key nearest to (x, y) in the row band [y] falls in, for [rows] placed with [m]. Gaps and screen edges belong
+     * to the closest key: on the letters the half-key gaps belong to the next key, while a pad's empty corner is no key.
+     */
+    fun hitKey(rows: List<List<Key>>, m: Metrics, x: Float, y: Float, pad: Boolean): Key? {
+        if (rows.isEmpty()) return null
+        val band = Math.floor(((y - m.barH - m.topPad + m.vGap / 2f) / (m.keyH + m.vGap)).toDouble()).toInt()
+        var row = rows[band.coerceIn(0, rows.size - 1)]
+        if (row.isEmpty()) row = rows.lastOrNull { it.isNotEmpty() } ?: return null
+        var best: Key? = null
+        var bestD = Float.MAX_VALUE
+        for (k in row) {
+            if (k.kind == KeyKind.SPACER) { if (pad && x >= k.x && x < k.x + k.w + m.hGap) return null; continue }
+            val d = if (x < k.x) k.x - x else if (x > k.x + k.w) x - (k.x + k.w) else 0f
+            if (d < bestD) { bestD = d; best = k }
+        }
+        return best
+    }
+
+    /**
+     * The keyboard's width in a view [viewW] pixels wide. Phones use all of it, upright or on their side; anything
+     * taller than a phone on its side (tablets, unfolded phones) caps it at [MAX_WIDTH_DP] so the keys stay typing size.
+     */
+    fun keyboardWidth(viewW: Float, density: Float, compact: Boolean): Float =
+        if (compact) viewW else minOf(viewW, MAX_WIDTH_DP * density)
+
+    const val MAX_WIDTH_DP = 640f
+
+    /** A text size that fits [textW] (measured at [base]) into [maxW]: [base], or smaller in proportion. */
+    fun fitTextSize(base: Float, textW: Float, maxW: Float): Float =
+        if (textW <= maxW || textW <= 0f || maxW <= 0f) base else base * maxW / textW
+
     /** The cell width of a pop-up strip of [n] cells: [wanted], or less when the strip would not fit in [avail]. */
     fun stripCell(wanted: Float, n: Int, avail: Float): Float =
         if (n <= 0 || n * wanted <= avail || avail <= 0f) wanted else avail / n
@@ -201,6 +294,12 @@ object Layouts {
         val max = width - inset - stripW
         return if (max < inset) inset else raw.coerceIn(inset, max)
     }
+
+    /**
+     * The top of a pop-up [h] tall that wants to sit [gap] above a key at [keyY]. Over the top row of a short keyboard
+     * (landscape, or tall keys) there is no room, so it comes down to [minTop] and overlaps the key instead of being cut off.
+     */
+    fun popupTop(keyY: Float, h: Float, gap: Float, minTop: Float): Float = maxOf(minTop, keyY - h - gap)
 
     /** Where the 26 letter keys are, for glide typing. Needs a placed letters page. */
     fun fillGlideGeometry(rows: List<List<Key>>, g: GlideGeometry) {
