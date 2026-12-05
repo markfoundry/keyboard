@@ -131,11 +131,13 @@ class LanguageBenchmark {
     /** Always on: everyday words the AOSP lists mark "possibly offensive" are suggested like any other, vulgar ones are still hidden. */
     @Test fun shippedDictionariesOnlyHideWhatIsVulgar() {
         val everyday = mapOf(
-            "de" to listOf("kommen", "gekommen", "böse", "extrem", "schritt"),
+            "de" to listOf("kommen", "gekommen", "böse", "extrem", "schritt", "jüdisch", "bisexuell"),
             "fr" to listOf("sein", "bande", "relation", "séries", "professionnelle"),
             "es" to listOf("serie", "perro", "amarillo", "huevo", "escolar"),
             "sv" to listOf("skrev", "svart", "full", "serie"),
-            "tr" to listOf("açtı"),
+            "tr" to listOf("açtı", "dudak"),
+            "pl" to listOf("kakao", "uczennica"),
+            "nl" to listOf("racistisch", "achterdeur"),
         )
         for ((id, words) in everyday) {
             val dict = shipped(id)

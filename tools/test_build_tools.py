@@ -446,7 +446,7 @@ def aosp(lang, *words):
 
 class OffensiveMarksTest(unittest.TestCase):
     de = langs.get("de")
-    text = aosp("de", ("kommen", 150, True), ("scheiße", 150, True), ("extrem", 90, True), ("blasen", 90, True),
+    text = aosp("de", ("kommen", 150, True), ("scheiße", 150, True), ("extrem", 90, True), ("geil", 90, True),
                 ("dreckig", 95, True), ("haus", 120))
 
     def parse(self, scan):
@@ -456,9 +456,9 @@ class OffensiveMarksTest(unittest.TestCase):
         return marked, sorted(stats["cleared"])
 
     def test_a_mark_goes_from_a_common_word_and_stays_on_a_vulgar_one_however_common(self):
-        marked, cleared = self.parse(FakeScan(uses={"kommen": 9000, "scheiße": 9000, "extrem": 500, "blasen": 3}))
+        marked, cleared = self.parse(FakeScan(uses={"kommen": 9000, "scheiße": 9000, "extrem": 500, "geil": 3}))
         self.assertEqual(cleared, ["extrem", "kommen"])  # "kommen": frequent in the list; "extrem": used a lot in sentences
-        self.assertEqual(marked, ["blasen", "dreckig", "scheiße"])  # rare, or on the vulgar list
+        self.assertEqual(marked, ["dreckig", "geil", "scheiße"])  # rare, or on the vulgar list
 
     def test_the_sentence_use_that_clears_a_mark_grows_with_the_corpus(self):
         scan = FakeScan(uses={"extrem": 30})
@@ -469,7 +469,22 @@ class OffensiveMarksTest(unittest.TestCase):
         scan._uses["extrem"] = 7
         self.assertEqual(self.parse(scan)[1], ["kommen"])                                            # never fewer than 8 uses
 
-    def test_a_clear_mark_is_never_set_by_the_clearing_itself(self):
+    def test_a_harmless_word_loses_its_mark_at_any_frequency_unless_it_is_also_vulgar(self):
+        text = aosp("de", ("jüdisch", 80, True), ("lecken", 70, True), ("scheiße", 80, True), ("dreckig", 95, True))
+        lang = langs.get("de")
+        groups, _ = bd.parse(text, lang, 60, FakeScan(uses={"jüdisch": 1}))
+        marked = sorted(k for k, vs in groups.items() if any(v[2] for v in vs))
+        self.assertEqual(marked, ["dreckig", "scheiße"])  # "jüdisch" and "lecken" are on the harmless list, rare as they are
+        self.assertEqual(lang.vulgar & lang.harmless, frozenset())
+
+    def test_every_harmless_word_is_a_valid_key_and_no_language_calls_a_word_both_ways(self):
+        for lang in langs.LANGS.values():
+            for word in lang.harmless:
+                self.assertEqual(word, lang.key(word), f"{lang.id}: {word} is not written as a key")
+                self.assertTrue(lang.keep(word), f"{lang.id}: {word} can not be a dictionary word")
+            self.assertEqual(lang.vulgar & lang.harmless, frozenset(), lang.id)
+
+    def test_an_unmarked_word_stays_unmarked(self):
         groups, _ = bd.parse(self.text, self.de, 60, FakeScan(uses={"haus": 9000}))
         self.assertEqual([v[2] for v in groups["haus"]], [False])
 
@@ -705,6 +720,10 @@ class ShippedAssetsTest(unittest.TestCase):
         self.assert_shown("de", {k: k.capitalize() for k in keys})
         self.assert_shown("de", {"kommen": "kommen", "gut": "gut", "und": "und"})
 
+    def test_german_pronouns_stay_lowercase_although_the_sentences_also_have_the_formal_ones(self):
+        keys = "sie ihnen ihr ihre ihren ihrem ihrer ihres euch eure dich dir du ihm ihn mich mir uns".split()
+        self.assert_shown("de", {k: k for k in keys})
+
     def test_turkish_capitals_follow_the_sentences_and_stay_dotted(self):
         self.assert_shown("tr", {"yoruldum": "yoruldum", "düşünürüm": "düşünürüm", "ışığı": "ışığı", "istanbul": "İstanbul"})
 
@@ -713,8 +732,12 @@ class ShippedAssetsTest(unittest.TestCase):
         self.assert_shown("es", {"os": "os"})
 
     def test_everyday_words_are_not_hidden_as_offensive(self):
-        everyday = {"de": "kommen gekommen böse extrem schritt", "fr": "sein bande relation séries professionnelle",
-                    "es": "serie perro amarillo huevo escolar", "sv": "skrev svart full serie", "tr": "açtı"}
+        everyday = {"de": "kommen gekommen böse extrem schritt jüdisch bisexuell sinnlich stöhnen lecken blasen latte",
+                    "fr": "sein bande relation séries professionnelle", "es": "serie perro amarillo huevo escolar",
+                    "sv": "skrev svart full serie tjur spruta lesbisk", "tr": "açtı bebekler dudak kalkma",
+                    "pl": "kakao dzięcioł uczennica laski laska apartament czarni", "it": "impotente mutande facciale",
+                    "nl": "zuigen spuiten minderjarigen racistisch geschoren achterdeur stout handboeien likken snee",
+                    "pt_BR": "nudez testículos faciais"}
         for lang_id, keys in everyday.items():
             words = self.words(lang_id)
             for k in keys.split():
