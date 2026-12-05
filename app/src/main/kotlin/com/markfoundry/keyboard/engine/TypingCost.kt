@@ -20,15 +20,23 @@ internal object TypingCost {
     const val DISTANCE_WEIGHT_LENGTH = 0.132f
     const val SUBSTITUTION = 0.3806f
     const val OMISSION = 0.467f
-    const val OMISSION_SAME_CHAR = 0.345f
+    const val OMISSION_SAME_CHAR = 0.30f
     const val INSERTION = 0.7248f
-    const val INSERTION_SAME_CHAR = 0.5508f
+    const val INSERTION_SAME_CHAR = 0.42f
     const val INSERTION_PROXIMITY_CHAR = 0.674f
-    const val TRANSPOSITION = 0.5608f
+    const val TRANSPOSITION = 0.45f
     const val SPACE_OMISSION = 0.1f
     const val MULTI_WORD = 0.4182f
     const val LANGUAGE_WEIGHT = 1.1214f
     const val MAX_OUTPUT_SCORE_PER_INPUT = 0.1f
+
+    /*
+     * Three prices are not LatinIME's: a pair typed in the wrong order ([TRANSPOSITION], 0.5608 there), a letter hit
+     * twice ([INSERTION_SAME_CHAR], 0.5508) and a double letter typed once ([OMISSION_SAME_CHAR], 0.345). LatinIME has
+     * touch points to tell those slips from other words. On typed letters alone its prices lost to two near misses
+     * ("thankss" read as "thanked", "freind" as "Freund"); these fix more of the sample and of generated slips without
+     * changing more valid words (CorrectionsBenchmark).
+     */
 
     /**
      * A letter nowhere near the one meant, other than one vowel for another. LatinIME charges [SUBSTITUTION], but with

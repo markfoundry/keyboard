@@ -87,7 +87,7 @@ class Suggester(
             split != null || key.length < 3 || !mayAutocorrect(typed) -> null
             isAcronym(best.text) -> null
             ranked.size > 1 && best.score - ranked[1].score < MIN_MARGIN -> null
-            confidence(best.score, key.length, best.edits, best.text.length) >= AUTOCORRECT_THRESHOLD -> best.text
+            confidence(best.score, key.length, best.edits, best.text.length) >= threshold(typed, best.text, atStart) -> best.text
             else -> null
         }
         return Result(typed, valid, ranked.take(3).map { it.text }, autocorrect, split)
@@ -123,6 +123,23 @@ class Suggester(
      */
     private fun isLowercaseName(typed: String, key: String, exact: Int): Boolean =
         exact >= 0 && typed == key && next?.isName(exact) == true && dict.display(exact) != key && !user.isKnown(key)
+
+    /**
+     * How sure ([confidence]) a correction of the unknown word [typed] into [fix] must be before it is applied
+     * without asking. Never into a rare word: what was typed is as likely a word the dictionary lacks ("Pooja" is not
+     * "Poona"). A capital the user chose (auto-capital comes at the start of a sentence) says a name was meant, so
+     * anything but a name must be much surer: "Jhon" becomes "John" and "Teh" "The", "Sagar" does not become
+     * "Sugar". A short unknown word is more often slang or an abbreviation ("pls", "bruh") than a long one.
+     */
+    private fun threshold(typed: String, fix: String, atStart: Boolean): Float {
+        val id = dict.indexOf(fix.lowercase())
+        return when {
+            id < 0 || dict.freq(id) < MIN_TARGET_FREQ -> Float.MAX_VALUE
+            !atStart && typed[0].isUpperCase() && !dict.display(id)[0].isUpperCase() -> CHOSEN_CAPITAL_THRESHOLD
+            typed.length <= SHORT_WORD -> SHORT_THRESHOLD
+            else -> AUTOCORRECT_THRESHOLD
+        }
+    }
 
     private fun followers(prev: String?): IntArray {
         if (prev == null || next == null) return NO_IDS
@@ -229,11 +246,16 @@ class Suggester(
         private const val UNITS_PER_COST = MAX_FREQ / TypingCost.LANGUAGE_WEIGHT
 
         /**
-         * Autocorrect fires when [confidence] reaches this and the best candidate leads the next one by [MIN_MARGIN]
-         * frequency points. Both were picked on the Wikipedia misspelling list and the guard set (CorrectionsBenchmark).
+         * Autocorrect fires when [confidence] reaches [threshold] and the best candidate leads the next one by
+         * [MIN_MARGIN] frequency points. The numbers were picked on two thirds of the typo sample and of the guard set,
+         * then checked on the third left out (CorrectionsBenchmark).
          */
         private const val AUTOCORRECT_THRESHOLD = 0.2f
+        private const val SHORT_THRESHOLD = 0.23f
+        private const val SHORT_WORD = 6
+        private const val CHOSEN_CAPITAL_THRESHOLD = 0.35f
         private const val MIN_MARGIN = 10
+        private const val MIN_TARGET_FREQ = 78
 
         /**
          * A word that is not a word yet may still be the start of one; LatinIME charges 0.4836 for the first
