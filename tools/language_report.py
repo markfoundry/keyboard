@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Measures every language that has assets and prints the tables of tools/LANGUAGES.md: words, file sizes, how many words
 of held-out Tatoeba sentences the dictionary knows, how often the next-word table has the real next word among its
-three, five spot-checks of its predictions, and the typo benchmark if tmp/language-bench.txt exists.
+three, five spot-checks of its predictions, how many "possibly offensive" marks were cleared and which 15 most frequent
+marks remain, and the typo benchmark if tmp/language-bench.txt exists.
 
 Run:  python3 -I -B tools/language_report.py            (prints the tables)
       python3 -I -B tools/language_report.py --write    (replaces the block between the markers in tools/LANGUAGES.md)
@@ -34,14 +35,19 @@ def measure(lang_id: str):
     ids = {k: i for i, k in enumerate(keys)}
     path = ROOT / "tmp" / f"{lang.iso3}_sentences.tsv.bz2"
     corpus.download(path, lang.iso3)
-    names = corpus.Scan(lang, path).names()
+    scan = corpus.Scan(lang, path)
+    names = scan.names()
     held = [lang.tokens(text) for sid, text in corpus.sentences(path) if corpus.is_held_out(sid, corpus.HOLDOUT)]
     tokens = [t for s in held for t in s]
     known_all = sum(t in ids for t in tokens)
     plain = [t for t in tokens if t not in names]
     known_plain = sum(t in ids for t in plain)
     # The same words without what the sentences add (see build_dict.parse): the AOSP list cut at the language's cut-off.
-    aosp = bd.parse(bd.load_lines(ROOT / "tmp" / f"{lang.aosp}_wordlist.combined.gz", lang), lang, lang.min_freq)[0]
+    lines = bd.load_lines(ROOT / "tmp" / f"{lang.aosp}_wordlist.combined.gz", lang)
+    aosp = bd.parse(lines, lang, lang.min_freq)[0]
+    stats = {}
+    groups = bd.parse(lines, lang, lang.min_freq, scan, stats)[0]
+    marked = sorted(((max(v[1] for v in vs), k) for k, vs in groups.items() if any(v[2] for v in vs)), reverse=True)
     aosp_plain = sum(t in aosp for t in plain)
     _, table, _ = bn.read_table(ASSETS / f"{lang_id}.next.bin")
     follow_ok = bn.follower_ok_flags(lang, keys, shown, offensive, names)
@@ -59,6 +65,7 @@ def measure(lang_id: str):
         "known_all": 100 * known_all / len(tokens), "known_plain": 100 * known_plain / len(plain),
         "known_aosp": 100 * aosp_plain / len(plain), "from_sentences": count - len(aosp),
         "tokens": len(tokens), "hits": hits, "spot": spot, "offensive": sum(offensive),
+        "cleared": len(stats["cleared"]), "marked": marked, "english": len(stats["english"]),
     }
 
 
@@ -94,6 +101,16 @@ def tables(rows, bench):
                  "with the stock names (Tom, Mary, Boston...) left out. AOSP list alone: the same (names left out) for the AOSP "
                  "list cut at the same frequency, without the words the sentences add. Next word: of the words that follow a known word in "
                  "those sentences (and may be suggested), how often the real one is among the table's three.")
+    lines.append("")
+    lines.append("English words dropped and offensive marks (`build_dict.clear_flags`: cleared on a word at least "
+                 f"{langs.get('es').flag_freq} frequent in the AOSP list or used once in 20,000 sentences, unless it is on the "
+                 "language's `vulgar` list). Left: marks still on the list, with the 15 most frequent and their AOSP frequency.")
+    lines.append("")
+    lines.append("| Language | English words dropped | Marks cleared | Marks left | 15 most frequent marks left |")
+    lines.append("|---|---:|---:|---:|---|")
+    for r in rows:
+        left = ", ".join(f"{k} {f}" for f, k in r["marked"][:15]) or "(none: the AOSP list has no marks)"
+        lines.append(f"| {r['id']} | {r['english']} | {r['cleared']} | {len(r['marked'])} | {left} |")
     lines.append("")
     lines.append("Spot-checks of the next-word tables (the three words offered after each word; `(start)` is a sentence start):")
     lines.append("")
