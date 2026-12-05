@@ -9,13 +9,26 @@ The only JDK on this machine is the one inside Android Studio:
 
 ```sh
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
-./gradlew :app:testDebugUnitTest      # JVM unit tests (engine, input controller, layouts, font subset)
+./gradlew :app:testDebugUnitTest      # JVM unit tests (engine, input controller, layouts, languages, clipboard, themes, set-up rules, font subset)
 ./gradlew :app:assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew :app:assembleRelease        # shrunk build, app/build/outputs/apk/release/app-release.apk
+./gradlew :app:assembleRelease -PlauncherIcon=false   # the same, without an app-list icon (see below)
 ```
 
 Toolchain matches the other AGP 9 project here: Gradle 9.1.0, AGP 9.0.1, Kotlin 2.3.20, minSdk 30, target 36.
 `local.properties` (not committed) needs `sdk.dir`.
+
+The release APK is about 7.1 MB (7,072,102 bytes with the default icon flag). It was 1.6 MB with English and Hinglish only: the
+14 other languages add a word list and a next-word table each.
+
+### App-list icon
+
+The icon is on by default, so a new user can find the app. `-PlauncherIcon=false` builds without it: the Gradle property sets the
+manifest default of `LauncherAlias`, and Settings then offers a "Show in Apps" switch (it is not offered when the icon is on by
+default). Only `true` and `false` are accepted; anything else stops the build. The flag is for the author's own phone and must not
+go in `gradle.properties` (`ReleaseHygieneTest` fails if it does). Hiding only works as "never on by default": since Android 10 an
+app that asks for a permission and has a launcher entry that is on by default keeps a plain App Info icon even after the entry is
+switched off at run time.
 
 ### Signing
 
@@ -42,47 +55,139 @@ A build signed with the debug key shows `CN=Android Debug`.
 
 ## What it does
 
-Typing: QWERTY, numbers, symbols, accents on long-press, key preview bubble, shift and caps lock, space-bar trackpad,
-held delete (by character, then by word), auto-capital, double-space full stop, one-handed mode (hold the emoji key).
+Typing: the language's own letter layout (QWERTY unless a language needs another), numbers, symbols, accents on long-press,
+key preview bubble, shift and caps lock, space-bar trackpad, held delete (by character, then by word), auto-capital,
+double-space full stop, one-handed mode (hold the emoji key).
 Smart text: autocorrect with undo, distance-2 corrections ranked by key proximity, words run together are split,
-next-word suggestions, smart punctuation (curly quotes, em dash, ellipsis), text replacement shortcuts, learned words.
-Languages: English and Hinglish (Hindi in Roman letters). Hold the emoji key and let go on the globe to switch between them (no extra row under the keys), and Hinglish can be turned
-off in settings.
-Also: glide typing with a live trail, emoji page with search, recents and skin tones, and layouts that follow the field
-(email, web address, number, decimal, phone). Nothing leaves the phone.
+next-word suggestions, smart punctuation, text replacement shortcuts, learned words. Smart punctuation turns `--` into an
+em dash and `...` into an ellipsis in every language; the quotes follow the language: curly for English and Hinglish, „German“
+and «French», straight in the other twelve. Emoji suggestions in the bar work in English and Hinglish only.
+Also: glide typing with a live trail, emoji page with search, recents and skin tones, a clipboard history (below), and layouts
+that follow the field (email, web address, number, decimal, phone). Nothing leaves the phone.
 
-Settings (the launcher icon, or the keyboard's settings entry in the phone's keyboard list): set-up status, a field to try the keyboard, Hinglish, theme
-(automatic, light, dark) and key height, haptic feedback and an optional key click sound, the typing switches, text
-replacements, "Forget learned words" (asks first) and the licence credits. Look, feel and typing options take effect on a
-keyboard that is already open, not only on the next field.
+### Languages
+
+16, each offered only when its word list `assets/dict/<id>.bin` is in the build: English, Hinglish (Hindi in Roman letters),
+Spanish, French, German, Portuguese (Brazil), Italian, Dutch, Turkish, Polish, Swedish, Romanian, Czech, Danish, Norwegian
+Bokmål and Finnish. Each has its own word list, next-word table and learned words (Hinglish shares English's), and its own keys:
+QWERTY, QWERTZ for German and Czech, AZERTY for French, Turkish Q, Nordic (å ö ä for Swedish and Finnish, æ ø for Danish and
+Norwegian) and Spanish with ñ. Email and web address fields always get plain English keys.
+
+- Switch on any number of them in Settings > Languages. A new install starts with the phone's language when it is one of these,
+  English, and Hinglish on a phone set to India.
+- Hold the emoji key and let go on the globe to go to the next language, in the order they were switched on. The space bar
+  names the new language for a moment. There is no extra row under the keys.
+- A word of another switched-on language is never marked unknown or corrected. Suggestions and next words still come from the
+  language being typed in, so there is no mixed-language typing without switching. Hinglish is the exception: its list already
+  holds every English word.
+- Engines are built in the background when a language is first used; at most two are held, so two languages switch instantly
+  and a third is rebuilt when it is chosen.
+- Sources, sizes, measurements and known limits of the data: [`tools/LANGUAGES.md`](tools/LANGUAGES.md).
+
+### Clipboard history
+
+Hold the emoji key, slide to the clipboard cell and let go. The list holds up to 30 copies for 60 minutes, newest first, with up
+to 20 pinned clips on top that do not expire. A copy of text already in the list moves it to the top (dedupe); a copy of over
+5,000 characters is not kept. Tap a row to paste it, tap its pin to pin or unpin it, or delete it with its button or a swipe to
+the left. TalkBack gets a "Clipboard" action on the emoji key. The separate "Clipboard in the Bar" pill (the latest copy, for two
+minutes) has its own switch.
+
+Privacy, in plain terms:
+
+- History is **on by default**, and can be switched off in Settings > Clipboard. The text is kept in memory only.
+- A clip expires after 60 minutes.
+- Nothing is recorded from a copy that the app marked as sensitive, nor while a password or incognito field is open, nor while
+  the phone is locked.
+- A pin is saved only when you tap the pin. Pinned text is then stored as plain text in `filesDir/clip_pins.txt`, which is deleted
+  when the last pin is removed and by Settings > Clear clipboard history.
+- The list, and the cell that opens it, are hidden while the phone is locked.
+
+Known limits:
+
+- Anyone holding the unlocked phone can open the last hour of copies.
+- An app that does not set the sensitive flag on its copies is still recorded.
+- A copy made outside a text field (for example on an incognito web page) is recorded.
+- Unpinned history ends whenever the keyboard service is destroyed (for example when the mic key hands over to voice typing).
+
+One more file, `filesDir/clip_seen.txt`, holds the timestamp of the last copy the keyboard looked at: a number, no text. It is
+written on every new copy, even with History off, and it survives Settings > Clear clipboard history. Both are on purpose: a copy
+made while the switch is off never turns up in the list when it is switched on, and a cleared clip does not come back from the
+unchanged clipboard. The file domain, which holds both files, is excluded from cloud backup and
+device transfer.
+
+### Settings
+
+Reached from the app-list icon, the gear on the emoji key's hold strip, or the keyboard's entry in the phone's keyboard list.
+From the top: a guided set-up card (turn it on, choose it, try it) that shrinks to "Keyboard is ready" once something has been
+typed, a field to try the keyboard, a Tips card, Languages, Look, Feel, Typing, Clipboard, the voice key, text replacements,
+"Forget learned words" (asks first) and an About card (version, one privacy sentence, licence credits).
+
+- Look: Theme is Classic, Midnight (true black), Paper or High contrast. Classic keeps the Automatic, Light and Dark choice. Six
+  accent colours, and five keyboard heights. Every look and accent is contrast-tested (`ThemeTest`).
+- Feel: haptic feedback and its strength, and an optional key click sound.
+- Look, feel and typing options take effect on a keyboard that is already open, not only on the next field.
+- The screen is plain framework views. Controls carry descriptions for a screen reader, touch targets are at least 48 dp and
+  large text wraps instead of clipping.
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `app/.../ui/` | `KeyboardView` (draws everything, tracks fingers), layouts, theme, emoji grid, fonts, key clicks |
-| `app/.../ime/` | `InputController` (all typing rules, unit-tested), `KeyboardService` (Android glue), field rules, smart punctuation, text replacements |
-| `app/.../engine/` | `Dictionary`, `Suggester` (+ `DeleteIndex`, `TypingCost`), `NextWords`, `GlideMatcher`, `EmojiIndex`, `UserWords`, `Language` |
-| `app/.../SettingsActivity.kt`, `Prefs.kt` | the settings screen (plain framework views) and the preferences it shares with the keyboard |
-| `app/src/main/assets/` | dictionaries (`dict/`), emoji names (`emoji/`), the Inter subset (`fonts/`, see its `README.txt` to regenerate) |
+| `app/.../ui/` | `KeyboardView` (draws everything, tracks fingers), layouts, `Theme` (four looks, six accents, plain colour data) and `Swatches` (the picker's tiles), `ClipboardPage` and `ClipboardPainter`, emoji grid, fonts, key clicks and haptics |
+| `app/.../ime/` | `InputController` (all typing rules, unit-tested), `KeyboardService` (Android glue), `LanguageEngines` (one word engine per language, two held at most), `OtherWords` (the word lists of the other languages switched on), `ClipboardCoordinator` (what is recorded and shown), field rules, smart punctuation, text replacements |
+| `app/.../engine/` | `Dictionary`, `Suggester` (+ `DeleteIndex`, `TypingCost`), `NextWords`, `GlideMatcher`, `EmojiIndex`, `UserWords`, `Language` (the 16 languages and the rules for choosing them), `LetterLayout` (the key layouts), `ClipboardHistory` (clips, pins, expiry) |
+| `app/.../SettingsActivity.kt`, `Prefs.kt`, `SettingsInfo.kt`, `SetupSteps.kt` | the settings screen (plain framework views), the preferences it shares with the keyboard, and the set-up, tips, About and icon-switch rules as plain functions |
+| `app/src/main/assets/` | dictionaries (`dict/<id>.bin` and `<id>.next.bin` per language), emoji names (`emoji/`), the Inter subset (`fonts/`, see its `README.txt` to regenerate) |
 | `app/src/main/res/` | launcher icon (adaptive, with a themed layer), backup rules, input-method definition |
 | `app/src/debug/` | `FieldsDebugActivity`: fields of every type, debug builds only |
-| `tools/` | `build_dict.py`, `build_next.py`, `build_hinglish.py`, `build_emoji.py` (assets; rebuild next after the dictionary), `glide_dataset.py` |
+| `tools/` | `build_dict.py`, `build_next.py`, `build_hinglish.py`, `build_emoji.py` (assets; rebuild next after the dictionary), `langs.py` and `corpus.py` (per-language settings and Tatoeba counts), `language_report.py`, `glide_dataset.py`; `LANGUAGES.md` has the data sources and limits |
 
 ## Testing
 
-- `./gradlew :app:testDebugUnitTest` runs the JVM tests. Two benchmarks skip themselves unless `GLIDE_DATASET` (and
-  `GLIDE_TUNE`) are set. Tests that read the shipped dictionaries and the font run again whenever `src/main/assets` changes.
-- The JVM tests cover the engine, the typing rules in `InputController` and the key layouts. They do not draw or touch
+- `./gradlew :app:testDebugUnitTest` runs 541 JVM tests. Three skip themselves: the two in `GlideRealSwipeBenchmark` (they need
+  `GLIDE_DATASET`, the second also `GLIDE_TUNE`) and `LanguageBenchmark.typoBenchmark` (opt in with `LANGUAGE_BENCH=1`). Tests
+  that read the shipped dictionaries and the font run again whenever `src/main/assets` changes.
+- The JVM tests cover the engine, the typing rules in `InputController`, the key layouts of every language, the clipboard
+  rules, the contrast of every look and accent (`ThemeTest`), the set-up rules and what a release must keep true
+  (`ReleaseHygieneTest`: backup rules, manifest permissions, no icon flag in `gradle.properties`). They do not draw or touch
   anything: the view, the service, the settings screen and the icon are checked by hand on a phone or emulator. The debug
   build adds `FieldsDebugActivity` for that.
-- Before a release, confirm the build still has no permissions and the expected signer:
+- The data tools have their own tests: `python3 -I -B -m unittest discover -s tools -p 'test_*.py'`.
+- Before a release, confirm the build asks for nothing but the key buzz and has the expected signer:
   `"$ANDROID_HOME/build-tools/36.0.0/aapt2" dump permissions app/build/outputs/apk/release/app-release.apk` should print
-  only the package name.
+  the package name and `android.permission.VIBRATE`, and no `INTERNET`.
 
 ### Measuring quality
 
-- Autocorrect: `CorrectionsBenchmark` plus the typo samples in `app/src/test/resources/corrections`.
+- Autocorrect: `CorrectionsBenchmark` prints the report, `CorrectionsTest` holds the gates. The typo sample and the guard list
+  are in `app/src/test/resources/corrections`: 106 hand-written typos (plus 7 run-ons that need a split) and 573 valid words
+  that must not be changed.
+
+  | | before the retune | now |
+  |---|---:|---:|
+  | Sample typos fixed on space (n=106) | 86.8% (92) | 94.3% (100) |
+  | Right word among the top 3 | 100% | 100% |
+  | Held-out third of the sample (n=35) | 80.0% (28) | 91.4% (32) |
+  | Valid words wrongly changed (of 573) | 35 | 19 (23 when capitalised at a sentence start) |
+  | The same sample typed in Hinglish mode | 84.9% | 92.5% (top 3: 99.1%) |
+
+  The weights were tuned on two thirds of the sample and of the guard list (every third entry is held out), so the held-out
+  row is the fairer number. The sample is small: one typo is about one point. It is a precision-for-recall trade-off, not a net
+  gain in every class: a word of up to six letters now needs a surer fix (threshold 0.20 to 0.23), so short rare Hinglish words
+  are fixed a little less often, and omissions and neighbour-key insertions are net negative as classes.
+  A second trade-off: in a field that capitalises every word (not a person-name field), the automatic capital is read like a
+  sentence start, so a rare name typed there can be changed into a common word. A probe of 30 names changed 4: Sagar to Sugar,
+  Meera to Meets, Bjorn to Born and Karan to Karen. Person-name fields have autocorrect off, and a capital you chose with shift in
+  the middle of a sentence is kept.
+- Languages: `LanguageBenchmark` (opt-in, see above) types seeded slips of each dictionary's 1,500 most frequent words of 4 to 12
+  letters, with the engine built as it ships (the language's own layout, accent search and lowercasing). Across the 15 languages
+  it scores top-1 86.4% (Norwegian) to 91.7% (Polish) and top-3 96.7% (Danish) to 98.3% (Polish), English 88.0% and 97.3%, and
+  autocorrect applies the right fix on 77.7% to 84.3% of the slips. Accent-dropped spellings (top-1 / top-3) are best in Spanish
+  and Turkish (100 / 100) and weakest in Danish (91 / 95) and Norwegian (93 / 96). An earlier version of this test built the
+  engine without its language, so figures written before 2026-12-05 evening read lower; `tools/LANGUAGES.md` has the table.
+  On held-out Tatoeba sentences the next-word table has the real next word among its three 21.6% to 28.5% of the time, and
+  Turkish (86.6% of words known) and Finnish (84.6%) are the weakest dictionaries. Tatoeba is short everyday sentences, so these
+  numbers say little about longer or formal text.
 - Glide on real swipes (opt-in, needs the "How We Swipe" dataset converted with `tools/glide_dataset.py`):
   `GLIDE_DATASET=/path ./gradlew :app:testDebugUnitTest --tests '*GlideRealSwipeBenchmark*'`.
   Held-out result when it was tuned: top-1 84.3%, top-3 93.6% (traces were filtered to swipes near the right letters).
@@ -90,15 +195,30 @@ keyboard that is already open, not only on the next field.
 ## Rules for this repo
 
 - No runtime dependencies beyond the Kotlin stdlib. Size and startup time are the product.
-- No `INTERNET` permission, and app data is excluded from cloud backup and device transfer.
+- No `INTERNET` permission (only `VIBRATE`, for the key buzz), and app data (learned words, text shortcuts, pinned clips,
+  settings) is excluded from cloud backup and device transfer.
+- Clipboard text lives in memory; only pinned clips reach disk, and copied text is kept out of logs.
+- Every look and accent passes the contrast bars in `ThemeTest`.
+- A language is data: its entry in `engine/Language.kt` plus `dict/<id>.bin` (and `<id>.next.bin`); it is offered only when the
+  word list is shipped.
 - No GPL code, so it stays publishable if that ever changes.
 - No Apple assets: no SF font, icons or sounds, and the name must not mention iOS or Apple.
 
 ## Licences
 
-Data sources and licences are listed in [`NOTICE`](NOTICE) and shown in the settings screen (Licences), each with its
-licence link and what was changed: the AOSP word list (Apache-2.0), Tatoeba (CC BY 2.0 FR), COMI-LINGUA (CC BY 4.0),
-Unicode emoji data (Unicode License v3) and Inter (SIL OFL 1.1, subset; full text in `app/src/main/assets/fonts/OFL.txt`).
+Data sources and licences are listed in [`NOTICE`](NOTICE). The About card in Settings shows the credits (word lists, next-word
+data, Hinglish data, emoji names, typeface), each with its licence link and what was changed. In short:
+
+- AOSP LatinIME word lists (Apache-2.0) for English and the 14 other languages (`NOTICE` entries 1 and 7; the licence text is in
+  `licenses/Apache-2.0.txt`). The autocorrect edit costs in `engine/TypingCost.kt` are adapted from LatinIME's scoring
+  parameters (same project and licence).
+- Tatoeba sentences (CC BY 2.0 FR) for the next-word tables of English and the 14 other languages, for the English pairs in the
+  Hinglish table, and for words those lists add (entries 2, 7 and 8). Only word and word-pair counts are kept; no sentences are
+  in the app.
+- COMI-LINGUA by LingoIITGN (CC BY 4.0) for the Hinglish words and next-word table, merged with the English list and pairs above
+  (entry 5).
+- Unicode emoji data (Unicode License v3) and Inter (SIL OFL 1.1, subset; full text in `app/src/main/assets/fonts/OFL.txt`).
+- The "How We Swipe" dataset (MIT) only to tune and measure glide typing; it is not in the repo or the app (entry 4).
 
 ## Try it on the emulator
 
