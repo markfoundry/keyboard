@@ -164,6 +164,8 @@ class KeyboardService : InputMethodService() {
             override fun onShift() = controller.onShift()
             override fun onDelete(byWord: Boolean) = controller.onDelete(byWord)
             override fun onCursorMove(steps: Int) = controller.onCursorMove(steps)
+            override fun onCursorMoveLines(lines: Int) = controller.onCursorMoveLines(lines)
+            override fun onShiftHold(held: Boolean) = controller.onShiftHold(held)
             override fun onSuggestion(slot: Int) = controller.onSuggestion(slot)
             override fun onEmoji(text: String) { controller.onEmoji(text); remember(text) }
             override fun onEmojiSearch(active: Boolean) = controller.onEmojiSearch(active)
@@ -253,7 +255,7 @@ class KeyboardService : InputMethodService() {
         override fun commit(text: String) { ic?.commitText(text, 1) }
         override fun deleteBefore(n: Int) { ic?.deleteSurroundingText(n, 0) }
         override fun backspace() = sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
-        override fun textBefore(n: Int): String = ic?.getTextBeforeCursor(n, 0)?.toString() ?: ""
+        override fun textBefore(n: Int): String? = ic?.getTextBeforeCursor(n, 0)?.toString()
         override fun enter() = sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
         override fun action(id: Int) { ic?.performEditorAction(id) }
         override fun capsMode(): Int {
@@ -264,6 +266,10 @@ class KeyboardService : InputMethodService() {
         override fun moveCursor(steps: Int) {
             val code = if (steps < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
             repeat(Math.abs(steps)) { sendDownUpKeyEvents(code) }
+        }
+        override fun moveCursorLines(lines: Int) {
+            val code = if (lines < 0) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN
+            repeat(Math.abs(lines)) { sendDownUpKeyEvents(code) }
         }
         override fun batch(block: () -> Unit) {
             ic?.beginBatchEdit()

@@ -17,7 +17,14 @@ import com.markfoundry.keyboard.ui.Shift
  * The word being typed is committed to the field as it goes (no underlined composing text). [word] is our own copy of
  * it, kept in step with the field and re-read from the field whenever the cursor moves under us. [prevWord] and
  * [atSentenceStart] describe what came before it, for next-word prediction.
- * Everything here runs on the main thread; only lookups are handed to [Scheduler.background].
+ *
+ * Threads: every method and all state here belong to the main thread. Only lookups run in [Scheduler.background],
+ * and they touch nothing of ours except the two sequence numbers marked volatile. [suggester] and [glide] are asked
+ * for inside the background block, when the lookup really runs, so a language switch is never answered by the old
+ * language; both must therefore be safe to call from any thread.
+ *
+ * Order: a glided word is typed when its match comes back from the worker. Keys pressed in between wait in [held]
+ * and run right after it, so the word always lands before them.
  */
 class InputController(
     private val editor: Editor,
@@ -31,16 +38,26 @@ class InputController(
     private val replacements: TextReplacements = TextReplacements(null),
 ) {
     /**
-     * What Delete puts back. [punct] is a smart punctuation change, which swaps characters and leaves the word alone.
+     * What Delete puts back. [replacement] and [boundary] are exactly what went into the field. [punct] is a smart
+     * punctuation change, which swaps characters and leaves the word alone.
      * [learn] is false for a text replacement: taking one back says nothing about whether the shortcut is a word.
      */
     private class Undo(
         val original: String, val replacement: String, val boundary: String, val punct: Boolean = false, val learn: Boolean = true,
     )
 
+    /** What a space will put in place of the word being typed. A [phrase] is the user's own text and goes in untouched. */
+    private class Fix(val text: String, val phrase: Boolean)
+
+    /** The word a glide just typed ([lead] is the space it added before it) and the matcher's other readings of the path. */
+    private class GlideFix(val lead: String, val text: String, val alts: List<String>)
+
     private var field = FieldConfig.PLAIN
     var shift = Shift.OFF
         private set
+    /** A finger is resting on shift while another types: capitals until it lifts, whatever [shift] was before. */
+    private var shiftHeld = false
+    private var shiftBeforeHold = Shift.OFF
 
     private val word = StringBuilder()
     private var prevWord: String? = null
@@ -60,12 +77,26 @@ class InputController(
     private var selStart = -1
     private var selActive = false
     private val expected = ArrayDeque<Int>()
+    // Apps may never report an edit, or refuse it. Once typing pauses the word is checked against the field.
+    private var lastEditAt = 0L
+    private var lastBackspaceAt = 0L
+    private var reconcileArmed = false
 
     private val slotTexts = arrayOfNulls<String>(3)
     private var literalSlot = -1
+    private var literalLearns = false
+    private var verbatimSlot = -1
+    private val altSlot = BooleanArray(3)
 
-    private var glideSeq = 0
+    /** Bumped on the main thread only; the worker reads them to skip lookups nobody is waiting for any more. */
+    @Volatile private var suggestSeq = 0
+    @Volatile private var progressSeq = 0
     private var glideActive = false
+    /** The glide whose match is still on the worker (0 when none), and the keys waiting behind it. */
+    private var pendingGlide = 0
+    private var glideIds = 0
+    private val held = ArrayDeque<() -> Unit>()
+    private var glideFix: GlideFix? = null
 
     private var emojiSearch = false
     private val emojiQuery = StringBuilder()
@@ -76,8 +107,9 @@ class InputController(
     // ------------------------------------------------------------------ lifecycle
 
     /**
-     * [restarting] is the same field coming back (apps do this constantly): an open emoji search stays open and caps
-     * lock stays on. A new field drops the search silently, because the view resets its own page, and with it the search, when it changes field.
+     * [restarting] is the same field coming back (apps do this constantly): an open emoji search stays open, caps
+     * lock stays on and a glided word still on its way is still typed. A new field drops the search silently, because
+     * the view resets its own page, and with it the search, when it changes field.
      */
     fun startInput(config: FieldConfig, selStart: Int, selEnd: Int, restarting: Boolean = false) {
         field = config
@@ -87,19 +119,27 @@ class InputController(
         lastResult = null
         lastKeyWasSpace = false
         spaceAfterPick = false
-        glideSeq++
+        glideFix = null
+        progressSeq++
         glideActive = false
+        if (!restarting) {
+            // Whatever was on its way belonged to the other field.
+            pendingGlide = 0
+            held.clear()
+            shiftHeld = false
+        }
         expected.clear()
         cursor = if (selStart >= 0 && selEnd >= 0) selStart else -1
         this.selStart = minOf(selStart, selEnd)
         selActive = selStart >= 0 && selEnd >= 0 && selStart != selEnd
         if (!restarting) clearEmojiSearch()
-        if (!(restarting && shift == Shift.LOCK)) setShift(Shift.OFF) // caps lock outlives an app restarting input mid-word
+        // Caps lock, and a finger resting on shift, outlive an app restarting input mid-word.
+        if (!(restarting && (shift == Shift.LOCK || shiftHeld))) setShift(Shift.OFF)
         resync()
         refreshShift()
         updateSuggestions()
         // The app's text connection may not be ready yet when a field opens (seen on Samsung / Android 17), in which
-        // case the reads above came back empty. Look again once the first update arrives or a moment later.
+        // case the reads above failed. Look again once the first update arrives or a moment later.
         needsStartupCheck = true
         scheduler.mainDelayed(STARTUP_RECHECK_MS) { startupCheck() }
     }
@@ -117,17 +157,42 @@ class InputController(
     }
 
     /**
+     * The user changed a typing setting while this field is open. Nothing typed is lost: the word is read again under
+     * the new rules.
+     */
+    fun updateConfig(config: FieldConfig) {
+        if (config == field) return
+        field = config
+        undo = null
+        lastResult = null
+        glideFix = null
+        if (!config.glide) { progressSeq++; glideActive = false }
+        if (!config.autoCap && shift == Shift.ONCE && !shiftHeld) setShift(Shift.OFF) // an automatic capital that is no longer wanted
+        reread()
+    }
+
+    /**
      * The keyboard view was made again (rotation, dark mode) and knows nothing: an open emoji search is dropped, and
      * shift and the suggestions are sent to it again.
      */
     fun onNewView() {
         clearEmojiSearch()
+        if (shiftHeld) { // the finger that held shift was on the old view
+            shiftHeld = false
+            shift = if (shiftBeforeHold == Shift.LOCK) Shift.LOCK else Shift.OFF
+        }
         ui.setShift(shift)
         updateSuggestions()
     }
 
-    /** The dictionary finished loading after the field was already open. */
-    fun onEngineReady() = updateSuggestions()
+    /**
+     * The word engine changed under us: the dictionary finished loading, the language was switched, or the learned
+     * words were wiped. Nothing looked up before this may be shown or used.
+     */
+    fun onEngineReady() {
+        lastResult = null
+        updateSuggestions()
+    }
 
     /** The app told us where the cursor is. */
     fun onUpdateSelection(newStart: Int, newEnd: Int) {
@@ -146,6 +211,7 @@ class InputController(
         selStart = minOf(newStart, newEnd)
         selActive = newStart != newEnd
         undo = null
+        glideFix = null
         lastKeyWasSpace = false
         spaceAfterPick = false
         resync()
@@ -155,26 +221,37 @@ class InputController(
 
     // ------------------------------------------------------------------ keys
 
+    /** True when [key] has to wait for a glided word that is not typed yet; it runs as soon as the word is in. */
+    private fun hold(key: () -> Unit): Boolean {
+        if (pendingGlide == 0) return false
+        if (held.size < MAX_HELD) held.addLast(key)
+        return true
+    }
+
     fun onText(raw: String) {
+        if (hold { onText(raw) }) return
         needsStartupCheck = false
         if (emojiSearch) { searchType(raw); return }
+        glideFix = null
         val smart = spaceAfterPick
         spaceAfterPick = false
-        val text = if (shift != Shift.OFF && raw.length == 1) raw.uppercase() else raw // ".com" stays as it is
+        val text = if ((shift != Shift.OFF || shiftHeld) && raw.length == 1) raw.uppercase() else raw // ".com" stays as it is
         lastKeyWasSpace = false
-        val edit = if (field.smartPunct && SmartPunctuation.handles(text)) SmartPunctuation.convert(text, editor.textBefore(2)) else null
+        val edit = if (field.smartPunct && SmartPunctuation.handles(text)) SmartPunctuation.convert(text, before(2)) else null
         if (!trackWord) {
             if (edit != null && edit.delete > 0) deleteBefore(edit.delete)
             commit(edit?.text ?: text)
             undo = edit?.let(::punctUndo)
-            if (shift == Shift.ONCE) setShift(Shift.OFF)
+            consumeShift()
             return
         }
         if (isWordPart(text)) {
-            word.append(SmartPunctuation.straighten(text))
+            // Typed over a selection, the letter may have joined whatever stood before the selection.
+            val overSelection = selActive
             commit(edit?.text ?: text)
+            if (overSelection) resync() else word.append(SmartPunctuation.straighten(text))
             undo = edit?.let(::punctUndo)
-            if (shift == Shift.ONCE) setShift(Shift.OFF)
+            consumeShift()
             updateSuggestions()
         } else {
             boundary(text, smart, edit)
@@ -182,12 +259,14 @@ class InputController(
     }
 
     fun onSpace() {
+        if (hold { onSpace() }) return
         needsStartupCheck = false
         spaceAfterPick = false
         if (emojiSearch) { emojiQuery.append(' '); refreshEmojiSearch(); return }
+        glideFix = null
         val now = clock()
         if (field.doubleSpace && lastKeyWasSpace && now - lastSpaceAt < DOUBLE_SPACE_MS && word.isEmpty()) {
-            val before = editor.textBefore(2)
+            val before = before(2)
             if (before.length == 2 && before[1] == ' ' && (before[0].isLetterOrDigit() || before[0] in ")]}\"'”’")) {
                 editor.batch { deleteBefore(1); commit(". ") }
                 undo = null
@@ -205,9 +284,11 @@ class InputController(
     }
 
     fun onReturn() {
+        if (hold { onReturn() }) return
         needsStartupCheck = false
         spaceAfterPick = false
         if (emojiSearch) { leaveEmojiSearch(); return }
+        glideFix = null
         lastKeyWasSpace = false
         finishWord("")
         undo = null
@@ -217,6 +298,7 @@ class InputController(
             editor.enter()
             if (cursor >= 0) own((if (selActive) selStart else cursor) + 1)
         }
+        edited()
         prevWord = null
         atSentenceStart = true
         refreshShift()
@@ -224,6 +306,7 @@ class InputController(
     }
 
     fun onShift() {
+        if (hold { onShift() }) return
         val now = clock()
         val next = when {
             shift == Shift.LOCK -> Shift.OFF
@@ -235,65 +318,122 @@ class InputController(
         setShift(next)
     }
 
+    /**
+     * Shift held down like on a real keyboard. [down] true arrives with the first character typed while a finger
+     * rests on shift: capitals from then on. False arrives when that finger lifts: caps lock comes back if it was on,
+     * anything else is over (the one capital an automatic or tapped shift promised has been typed).
+     */
+    fun onShiftHold(down: Boolean) {
+        if (hold { onShiftHold(down) }) return
+        if (down) {
+            if (shiftHeld) return
+            shiftHeld = true
+            shiftBeforeHold = shift
+            if (shift == Shift.OFF) setShift(Shift.ONCE)
+        } else if (shiftHeld) {
+            shiftHeld = false
+            setShift(if (shiftBeforeHold == Shift.LOCK) Shift.LOCK else Shift.OFF)
+            refreshShift()
+        }
+    }
+
     fun onDelete(byWord: Boolean) {
+        if (hold { onDelete(byWord) }) return
         needsStartupCheck = false
         spaceAfterPick = false
         if (emojiSearch) {
             if (emojiQuery.isEmpty()) leaveEmojiSearch() else { emojiQuery.setLength(emojiQuery.length - 1); refreshEmojiSearch() }
             return
         }
+        glideFix = null
         lastKeyWasSpace = false
         val u = undo
-        if (u != null && !byWord) { revert(u); return }
         undo = null
+        if (u != null && !byWord) {
+            if (fieldEndsWith(u.replacement + u.boundary)) { revert(u); return }
+            resync() // what we meant to take back is not before the cursor any more: an ordinary delete, from what is there
+        }
         if (byWord) { deleteWord(); return }
         val hadWord = word.isNotEmpty()
         editor.backspace()
+        lastBackspaceAt = clock()
         if (cursor >= 0) own(if (selActive) selStart else maxOf(0, cursor - 1))
+        edited()
         if (hadWord) word.setLength(word.length - 1) else resync()
         if (word.isEmpty()) refreshShift()
         updateSuggestions()
     }
 
     fun onCursorMove(steps: Int) {
-        undo = null
-        lastKeyWasSpace = false
-        spaceAfterPick = false
+        if (hold { onCursorMove(steps) }) return
+        cursorMoving()
         editor.moveCursor(steps)
     }
 
+    /** The trackpad moved up or down; negative is up. */
+    fun onCursorMoveLines(lines: Int) {
+        if (lines == 0 || hold { onCursorMoveLines(lines) }) return
+        cursorMoving()
+        editor.moveCursorLines(lines)
+    }
+
+    private fun cursorMoving() {
+        undo = null
+        glideFix = null
+        lastKeyWasSpace = false
+        spaceAfterPick = false
+    }
+
     fun onSuggestion(slot: Int) {
+        if (pendingGlide != 0) return // the bar is about to change under the finger
         val picked = slotTexts.getOrNull(slot) ?: return
         needsStartupCheck = false
+        if (altSlot[slot]) { replaceGlide(picked); return }
+        glideFix = null
         val typed = word.toString()
+        if (typed.isNotEmpty() && !wordInField(typed)) {
+            // The word this bar was made for is not before the cursor any more. Replace nothing; show what is there.
+            reread()
+            return
+        }
         undo = null
         lastKeyWasSpace = false
-        if (field.learn && slot == literalSlot && isLearnable(typed)) user.learn(typed.lowercase(), 2)
+        if (field.learn && slot == literalSlot && literalLearns && isLearnable(typed)) user.learn(typed.lowercase(), 2)
         val text = if (typed.isEmpty()) withShift(picked) else picked
+        val shown = if (slot == verbatimSlot) text else display(text)
         editor.batch {
-            if (word.isNotEmpty()) deleteBefore(word.length)
-            commit("${display(text)} ")
+            if (typed.isNotEmpty()) deleteBefore(typed.length)
+            commit("$shown ")
         }
-        if (typed.isEmpty() && shift == Shift.ONCE) setShift(Shift.OFF)
+        if (typed.isEmpty()) consumeShift()
+        if (slot != verbatimSlot) notePair(text)
         word.clear()
-        prevWord = text.lowercase()
-        atSentenceStart = false
+        contextAfter(text)
         spaceAfterPick = true
+        refreshShift()
         updateSuggestions()
     }
 
     // ------------------------------------------------------------------ word handling
 
+    /**
+     * Digits, "_" and "@" belong to the word they are typed in ("h3llo", "user_name", "@handle"): such a token is
+     * kept whole, and because it is not a plain word it is never autocorrected or learned.
+     */
+    private fun isTokenChar(c: Char) = c.isLetterOrDigit() || c == '_' || c == '@'
+
     private fun isWordPart(text: String) =
-        text.isNotEmpty() && (text.all { it.isLetter() } || (text.length == 1 && SmartPunctuation.isApostrophe(text[0]) && word.isNotEmpty()))
+        text.isNotEmpty() && (text.all(::isTokenChar) || (text.length == 1 && SmartPunctuation.isApostrophe(text[0]) && word.isNotEmpty()))
+
+    /** Letters and apostrophes only: the words autocorrect and learning apply to. */
+    private fun isPlainWord(w: String) = w.isNotEmpty() && w.all { it.isLetter() || it == '\'' }
 
     private fun punctUndo(e: SmartPunctuation.Edit) = Undo(e.straight, e.text, "", punct = true)
 
     /** A word as it goes into the field: curly apostrophes when smart punctuation is on. Lookups keep straight ones. */
     private fun display(w: String) = if (field.smartPunct) SmartPunctuation.curl(w) else w
 
-    private fun isLearnable(w: String) =
-        w.length >= 2 && w.all { it.isLetter() || it == '\'' } && !w.endsWith("'")
+    private fun isLearnable(w: String) = w.length >= 2 && isPlainWord(w) && !w.endsWith("'")
 
     private fun withShift(text: String) = when (shift) {
         Shift.ONCE -> text.replaceFirstChar { it.uppercaseChar() }
@@ -301,12 +441,39 @@ class InputController(
         else -> text
     }
 
+    private fun capLike(typed: String, text: String) = if (typed[0].isUpperCase()) text.replaceFirstChar(Char::uppercaseChar) else text
+
+    /** A lookup on the main thread, for the moment a word is finished before its suggestions came back. */
+    private fun lookup(w: String): Result? =
+        try { suggester()?.suggest(w, prevWord, atSentenceStart) } catch (e: Exception) { null }
+
+    /** The user's own shortcut for [typed], if this field types them out. Comes before autocorrect. */
+    private fun phraseFix(typed: String): Fix? {
+        val core = typed.trimEnd('\'')
+        if (!field.textReplace || core.isEmpty() || typed == keepAsTyped) return null
+        return replacements.lookup(core)?.let { Fix(capLike(core, it), true) }
+    }
+
     /**
-     * A space, punctuation or digit: finish the current word (autocorrect), then insert the character, or what smart
-     * punctuation turns it into ([edit]).
+     * What autocorrect will turn [typed] into at the next space, given the engine's [result] for it; null when it
+     * stays as typed. The bar and the space key both ask here, so the bold suggestion is always what space will do.
+     */
+    private fun correctionFix(typed: String, result: Result?): Fix? {
+        val core = typed.trimEnd('\'')
+        if (!field.autocorrect || typed == keepAsTyped || !isPlainWord(core)) return null
+        val r = result?.takeIf { it.typed == core }
+        r?.autocorrect?.let { return Fix(it, false) }
+        // Two words run together ("helloworld"): the engine proposes a split only when no single word fits as well.
+        r?.split?.let { (a, b) -> return Fix(capLike(core, "$a $b"), false) }
+        return Suggester.fixStandaloneI(core).takeIf { it != core }?.let { Fix(it, false) }
+    }
+
+    /**
+     * A space, punctuation or an emoji: finish the current word (autocorrect), then insert the character, or what
+     * smart punctuation turns it into ([edit]).
      */
     private fun boundary(text: String, smartSpace: Boolean = false, edit: SmartPunctuation.Edit? = null) {
-        if (smartSpace && text.length == 1 && text[0] in SMART_SPACE_CHARS && word.isEmpty() && editor.textBefore(1) == " ") {
+        if (smartSpace && text.length == 1 && text[0] in SMART_SPACE_CHARS && word.isEmpty() && before(1) == " ") {
             deleteBefore(1)
         }
         if (edit != null && edit.delete > 0) deleteBefore(edit.delete) // "--" and "..." follow no word, so none is pending
@@ -316,7 +483,7 @@ class InputController(
         word.clear()
         keepAsTyped = null
         when {
-            text == " " -> if (finished.isNotEmpty()) { prevWord = finished.substringAfterLast(' ').lowercase(); atSentenceStart = false }
+            text == " " -> if (finished.isNotEmpty()) contextAfter(finished)
             text.length == 1 && text[0] in SENTENCE_END -> { prevWord = null; atSentenceStart = true }
             else -> { prevWord = null; atSentenceStart = false }
         }
@@ -324,81 +491,147 @@ class InputController(
         updateSuggestions()
     }
 
+    /** What comes before the cursor once [committed] and a space are in: its last word, or a new sentence ("On my way! "). */
+    private fun contextAfter(committed: String) {
+        prevWord = null
+        atSentenceStart = false
+        parseContext("$committed ")
+    }
+
     /** Applies autocorrect and learning to the word being typed and inserts [boundary] after it. Returns the final word. */
-    private fun finishWord(boundary: String): String {
+    private fun finishWord(boundary: String, mayReread: Boolean = true): String {
         val typed = word.toString()
         if (typed.isEmpty()) {
             undo = null
             if (boundary.isNotEmpty()) commit(boundary)
             return ""
         }
+        // Our copy of the word can be wrong: the user moved the cursor and the app never said so, or the field refused
+        // a character. Never replace or learn from a word that is not really there: read it again, once.
+        val inField = wordInField(typed)
+        if (!inField && mayReread) {
+            resync()
+            lastResult = null
+            return finishWord(boundary, mayReread = false)
+        }
         // A trailing apostrophe closes a quote ('yo'): look the word up without it and keep it after the word.
         val core = typed.trimEnd('\'')
         val tail = typed.substring(core.length)
-        // The user's own shortcuts come before autocorrect, and the phrase goes in exactly as they wrote it.
-        val phrase = if (field.textReplace && typed != keepAsTyped && core.isNotEmpty()) {
-            replacements.lookup(core)?.let { if (core[0].isUpperCase()) it.replaceFirstChar(Char::uppercaseChar) else it }
+        var fix = if (inField) phraseFix(typed) else null
+        val result = if (inField && fix == null && isPlainWord(core) && (field.autocorrect || field.learn)) {
+            lastResult?.takeIf { it.typed == core } ?: lookup(core)
         } else null
-        val s = suggester()
-        val result = if (phrase == null && s != null && core.isNotEmpty() && (field.autocorrect || field.learn)) {
-            lastResult?.takeIf { it.typed == core } ?: s.suggest(core, prevWord, atSentenceStart)
-        } else null
-        var replacement: String? = phrase
-        if (phrase == null && field.autocorrect && typed != keepAsTyped && core.isNotEmpty()) {
-            replacement = result?.autocorrect
-            // Two words run together ("helloworld"): the engine proposes a split only when no single word fits as well.
-            if (replacement == null) result?.split?.let { (a, b) ->
-                replacement = "$a $b".let { if (core[0].isUpperCase()) it.replaceFirstChar(Char::uppercaseChar) else it }
-            }
-            if (replacement == null) Suggester.fixStandaloneI(core).let { if (it != core) replacement = it }
-        }
-        if (field.learn && result != null && !result.typedValid && replacement == null && isLearnable(core)) {
+        if (inField && fix == null) fix = correctionFix(typed, result)
+        if (result != null && fix == null && field.learn && !result.typedValid && isLearnable(core) &&
+            (typed == keepAsTyped || !hasStrongCandidate(core, result))
+        ) {
             user.learn(core.lowercase())
         }
-        val fix = replacement?.let { it + tail }
-        val shown = if (phrase != null) phrase + display(tail) else fix?.let(::display)
+        val f = fix
+        if (f != null && !f.phrase) notePair(f.text) else if (f == null && result?.typedValid == true) notePair(core)
+        val shown = f?.let { (if (it.phrase) it.text else display(it.text)) + display(tail) }
         editor.batch {
             if (shown != null) { deleteBefore(typed.length); commit(shown + boundary) }
             else if (boundary.isNotEmpty()) commit(boundary)
         }
-        undo = if (shown != null && boundary.isNotEmpty()) Undo(typed, shown, boundary, learn = phrase == null) else null
-        return fix ?: typed
+        undo = if (f != null && shown != null && boundary.isNotEmpty()) Undo(typed, shown, boundary, learn = !f.phrase) else null
+        return f?.let { it.text + tail } ?: typed
+    }
+
+    /**
+     * A typo must not become a word just because it was typed twice. When the engine has a correction it trusts, or a
+     * suggestion one slip of the finger away, the word is only learned when the user says so: by picking it from the
+     * bar or by taking the autocorrect back.
+     */
+    private fun hasStrongCandidate(core: String, r: Result): Boolean {
+        if (r.autocorrect != null || r.split != null) return true
+        val key = core.lowercase()
+        return r.items.any { isOneSlipAway(key, it.lowercase()) }
+    }
+
+    /** One letter wrong, missing or extra, or two neighbours swapped. A longer word that merely starts with [typed] is a completion, not a fix. */
+    private fun isOneSlipAway(typed: String, other: String): Boolean {
+        if (typed == other || Math.abs(typed.length - other.length) > 1) return false
+        if (other.length > typed.length && other.startsWith(typed)) return false
+        var i = 0
+        while (i < typed.length && i < other.length && typed[i] == other[i]) i++
+        var a = typed.length
+        var b = other.length
+        while (a > i && b > i && typed[a - 1] == other[b - 1]) { a--; b-- }
+        val left = a - i
+        val right = b - i
+        return left + right <= 1 || (left == 1 && right == 1) ||
+            (left == 2 && right == 2 && typed[i] == other[i + 1] && typed[i + 1] == other[i])
+    }
+
+    /** The user's own word pairs: [next] was really written after [prevWord]. */
+    private fun notePair(next: String) {
+        val prev = prevWord ?: return
+        if (!field.learn || !isPlainWord(prev) || !isPlainWord(next)) return
+        user.noteNext(prev, next.lowercase())
     }
 
     /** Delete right after an autocorrect (or a glided word) puts things back, and the keyboard learns the user meant it. */
     private fun revert(u: Undo) {
-        undo = null
         editor.batch {
             deleteBefore(u.replacement.length + u.boundary.length)
             if (u.original.isNotEmpty()) commit(if (u.punct) u.original else display(u.original))
         }
-        word.clear()
-        if (u.punct) {
-            resync()
-        } else if (u.original.isNotEmpty()) {
-            word.append(u.original)
+        resync() // also brings back the word before it, which the corrected word had replaced as context
+        if (!u.punct && u.original.isNotEmpty()) {
+            if (word.isEmpty()) word.append(u.original) // the field could not be read
             keepAsTyped = u.original
-            if (u.learn && field.learn && isLearnable(u.original) && suggester()?.suggest(u.original)?.typedValid == false) {
+            if (u.learn && field.learn && isLearnable(u.original) && lookup(u.original)?.typedValid == false) {
                 user.learn(u.original.lowercase(), 2)
             }
-        } else {
-            resync()
         }
         updateSuggestions()
     }
 
     private fun deleteWord() {
-        val before = editor.textBefore(48)
+        val before = before(48)
         var i = before.length
         while (i > 0 && before[i - 1].isWhitespace()) i--
         while (i > 0 && !before[i - 1].isWhitespace()) i--
         if (i < before.length && before[i].isLowSurrogate()) i++ // the look back began in the middle of an emoji
         val n = (before.length - i).coerceAtLeast(1)
         deleteBefore(n)
-        word.clear()
+        reread()
+    }
+
+    private fun reread() {
         resync()
         refreshShift()
         updateSuggestions()
+    }
+
+    /** The field before the cursor, or "" when it cannot be read. For callers that only act on what they find. */
+    private fun before(n: Int): String = editor.textBefore(n) ?: ""
+
+    /**
+     * The field before the cursor, or null when the read failed. An empty answer while the cursor is known to be past
+     * the start is a failed read too (a connection that is not ready says "" on some phones).
+     */
+    private fun readBefore(n: Int): String? {
+        val text = editor.textBefore(n) ?: return null
+        return if (text.isEmpty() && cursor > 0) null else text
+    }
+
+    /** Whether [text] is really what stands before the cursor (apostrophes straight or curly). */
+    private fun fieldEndsWith(text: String): Boolean {
+        val read = editor.textBefore(text.length) ?: return false
+        return SmartPunctuation.straighten(read) == SmartPunctuation.straighten(text)
+    }
+
+    /**
+     * Whether our copy of the word being typed matches the field. Backspace travels as a key event, which the app
+     * handles in its own time, so right after one the field may still show the deleted character: then our copy,
+     * which already left it out, is the one to trust.
+     */
+    private fun wordInField(typed: String): Boolean {
+        if (fieldEndsWith(typed)) return true
+        val sinceBackspace = clock() - lastBackspaceAt
+        return sinceBackspace in 0 until KEY_EVENT_SETTLE_MS
     }
 
     /** Re-reads the word under the cursor, and what came before it, from the field. Skipped where we never look. */
@@ -407,7 +640,15 @@ class InputController(
         prevWord = null
         atSentenceStart = false
         if (selActive || !trackWord) return
-        val before = editor.textBefore(60)
+        val before = readBefore(60)
+        // Nothing could be read: only the very start of the field is known to begin a sentence.
+        if (before == null) atSentenceStart = cursor == 0 else applyRead(before)
+    }
+
+    private fun applyRead(before: String) {
+        word.clear()
+        prevWord = null
+        atSentenceStart = false
         var i = before.length
         while (i > 0 && isWordChar(before, i - 1)) i--
         word.append(SmartPunctuation.straighten(before.substring(i)))
@@ -415,7 +656,7 @@ class InputController(
     }
 
     private fun isWordChar(s: String, at: Int) =
-        s[at].isLetter() || (SmartPunctuation.isApostrophe(s[at]) && at >= 1 && s[at - 1].isLetter())
+        isTokenChar(s[at]) || (SmartPunctuation.isApostrophe(s[at]) && at >= 1 && isTokenChar(s[at - 1]))
 
     /** [rest] is everything before the current word. */
     private fun parseContext(rest: String) {
@@ -449,11 +690,52 @@ class InputController(
     private fun commit(text: String) {
         editor.commit(text)
         if (cursor >= 0) own((if (selActive) selStart else cursor) + text.length)
+        edited()
     }
 
     private fun deleteBefore(n: Int) {
         editor.deleteBefore(n)
         if (cursor >= 0) own(cursor - n)
+        edited()
+    }
+
+    /** We changed the field: once typing has paused, check that it took the change the way we think it did. */
+    private fun edited() {
+        lastEditAt = clock()
+        if (reconcileArmed) return
+        reconcileArmed = true
+        scheduler.mainDelayed(RECONCILE_MS) { reconcileWhenQuiet() }
+    }
+
+    private fun reconcileWhenQuiet() {
+        val wait = RECONCILE_MS - (clock() - lastEditAt)
+        if (wait > 0 && wait <= RECONCILE_MS) { scheduler.mainDelayed(wait) { reconcileWhenQuiet() }; return }
+        reconcileArmed = false
+        reconcile()
+    }
+
+    /**
+     * Typing has paused. Cursor reports we still wait for will not come (some apps never send them, and a field that
+     * refuses a character has nothing to report), and left in place they would swallow a real cursor move to the same
+     * spot later. The word itself is compared with the field, in case an edit was refused.
+     */
+    private fun reconcile() {
+        expected.clear()
+        if (pendingGlide != 0 || emojiSearch || selActive || !trackWord) return
+        val before = readBefore(60) ?: return
+        val hadWord = word.toString()
+        val hadPrev = prevWord
+        val hadStart = atSentenceStart
+        applyRead(before)
+        if (word.toString() != hadWord) {
+            undo = null
+            glideFix = null
+            lastResult = null
+            refreshShift()
+            updateSuggestions()
+        } else if (prevWord != hadPrev || atSentenceStart != hadStart) {
+            updateSuggestions()
+        }
     }
 
     // ------------------------------------------------------------------ shift
@@ -463,16 +745,25 @@ class InputController(
         ui.setShift(state)
     }
 
-    /** Auto-capital: shift turns on at the start of a sentence unless caps lock is on. */
+    /** A capital was typed: a single shift is used up, unless a finger is still holding the key. */
+    private fun consumeShift() {
+        if (shift == Shift.ONCE && !shiftHeld) setShift(Shift.OFF)
+    }
+
+    /** Auto-capital: shift turns on at the start of a sentence unless caps lock is on or shift is being held. */
     private fun refreshShift() {
-        if (shift == Shift.LOCK || !field.autoCap) return
+        if (shift == Shift.LOCK || shiftHeld || !field.autoCap) return
         val want = editor.capsMode() != 0 || (field.capSentences && atSentenceBoundary())
         setShift(if (want) Shift.ONCE else Shift.OFF)
     }
 
-    /** Our own answer to "is this the start of a sentence?", used when the app's cap-mode answer is missing. */
+    /**
+     * Our own answer to "is this the start of a sentence?", used when the app's cap-mode answer is missing. A read
+     * that fails proves nothing, so it never counts as a start; position zero always does.
+     */
     private fun atSentenceBoundary(): Boolean {
-        val before = editor.textBefore(8)
+        if (cursor == 0 && !selActive) return true
+        val before = readBefore(8) ?: return false
         if (before.isEmpty() || before.last() == '\n') return true
         var i = before.length
         while (i > 0 && before[i - 1] == ' ') i--
@@ -482,57 +773,99 @@ class InputController(
     // ------------------------------------------------------------------ suggestion bar
 
     private fun updateSuggestions() {
+        val seq = ++suggestSeq // whatever is still being looked up is out of date from here on
         if (emojiSearch) return
         if (!field.suggest) { clearBar(); return }
-        val s = suggester()
-        if (s == null) { clearBar(); return }
         val typed = word.toString()
         val prev = prevWord
         val start = atSentenceStart
         scheduler.background {
-            val r = s.suggest(typed, prev, start)
-            scheduler.main { if (!glideActive && !emojiSearch && word.toString() == typed) { lastResult = r; publish(r) } }
+            if (seq != suggestSeq) return@background
+            // Asked for here, not when the key was pressed: after a language switch the new language answers.
+            val r = try { suggester()?.suggest(typed, prev, start) } catch (e: Exception) { null }
+            scheduler.main {
+                if (seq == suggestSeq && !glideActive && !emojiSearch && word.toString() == typed) {
+                    if (r == null) clearBar() else { lastResult = r; publish(r) }
+                }
+            }
         }
+    }
+
+    private fun clearSlots() {
+        slotTexts.fill(null)
+        altSlot.fill(false)
+        literalSlot = -1
+        literalLearns = false
+        verbatimSlot = -1
     }
 
     private fun clearBar() {
-        slotTexts.fill(null)
-        literalSlot = -1
+        clearSlots()
         ui.setSuggestions(null, null, null, false)
     }
 
+    /**
+     * The centre is bold only when a space will really put it in place of the word: then the left slot keeps the word
+     * as typed. Otherwise the bar only offers, and nothing is bold.
+     */
     private fun publish(r: Result) {
-        slotTexts.fill(null)
-        literalSlot = -1
+        clearSlots()
         val items = r.items
-        var bold = true
+        val typed = r.typed
+        val fix = if (typed.isEmpty()) null else phraseFix(typed) ?: correctionFix(typed, r)
+        val alts = glideFix?.alts
         when {
-            r.typed.isEmpty() -> { for (i in 0..2) slotTexts[i] = items.getOrNull(i)?.let { withShift(it) }; bold = false }
-            !r.typedValid && items.isEmpty() -> { slotTexts[1] = r.typed; literalSlot = 1 }
-            !r.typedValid -> { slotTexts[0] = r.typed; literalSlot = 0; slotTexts[1] = items[0]; slotTexts[2] = items.getOrNull(1) }
-            else -> { slotTexts[1] = items[0]; slotTexts[0] = items.getOrNull(1); slotTexts[2] = items.getOrNull(2) }
+            typed.isEmpty() && !alts.isNullOrEmpty() -> {
+                // Right after a glide: its other readings sit left and right and replace the word when tapped.
+                slotTexts[0] = alts[0]; altSlot[0] = true
+                slotTexts[1] = items.getOrNull(0)?.let { withShift(it) }
+                if (alts.size > 1) { slotTexts[2] = alts[1]; altSlot[2] = true } else slotTexts[2] = items.getOrNull(1)?.let { withShift(it) }
+            }
+            typed.isEmpty() -> for (i in 0..2) slotTexts[i] = items.getOrNull(i)?.let { withShift(it) }
+            fix != null -> {
+                val tail = typed.substring(typed.trimEnd('\'').length)
+                val text = fix.text + tail
+                slotTexts[0] = typed; literalSlot = 0; literalLearns = !fix.phrase && !r.typedValid
+                slotTexts[1] = text
+                if (fix.phrase) verbatimSlot = 1
+                slotTexts[2] = items.firstOrNull { !it.equals(text, true) && !it.equals(fix.text, true) && !it.equals(typed, true) }
+            }
+            !r.typedValid && items.isEmpty() -> { slotTexts[1] = typed; literalSlot = 1; literalLearns = true }
+            !r.typedValid -> {
+                slotTexts[0] = typed; literalSlot = 0; literalLearns = true
+                slotTexts[1] = items[0]; slotTexts[2] = items.getOrNull(1)
+            }
+            else -> { slotTexts[1] = items.getOrNull(0); slotTexts[0] = items.getOrNull(1); slotTexts[2] = items.getOrNull(2) }
         }
-        fun shown(i: Int): String? = slotTexts[i]?.let { if (i == literalSlot) "“${display(it)}”" else display(it) }
-        ui.setSuggestions(shown(0), shown(1), shown(2), bold)
+        fun shown(i: Int): String? = slotTexts[i]?.let {
+            when (i) {
+                literalSlot -> "“${display(it)}”"
+                verbatimSlot -> it
+                else -> display(it)
+            }
+        }
+        ui.setSuggestions(shown(0), shown(1), shown(2), fix != null)
     }
 
     // ------------------------------------------------------------------ glide typing
 
     /** The finger is sliding across the letters: show the best guesses so far. */
     fun onGlideProgress(xs: FloatArray, ys: FloatArray, n: Int, geo: GlideGeometry) {
-        val m = glide() ?: return
         if (emojiSearch || !field.glide) return
         glideActive = true
-        val seq = ++glideSeq
+        val seq = ++progressSeq
         val px = xs.copyOf(n)
         val py = ys.copyOf(n)
         val g = GlideGeometry().also { it.copyFrom(geo) }
         val prev = prevWord
         scheduler.background {
-            val r = m.match(px, py, n, g, prev)
+            // A newer path, or the lift, has replaced this one while it waited: on a slow phone these pile up, and
+            // matching them all would keep the finished word waiting.
+            if (seq != progressSeq) return@background
+            val r = try { glide()?.match(px, py, px.size, g, prev) } catch (e: Exception) { null } ?: return@background
             scheduler.main {
-                if (seq == glideSeq && glideActive && r.isNotEmpty() && field.suggest) {
-                    slotTexts.fill(null); literalSlot = -1
+                if (seq == progressSeq && glideActive && r.isNotEmpty() && field.suggest) {
+                    clearSlots()
                     fun shown(w: String?) = w?.let { display(withShift(it)) }
                     ui.setSuggestions(shown(r.getOrNull(1)), shown(r[0]), shown(r.getOrNull(2)), true)
                 }
@@ -542,24 +875,39 @@ class InputController(
 
     /** The finger lifted: type the best match followed by a space. */
     fun onGlideEnd(xs: FloatArray, ys: FloatArray, n: Int, geo: GlideGeometry) {
-        needsStartupCheck = false
-        glideActive = false
-        val m = glide()
-        if (m == null || emojiSearch || !field.glide) { updateSuggestions(); return }
-        val seq = ++glideSeq
-        val px = xs.copyOf(n)
-        val py = ys.copyOf(n)
-        val g = GlideGeometry().also { it.copyFrom(geo) }
-        val prev = prevWord
-        scheduler.background {
-            val r = m.match(px, py, n, g, prev)
-            scheduler.main { if (seq == glideSeq) commitGlide(r) }
-        }
+        // The view reuses its arrays, and this may have to wait behind an earlier glide: take copies now.
+        glideEnd(xs.copyOf(n), ys.copyOf(n), GlideGeometry().also { it.copyFrom(geo) })
     }
 
-    /** A second finger came down or the gesture was interrupted. */
+    private fun glideEnd(px: FloatArray, py: FloatArray, g: GlideGeometry) {
+        if (hold { glideEnd(px, py, g) }) return
+        needsStartupCheck = false
+        glideActive = false
+        progressSeq++
+        glideFix = null
+        if (emojiSearch || !field.glide) { updateSuggestions(); return }
+        val id = ++glideIds
+        pendingGlide = id
+        // A word still being typed is finished first, so it is what the glided word follows.
+        val prev = if (word.isNotEmpty()) word.toString().lowercase() else prevWord
+        scheduler.background {
+            val r = try { glide()?.match(px, py, px.size, g, prev) } catch (e: Exception) { null } ?: emptyList()
+            scheduler.main { glideDone(id, r) }
+        }
+        // Keys are waiting on this. If the worker never answers, let them through without the word.
+        scheduler.mainDelayed(GLIDE_TIMEOUT_MS) { glideDone(id, emptyList()) }
+    }
+
+    private fun glideDone(id: Int, results: List<String>) {
+        if (id != pendingGlide) return
+        pendingGlide = 0
+        commitGlide(results)
+        while (held.isNotEmpty() && pendingGlide == 0) held.removeFirst()()
+    }
+
+    /** A second finger came down or the gesture was interrupted. A word already on its way is not affected. */
     fun onGlideCancel() {
-        glideSeq++
+        progressSeq++
         glideActive = false
         updateSuggestions()
     }
@@ -570,21 +918,47 @@ class InputController(
         // After a comma, a full stop or an emoji there is no space yet, and a glided word must not stick to them.
         val lead = if (needsSpaceBeforeGlide()) " " else ""
         val text = withShift(results[0])
+        val alts = results.drop(1).take(2).map { withShift(it) }
         lastKeyWasSpace = false
         commit("$lead${display(text)} ")
-        if (shift == Shift.ONCE) setShift(Shift.OFF)
+        consumeShift()
+        notePair(text)
         word.clear()
         keepAsTyped = null
         prevWord = text.lowercase()
         atSentenceStart = false
         spaceAfterPick = true
+        glideFix = if (alts.isEmpty()) null else GlideFix(lead, text, alts)
+        setGlideUndo(lead, text)
         updateSuggestions()
-        // Delete takes back the word and the space the glide added before it, unless the user wants one letter at a time.
-        undo = if (field.glideDeleteByWord) Undo("", lead + text, " ") else null
+    }
+
+    /** Delete takes back the word and the space the glide added before it, unless the user wants one letter at a time. */
+    private fun setGlideUndo(lead: String, text: String) {
+        undo = if (field.glideDeleteByWord) Undo("", lead + display(text), " ") else null
+    }
+
+    /** One of the other readings of the last glide was tapped: it takes the word's place, and the word becomes a reading. */
+    private fun replaceGlide(alt: String) {
+        val g = glideFix ?: return
+        glideFix = null
+        if (!fieldEndsWith("${g.lead}${g.text} ")) { undo = null; reread(); return }
+        editor.batch {
+            deleteBefore(g.lead.length + g.text.length + 1)
+            commit("${g.lead}${display(alt)} ")
+        }
+        word.clear()
+        prevWord = alt.lowercase()
+        atSentenceStart = false
+        lastKeyWasSpace = false
+        spaceAfterPick = true
+        glideFix = GlideFix(g.lead, alt, (listOf(g.text) + g.alts.filter { it != alt }).take(2))
+        setGlideUndo(g.lead, alt)
+        updateSuggestions()
     }
 
     private fun needsSpaceBeforeGlide(): Boolean {
-        val c = editor.textBefore(1)
+        val c = before(1)
         return c.isNotEmpty() && !c[0].isWhitespace() && c[0] !in NO_SPACE_BEFORE
     }
 
@@ -602,8 +976,10 @@ class InputController(
 
     /** An emoji was picked from the grid. */
     fun onEmoji(text: String) {
+        if (hold { onEmoji(text) }) return
         needsStartupCheck = false
         undo = null
+        glideFix = null
         lastKeyWasSpace = false
         spaceAfterPick = false
         boundary(text)
@@ -643,7 +1019,11 @@ class InputController(
         const val DOUBLE_SPACE_MS = 500L
         const val DOUBLE_TAP_MS = 350L
         const val STARTUP_RECHECK_MS = 150L
+        const val RECONCILE_MS = 400L
+        const val KEY_EVENT_SETTLE_MS = 100L
+        const val GLIDE_TIMEOUT_MS = 1500L
         const val MAX_EXPECTED = 32
+        const val MAX_HELD = 64
         const val SENTENCE_END = ".!?"
         const val SMART_SPACE_CHARS = ".,!?;:"
         /** Characters a word follows directly, with no space between. */
