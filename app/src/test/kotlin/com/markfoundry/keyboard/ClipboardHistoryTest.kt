@@ -93,6 +93,15 @@ class ClipboardHistoryTest {
         assertEquals(19, h.pinCount())
     }
 
+    @Test fun anUnpinnedClipIsTheNewestForAnotherHourSoAFullListDoesNotPushItOut() {
+        val a = ClipboardHistory(pinsFile().apply { writeText("#v1\nold pin\n") }).apply { load() }
+        val now = 2 * EXPIRY_MS
+        for (i in 1..30) copy(i, at = now, h = a)
+        a.unpin(a.items(now).first { it.text == "old pin" }.id, now)
+        assertEquals("old pin", texts(now, a).first())
+        assertEquals(30, texts(now, a).size)
+    }
+
     @Test fun clearingKeepsPinsAndClearAllRemovesThemAndTheirFileForGood() {
         val f = pinsFile()
         val a = ClipboardHistory(f)

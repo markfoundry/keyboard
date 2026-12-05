@@ -86,12 +86,15 @@ class ClipboardHistory(private val file: File?) {
         return Pin.PINNED
     }
 
-    /** An unpinned clip lives another hour from now. */
+    /** An unpinned clip lives another hour from now, so it is the newest of the unpinned ones and the cap takes another. */
     @Synchronized
     fun unpin(id: Long, nowMs: Long) {
-        val e = entries.firstOrNull { it.id == id && it.pinned } ?: return
+        val at = entries.indexOfFirst { it.id == id && it.pinned }
+        if (at < 0) return
+        val e = entries.removeAt(at)
         e.pinned = false
         e.addedAt = nowMs
+        entries.add(0, e)
         pinsDirty = true
         expire(nowMs)
     }
