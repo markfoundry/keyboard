@@ -130,7 +130,8 @@ object Layouts {
         "/" to "\\", "." to "…", "&" to "§", "%" to "‰",
     )
 
-    private val DOT_COM_ALTS = listOf(".net", ".org", ".edu", ".co.uk")
+    /** Held on the dot of a web address: .com first, so holding and letting go types it. */
+    private val DOT_ENDINGS = listOf(".com", ".net", ".org", ".edu", ".co.uk")
 
     /**
      * The emoji tabs: Frequently Used, then the eight groups in order. The view draws each as a line icon; the names
@@ -148,8 +149,9 @@ object Layouts {
 
     /**
      * Mode key, optional emoji and globe keys, a space bar that takes whatever width is left, and return. Email
-     * addresses trade some of the space bar for @ and a full stop; web addresses keep a shorter one beside . / and .com
-     * (the address bar is also a search box, so a space has to be typeable).
+     * addresses trade some of the space bar for @ and a full stop; web addresses keep a full space bar beside one dot key
+     * (the address bar is also a search box, so a space has to be typeable); the dot offers .com and the other endings
+     * when held, and the slash is on the numbers page.
      */
     private fun bottomRow(mode: KeyKind, modeLabel: String, showEmoji: Boolean, showGlobe: Boolean, kind: FieldKind): List<Key> {
         val row = ArrayList<Key>(6)
@@ -165,13 +167,8 @@ object Layouts {
                 row += chars("@.")
             }
             FieldKind.URL -> {
-                // Dot, slash and .com keep a fixed width; the space bar takes what is left (2.0 units, or 1.15 when a
-                // globe key sits in the row too).
-                val dot = if (left >= 5f) 0.75f else 0.65f
-                val dotCom = if (left >= 5f) 1.5f else 1.3f
-                row += Key(KeyKind.SPACE, "space", left - 2 * dot - dotCom)
-                row += chars("./", dot)
-                row += Key(KeyKind.CHAR, ".com", dotCom, DOT_COM_ALTS)
+                row += Key(KeyKind.SPACE, "space", left - 1.25f)
+                row += Key(KeyKind.CHAR, ".", 1.25f, DOT_ENDINGS, altsOnly = true)
             }
             else -> row += Key(KeyKind.SPACE, "space", left)
         }

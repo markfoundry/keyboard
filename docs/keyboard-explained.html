@@ -486,7 +486,7 @@ function bottomRow(mode, label) {
   const row = [{ k: mode, l: label, w: 1.25 }, { k: 'emoji', l: '', w: 1.25 }];
   if (S.field === 'email') { row.push({ k: 'space', l: 'space', w: left - 2 }, ...chars('@.')); }
   else if (S.field === 'web') {
-    row.push({ k: 'space', l: 'space', w: left - 2 * .75 - 1.5 }, ...chars('./', .75), { k: 'char', l: '.com', w: 1.5, alts: ['.net', '.org', '.edu', '.co.uk'] });
+    row.push({ k: 'space', l: 'space', w: left - 1.25 }, { k: 'char', l: '.', w: 1.25, alts: ['.com', '.net', '.org', '.edu', '.co.uk'], altsOnly: true });
   } else row.push({ k: 'space', l: 'space', w: left });
   row.push({ k: 'return', l: retLabel(), w: 2.5, accent: retAccent() });
   return row;
@@ -758,7 +758,7 @@ function setField(v) {
   renderKb(); renderField();
   const msg = { text: 'Text field: three suggestions, autocorrect and capital letters at the start of a sentence.',
     email: 'Email field: the space bar gives way to <b>@</b> and <b>.</b>, and nothing is corrected or learned.',
-    web: 'Web address: <b>.</b>, <b>/</b> and <b>.com</b> (hold it for .net, .org and more) sit beside a shorter space bar, because the address bar is also a search box. The return key says <b>go</b>.',
+    web: 'Web address: a full space bar (the address bar is also a search box) and one <b>.</b> key. Hold the dot for <b>.com</b>, .net, .org, .edu and .co.uk; the slash is on the 123 page. The return key says <b>go</b>.',
     number: 'Number pad: big keys, no suggestion bar, and the return key moves up where the bar was.',
     phone: 'Phone pad: letters under the digits, and holding <b>0</b> gives <b>+</b>.' }[v];
   caption(msg);
@@ -813,7 +813,7 @@ const PARTS = [
   { n: 'Delete key', c: 'KeyKind.DELETE', sel: '.key:has(svg path[d^="M9.2 5"])', d: 'Deletes on touch down, repeats while held, speeds up, then removes whole words. Straight after an autocorrect it undoes the correction instead.', li: [] },
   { n: 'Mode key', c: 'MODE_NUM / MODE_ABC / MODE_SYM', sel: '.key.mode', d: 'Switches between letters, numbers (123) and symbols (#+=). Slide from it to a key and let go to type that key and return to letters.', li: [] },
   { n: 'Emoji key', c: 'KeyKind.EMOJI', sel: '.key.emoji', d: 'A tap opens the emoji page. A hold opens a strip with the globe (let go straight away to switch language) and the one-handed choices.', li: ['No separate globe key, which keeps the row clean and the bottom margin small'], demo: () => runDemo('hold') },
-  { n: 'Space bar', c: 'KeyKind.SPACE', sel: '.key.space', d: 'Types a space, makes a period on a double tap, and becomes a trackpad when held. After a language switch it shows the language name for a moment.', li: ['Web address fields keep a shorter one beside dot, slash and .com'], demo: () => runDemo('track') },
+  { n: 'Space bar', c: 'KeyKind.SPACE', sel: '.key.space', d: 'Types a space, makes a period on a double tap, and becomes a trackpad when held. After a language switch it shows the language name for a moment.', li: ['Web address fields keep a full one beside a dot key; hold the dot for .com and other endings'], demo: () => runDemo('track') },
   { n: 'Return key', c: 'KeyKind.RETURN', sel: '.key.ret, #padret', d: 'The label follows the field: return, go, search, send, next or done. It turns blue when it finishes something.', li: [] },
   { n: 'Key popup', c: 'drawBubble()', sel: null, d: 'The bubble that grows above the key under your thumb, so your finger does not hide what you typed. It narrows into the key like a speech bubble and is drawn from one path.', li: ['Width 1.62 keys, height 1.2 keys'], demo: () => { const k = L.keys.find(k => k.l === 'g'); if (k) { bubble(k, true); setTimeout(() => bubble(null, false), 1800); } } },
   { n: 'Accent strip', c: 'drawAltStrip()', sel: null, d: 'Hold a letter for its variants (e gives è é ê ë and more). Slide across the strip and let go to pick one.', li: [], demo: () => { const k = L.keys.find(k => k.l === 'e'); if (!k) return; P = { key: k, hit: k }; openAlt(k, [k.l, ...k.alts], 'text'); selAlt(1); setTimeout(() => { closeAlt(); P = null; }, 2200); } },

@@ -39,14 +39,15 @@ class LayoutsTest {
         assertTrue(emailSpace < plainSpace)
     }
 
-    @Test fun urlKeepsAShortSpaceBarBesideSlashAndDotCom() {
+    @Test fun urlKeepsAFullSpaceBarAndOneDotKey() {
         val rows = Layouts.build(Page.LETTERS, showEmoji = true, showGlobe = false, keys = url)
-        assertEquals(listOf("MODE_NUM", "EMOJI", "SPACE", ".", "/", ".com", "RETURN"), names(rows[3]))
+        assertEquals(listOf("MODE_NUM", "EMOJI", "SPACE", ".", "RETURN"), names(rows[3]))
         assertRowsFill(rows)
         val withGlobe = Layouts.build(Page.LETTERS, showEmoji = true, showGlobe = true, keys = url)
         assertRowsFill(withGlobe)
-        // Wide enough to hit with a thumb in both forms: at least a dot key and a half.
-        for (r in listOf(rows, withGlobe)) assertTrue(r[3].first { it.kind == KeyKind.SPACE }.weight >= 1.1f)
+        for (r in listOf(rows, withGlobe)) assertTrue(r[3].first { it.kind == KeyKind.SPACE }.weight >= 2f)
+        // The slash left the main row: it is still on the numbers page.
+        assertTrue(Layouts.build(Page.NUMBERS, true, false, url)[1].any { it.label == "/" })
     }
 
     private fun pad(keys: KeySet) = Layouts.build(Page.LETTERS, showEmoji = true, showGlobe = true, keys = keys)
@@ -92,9 +93,11 @@ class LayoutsTest {
         assertRowsFill(Layouts.build(Page.LETTERS, showEmoji = true, showGlobe = false))
     }
 
-    @Test fun holdingDotComOffersOtherEndings() {
-        val dotCom = Layouts.build(Page.LETTERS, true, false, url)[3].first { it.label == ".com" }
-        assertEquals(listOf(".net", ".org", ".edu", ".co.uk"), dotCom.alts)
+    @Test fun holdingTheDotOffersDotComFirstThenTheOtherEndings() {
+        val dot = Layouts.build(Page.LETTERS, true, false, url)[3].first { it.label == "." }
+        assertEquals(listOf(".com", ".net", ".org", ".edu", ".co.uk"), dot.alts)
+        // Only the endings: letting go at once types .com, and a plain tap still types the dot.
+        assertTrue(dot.altsOnly)
     }
 
     /** The accent strip over the top row: it fits in portrait, and in landscape it comes down instead of being cut off. */
