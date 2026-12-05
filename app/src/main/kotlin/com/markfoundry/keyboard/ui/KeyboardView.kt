@@ -73,6 +73,7 @@ class KeyboardView(context: Context) : View(context) {
     private var rows: List<List<Key>> = Layouts.build(page, showEmoji, showGlobe, keySet)
     private var shiftState = Shift.OFF
     private var returnLabel = "return"
+    private var spaceLabel = "space"
     private var returnAccent = false
     private val suggestions = arrayOfNulls<String>(3)
     private var suggestionBold = false
@@ -224,6 +225,14 @@ class KeyboardView(context: Context) : View(context) {
     fun setReturn(label: String, accent: Boolean) {
         if (label == returnLabel && accent == returnAccent) return
         returnLabel = label; returnAccent = accent
+        layerDirty = true
+        invalidate()
+    }
+
+    /** The space bar names the language for a moment after switching, as the iPhone does. */
+    fun setSpaceLabel(label: String) {
+        if (label == spaceLabel) return
+        spaceLabel = label
         layerDirty = true
         invalidate()
     }
@@ -623,7 +632,7 @@ class KeyboardView(context: Context) : View(context) {
             KeyKind.EMOJI -> drawSmiley(c, cx, cy)
             KeyKind.SPACE, KeyKind.MODE_NUM, KeyKind.MODE_ABC, KeyKind.MODE_SYM, KeyKind.RETURN -> {
                 labelText.color = if (k.kind == KeyKind.RETURN && returnAccent) 0xFFFFFFFF.toInt() else theme.text
-                drawCentered(c, if (k.kind == KeyKind.RETURN) returnLabel else k.label, cx, cy, labelText)
+                drawCentered(c, when (k.kind) { KeyKind.RETURN -> returnLabel; KeyKind.SPACE -> spaceLabel; else -> k.label }, cx, cy, labelText)
             }
             else -> {}
         }

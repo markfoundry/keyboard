@@ -15,6 +15,7 @@ import com.markfoundry.keyboard.engine.Dictionary
 import com.markfoundry.keyboard.engine.EmojiIndex
 import com.markfoundry.keyboard.engine.GlideGeometry
 import com.markfoundry.keyboard.engine.GlideMatcher
+import com.markfoundry.keyboard.engine.Language
 import com.markfoundry.keyboard.engine.NextWords
 import com.markfoundry.keyboard.engine.Suggester
 import com.markfoundry.keyboard.engine.UserWords
@@ -36,6 +37,11 @@ class KeyboardService : InputMethodService() {
     @Volatile private var suggester: Suggester? = null
     @Volatile private var glide: GlideMatcher? = null
     @Volatile private var emojiIndex: EmojiIndex? = null
+    /** The language the latest request asked for; a load that finds this changed underneath it gives up. */
+    @Volatile private var wanted = Language.ENGLISH
+    private var loaded: Language? = null // worker thread only
+    private var userLoaded = false // worker thread only
+    private val resetSpaceLabel = Runnable { view?.setSpaceLabel("space") }
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "keyboard-worker").apply { isDaemon = true } }
@@ -65,21 +71,55 @@ class KeyboardService : InputMethodService() {
         user = UserWords(File(filesDir, USER_WORDS_FILE))
         replacements = TextReplacements(File(filesDir, TextReplacements.FILE_NAME))
         controller = InputController(editor, ui, { suggester }, { glide }, { emojiIndex }, user, scheduler, replacements = replacements)
-        scheduler.background { loadEngine() }
+        useLanguage(currentLanguage())
+        scheduler.background { loadEmoji() }
     }
 
-    private fun loadEngine() {
-        val dict = assets.open("dict/en_US.bin").use { Dictionary.load(it) }
+    private fun currentLanguage() = if (prefs.hinglish) Language.byId(prefs.language) else Language.ENGLISH
+
+    private fun useLanguage(lang: Language) {
+        wanted = lang
+        scheduler.background { loadEngine(lang) }
+    }
+
+    /** Builds the word engine for [lang] and swaps it in; until it is ready the previous language keeps answering. */
+    private fun loadEngine(lang: Language) {
+        if (wanted != lang || loaded == lang) return
+        try {
+            buildEngine(lang)
+        } catch (e: Exception) {
+            // A missing or damaged word list must not take the keyboard down: fall back to English.
+            Log.w(TAG, "loadEngine: ${lang.id} failed: ${e.message}")
+            if (lang != Language.ENGLISH && wanted == lang) { wanted = Language.ENGLISH; loadEngine(Language.ENGLISH) }
+        }
+    }
+
+    private fun buildEngine(lang: Language) {
+        val dict = assets.open("dict/${lang.id}.bin").use { Dictionary.load(it) }
+        // Contractions and the like are shared: Hinglish is typed with English words mixed in.
         val whitelist = assets.open("dict/en_US.whitelist.tsv").bufferedReader().useLines { lines ->
             lines.map { it.split('\t') }.filter { it.size == 2 }.associate { it[0] to it[1] }
         }
-        user.load()
-        val next = try { assets.open("dict/en_US.next.bin").use { NextWords.load(it, dict.crc) } } catch (e: Exception) { null }
-        if (next == null) Log.w(TAG, "loadEngine: next-word table missing or built for another dictionary")
-        suggester = Suggester(dict, whitelist, user, next)
-        glide = GlideMatcher(dict, next)
+        if (!userLoaded) { user.load(); userLoaded = true }
+        val next = try { assets.open("dict/${lang.id}.next.bin").use { NextWords.load(it, dict.crc) } } catch (e: Exception) { null }
+        if (next == null) Log.w(TAG, "loadEngine: ${lang.id} next-word table missing or built for another dictionary")
+        val built = Suggester(dict, whitelist, user, next)
+        val matcher = GlideMatcher(dict, next)
+        if (wanted != lang) return
+        suggester = built
+        glide = matcher
+        loaded = lang
         scheduler.main { controller.onEngineReady() }
-        loadEmoji()
+    }
+
+    /** Globe tap: the other language, named on the space bar for a moment. */
+    private fun switchLanguage() {
+        val next = wanted.other
+        prefs.language = next.id
+        useLanguage(next)
+        view?.setSpaceLabel(next.label)
+        mainHandler.removeCallbacks(resetSpaceLabel)
+        mainHandler.postDelayed(resetSpaceLabel, SPACE_LABEL_MS)
     }
 
     /** Emoji the phone's font cannot draw (newer than its Android version) are left out. */
@@ -122,7 +162,7 @@ class KeyboardService : InputMethodService() {
             override fun onGlideEnd(xs: FloatArray, ys: FloatArray, n: Int, geo: GlideGeometry) = controller.onGlideEnd(xs, ys, n, geo)
             override fun onGlideCancel() = controller.onGlideCancel()
             override fun onGlobe() {
-                if (!switchToNextInputMethod(false)) showPicker()
+                if (prefs.hinglish) switchLanguage() else if (!switchToNextInputMethod(false)) showPicker()
             }
             override fun onGlobeLong() = showPicker()
             override fun onOneHanded(mode: Int) { prefs.oneHanded = mode }
@@ -145,13 +185,14 @@ class KeyboardService : InputMethodService() {
         editor.inputType = info.inputType
         // The controller goes first: it drops a stale emoji search on a new field, and the view then resets its own page.
         controller.startInput(config, info.initialSelStart, info.initialSelEnd, restarting)
+        currentLanguage().let { if (it != wanted) useLanguage(it) }
         view?.let { v ->
             v.hapticsOn = prefs.haptics
             v.soundOn = prefs.sound
             v.glideOn = config.glide
             v.previewOn = prefs.preview
             v.refreshTheme()
-            v.setKeyConfig(emoji = true, globe = shouldOfferSwitchingToNextInputMethod())
+            v.setKeyConfig(emoji = true, globe = prefs.hinglish || shouldOfferSwitchingToNextInputMethod())
             v.setKeySet(FieldRules.keySet(info.inputType))
             v.setOneHanded(prefs.oneHanded)
             // Apps restart input all the time. Only a genuinely new field resets the page, so someone typing numbers
@@ -222,5 +263,6 @@ class KeyboardService : InputMethodService() {
         const val TAG = "KB"
         const val USER_WORDS_FILE = "user_words.txt"
         const val MAX_RECENTS = 30
+        const val SPACE_LABEL_MS = 1500L
     }
 }

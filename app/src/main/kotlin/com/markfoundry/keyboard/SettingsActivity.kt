@@ -63,6 +63,10 @@ class SettingsActivity : Activity() {
         root.addView(statusCard())
         root.addView(section("Try it"))
         root.addView(card(tryField()))
+        root.addView(section("Languages"))
+        root.addView(card(
+            toggle("Hinglish", "Hindi typed in English letters. The globe key switches between English and Hinglish; hold it for other keyboards.", prefs.hinglish) { prefs.hinglish = it },
+        ))
         root.addView(section("Feel"))
         root.addView(card(
             toggle("Haptic feedback", "A tick on every key. Follows your phone's touch feedback setting.", prefs.haptics) { prefs.haptics = it },

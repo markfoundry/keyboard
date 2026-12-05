@@ -43,6 +43,16 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(PREVIEW, true)
         set(v) = sp.edit().putBoolean(PREVIEW, v).apply()
 
+    /** Hinglish (Hindi in Roman letters) is offered as a second language on the globe key. */
+    var hinglish: Boolean
+        get() = sp.getBoolean(HINGLISH, false)
+        set(v) = sp.edit().putBoolean(HINGLISH, v).apply()
+
+    /** The language last typed in, a [com.markfoundry.keyboard.engine.Language] id. */
+    var language: String
+        get() = sp.getString(LANGUAGE, "") ?: ""
+        set(v) = sp.edit().putString(LANGUAGE, v).apply()
+
     /** One-handed typing: 0 off, 1 keys on the left, 2 on the right (see ui.Hand). */
     var oneHanded: Int
         get() = sp.getInt(ONE_HANDED, 0)
@@ -76,6 +86,8 @@ class Prefs(context: Context) {
         const val GLIDE_DELETE_WORD = "glide_delete_word"
         const val PREVIEW = "preview"
         const val ONE_HANDED = "one_handed"
+        const val HINGLISH = "hinglish"
+        const val LANGUAGE = "language"
         const val REPLACEMENTS_VERSION = "replacements_version"
         const val CLEAR_WORDS = "clear_words"
         const val RECENT_EMOJI = "recent_emoji"
