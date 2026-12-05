@@ -935,13 +935,26 @@ class InputController(
             ui.setClip(null)
             return true
         }
+        paste(text)
+        return true
+    }
+
+    /** A clip picked on the clipboard page goes in just as the pill's text does, and is left exactly as pasted. */
+    fun pasteClip(text: String): Boolean {
+        if (hold { pasteClip(text) }) return true
+        if (text.isEmpty()) return false
+        paste(text)
+        return true
+    }
+
+    private fun paste(text: String) {
         needsStartupCheck = false
         undo = null
         glideFix = null
         lastKeyWasSpace = false
         spaceAfterPick = false
         commit(text)
-        clip = null
+        if (!clipImage && clip == text) clip = null // the pill no longer offers what was just typed
         // A pasted text is whole: nothing of it is a word still being typed. The check that reads the field once typing
         // pauses would find its last word at the cursor and take it for one, so that word is left exactly as pasted.
         word.clear()
@@ -950,7 +963,6 @@ class InputController(
         keepAsTyped = SmartPunctuation.straighten(text.takeLastWhile(::isTokenChar)).takeIf { it.isNotEmpty() }
         refreshShift()
         updateSuggestions()
-        return true
     }
 
     private fun clearBar() {

@@ -146,4 +146,26 @@ class ClipboardPillTest {
         type(" ")
         assertEquals("teh ", editor.text.toString())
     }
+
+    @Test fun aClipPickedOnTheClipboardPageIsPastedAsItIsAndNotCorrected() {
+        open()
+        type("see ")
+        assertTrue(controller.pasteClip("teh"))
+        controller.onUpdateSelection(editor.cursor, editor.cursor)
+        now += 1_000
+        sync.runDelayed()
+        type(" ")
+        assertEquals("see teh ", editor.text.toString())
+        assertFalse(controller.pasteClip(""))
+    }
+
+    @Test fun pastingTheCopyThePillOffersTakesThePillAwayAndAnotherClipLeavesIt() {
+        open()
+        controller.setClip("copied", 60_000)
+        controller.pasteClip("other clip")
+        assertEquals("copied", ui.clipShown)
+        controller.pasteClip("copied")
+        assertNull(ui.clipShown)
+        assertFalse(controller.onPaste())
+    }
 }
