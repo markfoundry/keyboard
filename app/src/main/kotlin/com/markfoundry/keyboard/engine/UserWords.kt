@@ -77,14 +77,22 @@ class UserWords(private val file: File?) {
     }
 
     /**
-     * Called for every committed word with the word before it, so personal word pairs can be learned. Both are
-     * lowercased; anything that is not a word (digits, symbols, spaces) is ignored.
+     * Called for every committed word with the word before it ("" at the start of a field), so personal word pairs
+     * can be learned. Both are lowercased; anything that is not a word (digits, symbols, spaces) is ignored.
+     * A known learned word that is committed counts as used, so a name typed every day never decays; one that is not
+     * known yet is left alone, so a typo still needs two [learn]s.
      */
     @Synchronized
     fun noteNext(prev: String, word: String) {
-        val p = prev.lowercase()
         val w = word.lowercase()
-        if (!isWord(p) || !isWord(w)) return
+        if (!isWord(w)) return
+        counts[w]?.takeIf { it.count >= KNOWN_AT }?.let {
+            it.count = (it.count + 1).coerceAtMost(MAX_COUNT)
+            it.last = clock
+            dirty = true
+        }
+        val p = prev.lowercase()
+        if (!isWord(p)) return
         val m = pairs.getOrPut(p) { HashMap() }
         val e = m[w] ?: Entry(0, clock).also { m[w] = it; pairTotal++ }
         e.count = (e.count + 1).coerceAtMost(MAX_COUNT)

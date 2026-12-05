@@ -36,7 +36,7 @@ class UserWordsTest {
         a.noteNext("see", "you")
         a.save()
         val b = UserWords(f).apply { load() }
-        assertEquals(2, b.count("priyanshu"))
+        assertEquals(5, b.count("priyanshu")) // learned twice, then committed three times as a known word
         assertEquals(1, b.count("zorblax"))
         assertTrue(b.isKnown("priyanshu"))
         assertFalse(b.isKnown("zorblax"))
@@ -44,7 +44,7 @@ class UserWordsTest {
         assertEquals(listOf("priyanshu"), b.followers("hello"))
         assertEquals(emptyList<String>(), b.followers("see")) // seen once: not yet a pair
         assertFalse(b.isKnown("hello priyanshu")) // a pair is never a word
-        assertEquals(listOf("priyanshu" to 2), b.withPrefix("pri", 3))
+        assertEquals(listOf("priyanshu" to 5), b.withPrefix("pri", 3))
     }
 
     @Test fun aFirstVersionFileStillLoads() {
@@ -74,20 +74,36 @@ class UserWordsTest {
         val w = UserWords(null)
         w.learn("teh", 2)
         w.learn("priyanshu", 8)
-        w.noteNext("hi", "priyanshu"); w.noteNext("hi", "priyanshu")
-        fun session(used: Boolean) { if (used) w.learn("priyanshu"); w.noteNext("x", "y"); w.save() }
+        w.noteNext("hi", "there"); w.noteNext("hi", "there")
+        fun session(used: Boolean) { if (used) w.noteNext("hi", "priyanshu"); w.noteNext("x", "y"); w.save() }
         repeat(UserWords.DECAY_EVERY) { session(false) }
         assertFalse("one period without use: no longer a word", w.isKnown("teh"))
         assertEquals(1, w.count("teh"))
         assertEquals(4, w.count("priyanshu"))
-        assertEquals(1, w.pairCount("hi", "priyanshu"))
+        assertEquals(1, w.pairCount("hi", "there"))
         repeat(UserWords.DECAY_EVERY) { session(false) }
         assertEquals(0, w.count("teh"))
         assertEquals(emptyList<Pair<String, Int>>(), w.withPrefix("te", 3))
-        assertEquals(0, w.pairCount("hi", "priyanshu"))
+        assertEquals(0, w.pairCount("hi", "there"))
         // A word in use keeps its count.
         repeat(3 * UserWords.DECAY_EVERY) { session(it % 50 == 0) }
         assertTrue(w.isKnown("priyanshu"))
+    }
+
+    /** The keyboard stops calling learn() once a word is known; committing it is what keeps it alive. */
+    @Test fun aKnownWordThatIsOnlyCommittedNeverDecays() {
+        val w = UserWords(null)
+        w.learn("rohan", 2)
+        w.learn("teh")
+        repeat(3 * UserWords.DECAY_EVERY) {
+            if (it % 100 == 0) { w.noteNext("", "rohan"); w.noteNext("", "teh") }
+            w.noteNext("x", "y"); w.save()
+        }
+        assertTrue(w.isKnown("rohan"))
+        assertEquals(0, w.count("teh")) // committing a typo once more does not make it a word
+        w.learn("zorblax")
+        w.noteNext("the", "zorblax")
+        assertFalse(w.isKnown("zorblax"))
     }
 
     @Test fun decayIsSavedWithTheFile() {
@@ -160,7 +176,7 @@ class UserWordsTest {
     @Test fun personalPairsLiftCompletions() {
         val user = UserWords(null)
         val s = Suggester(Assets.dict, Assets.whitelist, user, Assets.next)
-        user.learn("zorblax", 3)
+        user.learn("zorblax", 10)
         user.learn("zorbing", 2)
         assertEquals("zorblax", s.suggest("zorb", "hi").items.first())
         repeat(2) { user.noteNext("hi", "zorbing") }
