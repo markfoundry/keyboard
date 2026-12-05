@@ -147,6 +147,7 @@ class KeyboardService : InputMethodService() {
         if (v != null) {
             v.setLook(prefs.theme, prefs.heightScale)
             v.hapticsOn = prefs.haptics
+            v.hapticLevel = prefs.hapticLevel
             v.soundOn = prefs.sound
             v.previewOn = prefs.preview
             v.setKeyConfig(emoji = true, globe = showGlobe())
@@ -245,6 +246,7 @@ class KeyboardService : InputMethodService() {
         engines.use(currentLanguage())
         view?.let { v ->
             v.hapticsOn = prefs.haptics
+            v.hapticLevel = prefs.hapticLevel
             v.soundOn = prefs.sound
             v.glideOn = config.glide
             v.previewOn = prefs.preview

@@ -17,6 +17,10 @@ class Prefs(context: Context) {
     var haptics: Boolean
         get() = sp.getBoolean(HAPTICS, true)
         set(v) = sp.edit().putBoolean(HAPTICS, v).apply()
+    /** How hard the buzz is: an index into [com.markfoundry.keyboard.ui.HapticLevels.NAMES]. */
+    var hapticLevel: Int
+        get() = sp.getInt(HAPTIC_LEVEL, com.markfoundry.keyboard.ui.HapticLevels.DEFAULT).coerceIn(0, com.markfoundry.keyboard.ui.HapticLevels.NAMES.size - 1)
+        set(v) = sp.edit().putInt(HAPTIC_LEVEL, v).apply()
     var sound: Boolean
         get() = sp.getBoolean(SOUND, false)
         set(v) = sp.edit().putBoolean(SOUND, v).apply()
@@ -108,6 +112,7 @@ class Prefs(context: Context) {
 
     private companion object {
         const val HAPTICS = "haptics"
+        const val HAPTIC_LEVEL = "haptic_level"
         const val SOUND = "sound"
         const val SUGGESTIONS = "suggestions"
         const val AUTOCORRECT = "autocorrect"

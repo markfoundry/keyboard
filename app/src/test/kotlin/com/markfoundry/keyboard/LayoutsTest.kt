@@ -95,9 +95,19 @@ class LayoutsTest {
 
     @Test fun holdingTheDotOffersDotComFirstThenTheOtherEndings() {
         val dot = Layouts.build(Page.LETTERS, true, false, url)[3].first { it.label == "." }
-        assertEquals(listOf(".com", ".net", ".org", ".edu", ".co.uk"), dot.alts)
+        assertEquals(listOf(".com", ".org", ".net", ".edu"), dot.alts)
         // Only the endings: letting go at once types .com, and a plain tap still types the dot.
         assertTrue(dot.altsOnly)
+    }
+
+    @Test fun theDotsEndingsFollowThePhonesRegion() {
+        // Nearest the finger first: the strip grows away from the key, so the last one is the farthest.
+        assertEquals(listOf(".com", ".in", ".org", ".net", ".edu", ".\u092d\u093e\u0930\u0924"), Layouts.dotEndings("IN"))
+        assertEquals(listOf(".com", ".co.uk", ".org", ".net", ".edu"), Layouts.dotEndings("gb"))
+        assertEquals(listOf(".com", ".de", ".org", ".net", ".edu"), Layouts.dotEndings("DE"))
+        assertEquals(listOf(".com", ".org", ".net", ".edu", ".us"), Layouts.dotEndings("US"))
+        val dot = Layouts.build(Page.LETTERS, true, false, url, "IN")[3].first { it.label == "." }
+        assertEquals(Layouts.dotEndings("IN"), dot.alts)
     }
 
     /** The accent strip over the top row: it fits in portrait, and in landscape it comes down instead of being cut off. */

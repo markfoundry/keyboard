@@ -86,7 +86,7 @@ input[type=range] { accent-color: var(--blue); width: 150px; }
 
 /* keyboard replica */
 .kbwrap { position: relative; width: 411px; overflow: hidden; background: var(--kbbg); border-radius: 0 0 24px 24px; user-select: none; -webkit-user-select: none; touch-action: none; }
-.kbwrap.light { --kbbg: #D1D4D9; --letter: #FFFFFF; --special: #ACB1BA; --shadow: #898A8D; --kt: #000; --sub: #60636B; --div: #B9BCC2; --pressedbar: #C1C4CA; --hi: rgba(255,255,255,.7); --accent: #007AFF; --shiftkey: #fff; --handle: #000; }
+.kbwrap.light { --kbbg: #D0D3DA; --letter: #FFFFFF; --special: #A9B0BA; --shadow: #8A8B90; --kt: #000; --sub: #60636B; --div: #B9BCC2; --pressedbar: #C1C4CA; --hi: rgba(255,255,255,.7); --accent: #007AFF; --shiftkey: #fff; --handle: #000; }
 .kbwrap.dark { --kbbg: #2F2F2F; --letter: #6E6E6E; --special: #494949; --shadow: #161616; --kt: #fff; --sub: #B0B0B0; --div: #444444; --pressedbar: #3C3C3C; --hi: rgba(255,255,255,.2); --accent: #0A84FF; --shiftkey: #D5D5D5; --handle: #fff; }
 .kbwrap { color: var(--kt); }
 .kbl { position: absolute; inset: 0; }
@@ -101,9 +101,7 @@ input[type=range] { accent-color: var(--blue); width: 150px; }
 .key svg { width: 26px; height: 26px; overflow: visible; }
 .key svg.del { width: 28.4px; height: 28.4px; }
 .key.emoji svg .cut { fill: var(--special); }
-.key.emoji svg .cutl { stroke: var(--special); }
 .key.emoji.down svg .cut { fill: var(--letter); }
-.key.emoji.down svg .cutl { stroke: var(--letter); }
 .key .hintsub { position: absolute; bottom: 4px; font-size: 8.5px; letter-spacing: .06em; font-weight: 600; }
 .key.pad { font-size: 28px; }
 .kbwrap.tp .key { color: transparent; }
@@ -125,7 +123,8 @@ input[type=range] { accent-color: var(--blue); width: 150px; }
 .grid button:active { background: var(--pressedbar); border-radius: 8px; }
 .glabel { position: absolute; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--sub); }
 svg.bub { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
-.alt { position: absolute; background: var(--letter); border-radius: 10px; box-shadow: 0 1.2px 0 var(--shadow); display: flex; padding: 0 4px; pointer-events: none; z-index: 5; }
+.alt { position: absolute; display: flex; pointer-events: none; z-index: 5; }
+svg.altbg { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; z-index: 4; }
 .alt .c { display: grid; place-items: center; font-size: 24px; color: var(--kt); }
 .alt .c.sel { background: var(--accent); color: #fff; border-radius: 7px; }
 .alt .c svg { width: 26px; height: 26px; }
@@ -487,7 +486,7 @@ function bottomRow(mode, label) {
   const row = [{ k: mode, l: label, w: 1.25 }, { k: 'emoji', l: '', w: 1.25 }];
   if (S.field === 'email') { row.push({ k: 'space', l: 'space', w: left - 2 }, ...chars('@.')); }
   else if (S.field === 'web') {
-    row.push({ k: 'space', l: 'space', w: left - 1.25 }, { k: 'char', l: '.', w: 1.25, alts: ['.com', '.net', '.org', '.edu', '.co.uk'], altsOnly: true });
+    row.push({ k: 'space', l: 'space', w: left - 1.25 }, { k: 'char', l: '.', w: 1.25, alts: ['.com', '.in', '.org', '.net', '.edu', '.\u092d\u093e\u0930\u0924'], altsOnly: true });
   } else row.push({ k: 'space', l: 'space', w: left });
   row.push({ k: 'return', l: retLabel(), w: 2.5, accent: retAccent() });
   return row;
@@ -527,7 +526,7 @@ const kb = $('#kb'), kbw = $('#kbw');
 const ICON = {
   shift: on => `<svg viewBox="0 0 24 24"><path d="M12 3.5 21 13.2h-5.4V20H8.4v-6.8H3z" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>${on === 2 ? '<path d="M8.4 22.6h7.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>' : ''}</svg>`,
   delete: () => `<svg class="del" viewBox="-12.5 0 800 800"><path d="M285 190H635Q700 190 700 255V545Q700 610 635 610H285Q240 610 205 565L90 425Q65 400 90 375L205 235Q240 190 285 190Z" fill="none" stroke="currentColor" stroke-width="50" stroke-linejoin="round"/><path d="M366 296 566 498M566 296 366 498" fill="none" stroke="currentColor" stroke-width="50" stroke-linecap="round"/></svg>`,
-  emoji: () => `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.5" fill="currentColor"/><circle class="cut" cx="8.5" cy="9.4" r="1.4"/><circle class="cut" cx="15.5" cy="9.4" r="1.4"/><path class="cutl" d="M7 14.4q5 5.2 10 0" fill="none" stroke-width="1.7" stroke-linecap="round"/></svg>`,
+  emoji: () => `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.9" fill="none" stroke="currentColor" stroke-width="1.25"/><circle cx="8.5" cy="9.3" r="1" fill="currentColor"/><circle cx="15.5" cy="9.3" r="1" fill="currentColor"/><path d="M5.8 13H18.2Q18.2 19 12 19Q5.8 19 5.8 13Z" fill="currentColor"/><rect class="cut" x="7.1" y="14" width="9.8" height="1.7"/></svg>`,
   globe: () => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.4" ry="9.5"/><path d="M2.5 12h19M4.6 7.4h14.8M4.6 16.6h14.8"/></svg>`,
   hand: m => { const bw = m ? 15 : 22, x = m === 1 ? 2 : m === 2 ? 22 - bw : 12 - bw / 2; return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="${x}" y="6" width="${bw}" height="12" rx="2.4"/><path d="M${x + 4} 14.5h${bw - 8}" stroke-linecap="round"/><g fill="currentColor" stroke="none"><circle cx="${x + 4}" cy="9.3" r=".9"/><circle cx="${x + bw / 2}" cy="9.3" r=".9"/><circle cx="${x + bw - 4}" cy="9.3" r=".9"/></g>${m === 1 ? '<path d="m21 9-3 3 3 3"/>' : m === 2 ? '<path d="m3 9 3 3-3 3"/>' : ''}</svg>`; }
 };
@@ -656,16 +655,30 @@ function bubble(k, on) {
   s.innerHTML = `<path d="${d}" transform="translate(0 1.2)" fill="var(--shadow)"/><path d="${d}" fill="var(--letter)"/><text x="${(l + r) / 2}" y="${top + (neck - top) * .52}" text-anchor="middle" dominant-baseline="central" font-size="36" font-family="InterKB,system-ui" fill="var(--kt)">${label}</text>`;
   kb.appendChild(s);
 }
-function openAlt(k, items, mode) { // mode: 'text' or 'emoji'
+function stripPathD(l, t, r, b, kl, kr, kb) { // the strip and its key as one outline, as the app draws it
+  const rad = 10, kr2 = 6, f = 8;
+  let d = `M${l + rad} ${t}L${r - rad} ${t}Q${r} ${t} ${r} ${t + rad}L${r} ${b - rad}`;
+  d += (r - kr >= f + rad) ? `Q${r} ${b} ${r - rad} ${b}L${kr + f} ${b}Q${kr} ${b} ${kr} ${b + f}` : `C${r} ${b} ${kr} ${b} ${kr} ${b + f}`;
+  d += `L${kr} ${kb - kr2}Q${kr} ${kb} ${kr - kr2} ${kb}L${kl + kr2} ${kb}Q${kl} ${kb} ${kl} ${kb - kr2}L${kl} ${b + f}`;
+  d += (kl - l >= f + rad) ? `Q${kl} ${b} ${kl - f} ${b}L${l + rad} ${b}Q${l} ${b} ${l} ${b - rad}` : `C${kl} ${b} ${l} ${b} ${l} ${b - rad}`;
+  return d + `L${l} ${t + rad}Q${l} ${t} ${l + rad} ${t}Z`;
+}
+function openAlt(k, items, mode) { // mode: 'text' or 'emoji'; item 0 is nearest the key, so on the right half the strip is drawn reversed
   closeAlt();
   const n = items.length, cell = mode === 'emoji' ? 52 : items.some(i => typeof i === 'string' && i.length > 1) ? 58 : Math.max(34, k.w);
-  const stripW = n * cell, rtl = k.x + k.w / 2 > W / 2, raw = rtl ? k.x + k.w + 4 - stripW : k.x - 4, left = clamp(raw, 6, W - 6 - stripW), h = L.m.keyH * 1.15, top = Math.max(4, k.y - h - 10 + 0);
-  const d = document.createElement('div'); d.id = 'alt'; d.className = 'alt'; d.style.cssText = `left:${left - 4}px;top:${top}px;width:${stripW + 8}px;height:${h}px`;
-  d.innerHTML = items.map((it, i) => `<div class="c" style="width:${cell}px;${typeof it === 'string' && it.length > 1 ? 'font-size:17px' : ''}">${typeof it === 'string' ? it : it.html}</div>`).join('');
-  kb.appendChild(d); P.alt = { items, left, cell, rtl, idx: 0, mode, el: d }; return d;
+  const stripW = n * cell, rtl = k.x + k.w / 2 > W / 2, raw = rtl ? k.x + k.w - 4 - stripW : k.x + 4, left = clamp(raw, 6, W - 6 - stripW), h = L.m.keyH * 1.15, top = Math.max(0, k.y - h - 7);
+  const l = left - 4, r = left + stripW + 4, b = top + h, joined = b <= k.y - 2, ns = 'http://www.w3.org/2000/svg';
+  const bg = document.createElementNS(ns, 'svg'); bg.setAttribute('class', 'altbg'); bg.id = 'altbg'; bg.setAttribute('width', W); bg.setAttribute('height', L.height);
+  const d = joined ? stripPathD(l, top, r, b, k.x, k.x + k.w, k.y + k.h) : `M${l + 10} ${top}H${r - 10}Q${r} ${top} ${r} ${top + 10}V${b - 10}Q${r} ${b} ${r - 10} ${b}H${l + 10}Q${l} ${b} ${l} ${b - 10}V${top + 10}Q${l} ${top} ${l + 10} ${top}Z`;
+  bg.innerHTML = `<path d="${d}" transform="translate(0 1.2)" fill="var(--shadow)"/><path d="${d}" fill="var(--letter)"/>`;
+  kb.appendChild(bg);
+  const shown = rtl ? [...items].reverse() : items;
+  const el = document.createElement('div'); el.id = 'alt'; el.className = 'alt'; el.style.cssText = `left:${left}px;top:${top}px;width:${stripW}px;height:${h}px`;
+  el.innerHTML = shown.map(it => `<div class="c" style="width:${cell}px;${typeof it === 'string' && it.length > 1 ? 'font-size:17px' : ''}">${typeof it === 'string' ? it : it.html}</div>`).join('');
+  kb.appendChild(el); P.alt = { items, left, cell, rtl, idx: 0, mode, el }; return el;
 }
-function selAlt(i) { const a = P && P.alt; if (!a) return; a.idx = i; $$('.c', a.el).forEach((c, j) => c.classList.toggle('sel', j === i)); }
-function closeAlt() { const a = $('#alt', kb); if (a) a.remove(); if (P) P.alt = null; }
+function selAlt(i) { const a = P && P.alt; if (!a) return; a.idx = i; const cellIdx = a.rtl ? a.items.length - 1 - i : i; $$('.c', a.el).forEach((c, j) => c.classList.toggle('sel', j === cellIdx)); }
+function closeAlt() { const a = $('#alt', kb); if (a) a.remove(); const g = $('#altbg', kb); if (g) g.remove(); if (P) P.alt = null; }
 
 kb.addEventListener('pointerdown', e => {
   if (S.busy || !L) return; if (e.target.closest('#egrid')) return;

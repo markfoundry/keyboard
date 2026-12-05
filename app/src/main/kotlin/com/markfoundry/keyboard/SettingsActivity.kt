@@ -33,6 +33,9 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import com.markfoundry.keyboard.ime.TextReplacements
+import com.markfoundry.keyboard.ui.HapticLevels
+import com.markfoundry.keyboard.ui.KeyHaptics
+import com.markfoundry.keyboard.ui.Tap
 import java.io.File
 
 /** Set-up and options. Plain framework views only, so it adds almost nothing to the download. */
@@ -84,11 +87,15 @@ class SettingsActivity : Activity() {
         root.addView(section("Look"))
         root.addView(card(
             choiceRow("Theme", listOf("Automatic", "Light", "Dark"), prefs.theme) { prefs.theme = it },
-            heightRow(),
+            stepRow("Keyboard height", HEIGHT_NAMES, prefs.height) { prefs.height = it },
         ))
         root.addView(section("Feel"))
         root.addView(card(
-            toggle("Haptic feedback", "A tick on every key. Follows your phone's touch feedback setting.", prefs.haptics) { prefs.haptics = it },
+            toggle("Haptic feedback", "A buzz on every key. Follows your phone's touch feedback setting.", prefs.haptics) { prefs.haptics = it },
+            stepRow("Haptic strength", HapticLevels.NAMES, prefs.hapticLevel) { level ->
+                prefs.hapticLevel = level
+                buzzPreview(level)
+            },
             toggle("Key click sound", "A soft click on every key, at your phone's system volume. Silent mode mutes it.", prefs.sound) { prefs.sound = it },
         ))
         root.addView(section("Typing"))
@@ -452,22 +459,23 @@ class SettingsActivity : Activity() {
         }
     }
 
-    private fun heightRow(): View {
-        val value = label(HEIGHT_NAMES[prefs.height], 15f, p.subtle)
+    /** A row with a slider that steps through [names]: the choice is saved as it moves, and [onChange] hears each step. */
+    private fun stepRow(title: String, names: List<String>, selected: Int, onChange: (Int) -> Unit): View {
+        val value = label(names[selected], 15f, p.subtle)
         val bar = SeekBar(this).apply {
-            max = HEIGHT_NAMES.size - 1
-            progress = prefs.height
+            max = names.size - 1
+            progress = selected
             minimumHeight = dp(48)
-            contentDescription = "Keyboard height"
-            stateDescription = HEIGHT_NAMES[prefs.height]
+            contentDescription = title
+            stateDescription = names[selected]
             progressTintList = ColorStateList.valueOf(p.accent)
             thumbTintList = ColorStateList.valueOf(p.accent)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) }
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(b: SeekBar, progress: Int, fromUser: Boolean) {
-                    prefs.height = progress
-                    value.text = HEIGHT_NAMES[progress]
-                    b.stateDescription = HEIGHT_NAMES[progress]
+                    value.text = names[progress]
+                    b.stateDescription = names[progress]
+                    onChange(progress)
                 }
                 override fun onStartTrackingTouch(b: SeekBar) {}
                 override fun onStopTrackingTouch(b: SeekBar) {}
@@ -475,7 +483,7 @@ class SettingsActivity : Activity() {
         }
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(label("Keyboard height", 17f, p.text).apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
+            addView(label(title, 17f, p.text).apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
             addView(value.apply { layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT) })
         }
         return LinearLayout(this).apply {
@@ -484,6 +492,15 @@ class SettingsActivity : Activity() {
             addView(head)
             addView(bar)
         }
+    }
+
+    private var previewHaptics: KeyHaptics? = null
+
+    /** The slider's feel: a letter tap and a modifier tap at the step just chosen, so the strength can be judged by hand. */
+    private fun buzzPreview(level: Int) {
+        val h = previewHaptics ?: KeyHaptics(this).also { previewHaptics = it }
+        h.level = level
+        h.play(Tap.LETTER)
     }
 
     /** The whole row is the switch, so a tap anywhere on it toggles and TalkBack reads title, description and state as one control. */

@@ -65,6 +65,13 @@ class KeyboardView(context: Context) : View(context) {
 
     var callbacks: Callbacks? = null
     var hapticsOn = true
+    /** The buzz strength step (see [HapticLevels]); read again each time a field opens and whenever the setting changes. */
+    var hapticLevel = HapticLevels.DEFAULT
+        set(v) {
+            field = v
+            haptics?.level = v
+        }
+    private var haptics: KeyHaptics? = null
     /** A soft click on every key. Turning it on loads the sounds in the background; turning it off frees them. */
     var soundOn = false
         set(v) {
@@ -409,9 +416,12 @@ class KeyboardView(context: Context) : View(context) {
         if (visibility != VISIBLE) { dropTouches(); invalidate() }
     }
 
+    /** The phone's country, which decides the endings offered on the dot of a web address. */
+    private fun regionCode(): String = resources.configuration.locales.get(0)?.country ?: ""
+
     private fun rebuild() {
         dropTouches()
-        rows = Layouts.build(page, showEmoji, showGlobe && !showEmoji, keySet)
+        rows = Layouts.build(page, showEmoji, showGlobe && !showEmoji, keySet, regionCode())
         hasSpaceKey = rows.any { r -> r.any { it.kind == KeyKind.SPACE } }
         layoutKeys(width)
         layerDirty = true
@@ -913,18 +923,28 @@ class KeyboardView(context: Context) : View(context) {
         c.drawLine(cx - dp(7f) * u, cy + dp(4.5f) * u, cx + dp(7f) * u, cy + dp(4.5f) * u, icon)
     }
 
-    /** A solid face with the eyes and smile cut out in the key's own colour, as on the iPhone. */
+    /**
+     * The emoji key's face: an outlined circle, two dot eyes and a wide open smile with a band of teeth (the band takes
+     * the key's own colour). Sizes are taken from the reference glyph: 21 dp across, 1.25 dp line.
+     */
     private fun drawSmiley(c: Canvas, cx: Float, cy: Float, keyColor: Int) {
+        icon.color = theme.text
+        icon.strokeWidth = dp(1.25f)
+        c.drawCircle(cx, cy, dp(9.9f), icon)
+        icon.strokeWidth = dp(1.7f)
         fill.color = theme.text
-        c.drawCircle(cx, cy, dp(10.5f), fill)
-        fill.color = keyColor
-        c.drawCircle(cx - dp(3.5f), cy - dp(2.6f), dp(1.4f), fill)
-        c.drawCircle(cx + dp(3.5f), cy - dp(2.6f), dp(1.4f), fill)
-        icon.color = keyColor
+        c.drawCircle(cx - dp(3.5f), cy - dp(2.7f), dp(1f), fill)
+        c.drawCircle(cx + dp(3.5f), cy - dp(2.7f), dp(1f), fill)
         path.reset()
-        path.moveTo(cx - dp(5f), cy + dp(2.4f))
-        path.quadTo(cx, cy + dp(7.6f), cx + dp(5f), cy + dp(2.4f))
-        c.drawPath(path, icon)
+        path.moveTo(cx - dp(6.2f), cy + dp(1f))
+        path.lineTo(cx + dp(6.2f), cy + dp(1f))
+        path.quadTo(cx + dp(6.2f), cy + dp(7f), cx, cy + dp(7f))
+        path.quadTo(cx - dp(6.2f), cy + dp(7f), cx - dp(6.2f), cy + dp(1f))
+        path.close()
+        c.drawPath(path, fill)
+        fill.color = keyColor
+        rect.set(cx - dp(4.9f), cy + dp(2f), cx + dp(4.9f), cy + dp(3.7f))
+        c.drawRect(rect, fill)
     }
 
     // ---- popups ----
@@ -973,17 +993,51 @@ class KeyboardView(context: Context) : View(context) {
         drawCentered(c, label, (l + r) / 2f, top + (neck - top) * 0.52f, bubbleText)
     }
 
+    /**
+     * The strip's rounded box and the key under it as one outline: down the side the strip is flush with, and around the
+     * key with a soft curve where the strip's underside meets it on the other side. (The path is shared scratch.)
+     */
+    private fun stripPath(box: RectF, k: Key) {
+        val l = box.left; val t = box.top; val r = box.right; val b = box.bottom
+        val kl = k.x; val kr = k.x + k.w; val kb = k.y + k.h
+        val rad = dp(10f); val kRad = dp(6f); val f = dp(8f)
+        path.reset()
+        path.moveTo(l + rad, t)
+        path.lineTo(r - rad, t)
+        path.quadTo(r, t, r, t + rad)
+        path.lineTo(r, b - rad)
+        if (r - kr >= f + rad) { path.quadTo(r, b, r - rad, b); path.lineTo(kr + f, b); path.quadTo(kr, b, kr, b + f) }
+        else path.cubicTo(r, b, kr, b, kr, b + f)
+        path.lineTo(kr, kb - kRad); path.quadTo(kr, kb, kr - kRad, kb)
+        path.lineTo(kl + kRad, kb); path.quadTo(kl, kb, kl, kb - kRad)
+        path.lineTo(kl, b + f)
+        if (kl - l >= f + rad) { path.quadTo(kl, b, kl - f, b); path.lineTo(l + rad, b); path.quadTo(l, b, l, b - rad) }
+        else path.cubicTo(kl, b, l, b, l, b - rad)
+        path.lineTo(l, t + rad)
+        path.quadTo(l, t, l + rad, t)
+        path.close()
+    }
+
     private fun drawAltStrip(c: Canvas, p: Ptr) {
         val chars = p.alt ?: return
         val k = p.anchor
         val n = chars.size
         val h = m.keyH * 1.15f
-        val top = Layouts.popupTop(k.y, h, dp(10f), 0f)
+        val top = Layouts.popupTop(k.y, h, dp(7f), 0f)
         rect.set(p.altLeft - dp(4f), top, p.altLeft + n * p.altCell + dp(4f), top + h)
-        fill.color = theme.keyShadow
-        c.drawRoundRect(rect.left, rect.top + shadowDy, rect.right, rect.bottom + shadowDy, dp(10f), dp(10f), fill)
-        fill.color = theme.letterKey
-        c.drawRoundRect(rect, dp(10f), dp(10f), fill)
+        if (rect.bottom <= k.y - dp(2f)) {
+            // Room above the key: the strip and the key become one shape, like the key bubble.
+            stripPath(rect, k)
+            fill.color = theme.keyShadow
+            c.save(); c.translate(0f, shadowDy); c.drawPath(path, fill); c.restore()
+            fill.color = theme.letterKey
+            c.drawPath(path, fill)
+        } else {
+            fill.color = theme.keyShadow
+            c.drawRoundRect(rect.left, rect.top + shadowDy, rect.right, rect.bottom + shadowDy, dp(10f), dp(10f), fill)
+            fill.color = theme.letterKey
+            c.drawRoundRect(rect, dp(10f), dp(10f), fill)
+        }
         for (cell in 0 until n) {
             val idx = if (p.altRtl) n - 1 - cell else cell
             val cx = p.altLeft + cell * p.altCell + p.altCell / 2f
@@ -1293,8 +1347,15 @@ class KeyboardView(context: Context) : View(context) {
         invalidate()
     }
 
+    /** One buzz of the chosen strength; if the phone has no usable motor control, the view's own key tap stands in. */
+    private fun buzz(tap: Tap) {
+        if (!hapticsOn) return
+        val h = haptics ?: KeyHaptics(context).also { it.level = hapticLevel; haptics = it }
+        if (!h.play(tap)) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+    }
+
     private fun pickEmoji(s: String) {
-        if (hapticsOn) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        buzz(Tap.LETTER)
         click(ClickSynth.LETTER)
         callbacks?.onEmoji(s)
     }
@@ -1391,7 +1452,7 @@ class KeyboardView(context: Context) : View(context) {
             o.reset()
         }
         page = pageOf(k.kind)
-        rows = Layouts.build(page, showEmoji, showGlobe && !showEmoji, keySet)
+        rows = Layouts.build(page, showEmoji, showGlobe && !showEmoji, keySet, regionCode())
         hasSpaceKey = rows.any { r -> r.any { it.kind == KeyKind.SPACE } }
         layoutKeys(width)
         layerDirty = true
@@ -1493,10 +1554,11 @@ class KeyboardView(context: Context) : View(context) {
         p.altCell = cell
         p.altRtl = a.x + a.w / 2f > kbW / 2f
         val stripW = chars.size * cell
-        val raw = if (p.altRtl) a.x + a.w + dp(4f) - stripW else a.x - dp(4f)
+        // Flush with the key on the side it grows from, so the strip and the key read as one shape (see drawAltStrip).
+        val raw = if (p.altRtl) a.x + a.w - dp(4f) - stripW else a.x + dp(4f)
         p.altLeft = Layouts.stripLeft(raw, stripW, kbW, dp(6f))
         p.longFired = true
-        if (hapticsOn) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        buzz(Tap.LONG)
         invalidate()
     }
 
@@ -1519,7 +1581,7 @@ class KeyboardView(context: Context) : View(context) {
                 p.longFired = true
                 cursorActive = true
                 layerDirty = true
-                if (hapticsOn) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                buzz(Tap.LONG)
                 invalidate()
             }
             KeyKind.EMOJI -> openEmojiStrip(p, k, showGlobe)
@@ -1576,7 +1638,11 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     private fun feedback(k: Key) {
-        if (hapticsOn) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        buzz(when (k.kind) {
+            KeyKind.CHAR, KeyKind.TAB -> Tap.LETTER
+            KeyKind.DELETE -> Tap.DELETE
+            else -> Tap.MODIFIER
+        })
         click(when (k.kind) {
             KeyKind.CHAR, KeyKind.TAB -> ClickSynth.LETTER
             KeyKind.DELETE -> ClickSynth.DELETE
