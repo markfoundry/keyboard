@@ -50,6 +50,18 @@ class Prefs(context: Context) {
     var glideDeleteByWord: Boolean
         get() = sp.getBoolean(GLIDE_DELETE_WORD, true)
         set(v) = sp.edit().putBoolean(GLIDE_DELETE_WORD, v).apply()
+    /** The bar offers an emoji for the word being typed. */
+    var emojiSuggest: Boolean
+        get() = sp.getBoolean(EMOJI_SUGGEST, true)
+        set(v) = sp.edit().putBoolean(EMOJI_SUGGEST, v).apply()
+    /** A copied text shows in the bar for a short while, ready to paste. */
+    var clipboard: Boolean
+        get() = sp.getBoolean(CLIPBOARD, true)
+        set(v) = sp.edit().putBoolean(CLIPBOARD, v).apply()
+    /** A microphone key that hands over to the phone's own voice typing. */
+    var voice: Boolean
+        get() = sp.getBoolean(VOICE, true)
+        set(v) = sp.edit().putBoolean(VOICE, v).apply()
     /** The bubble above a pressed key. */
     var preview: Boolean
         get() = sp.getBoolean(PREVIEW, true)
@@ -123,6 +135,9 @@ class Prefs(context: Context) {
         const val GLIDE = "glide"
         const val GLIDE_DELETE_WORD = "glide_delete_word"
         const val PREVIEW = "preview"
+        const val EMOJI_SUGGEST = "emoji_suggest"
+        const val CLIPBOARD = "clipboard"
+        const val VOICE = "voice"
         const val ONE_HANDED = "one_handed"
         const val THEME = "theme"
         const val HEIGHT = "height"

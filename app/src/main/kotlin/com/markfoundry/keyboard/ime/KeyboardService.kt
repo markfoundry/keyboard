@@ -99,6 +99,7 @@ class KeyboardService : InputMethodService() {
         controller = InputController(
             editor, ui, { engines.active?.suggester }, { engines.active?.glide }, { emojiIndex }, user, scheduler, replacements = replacements,
         )
+        controller.emojiPicked = { remember(it) }
         engines.use(currentLanguage())
         runOn(loader) { loadEmoji() }
     }
@@ -208,6 +209,8 @@ class KeyboardService : InputMethodService() {
             override fun onDelete(byWord: Boolean) = controller.onDelete(byWord)
             override fun onCursorMove(steps: Int) = controller.onCursorMove(steps)
             override fun onCursorMoveLines(lines: Int) = controller.onCursorMoveLines(lines)
+            override fun onDeleteReach(words: Int, lines: Int) = controller.onDeleteReach(words, lines)
+            override fun onDeleteReachEnd(commit: Boolean) = controller.onDeleteReachEnd(commit)
             override fun onShiftHold(held: Boolean) = controller.onShiftHold(held)
             override fun onSuggestion(slot: Int) = controller.onSuggestion(slot)
             override fun onEmoji(text: String) { controller.onEmoji(text); remember(text) }
@@ -299,6 +302,7 @@ class KeyboardService : InputMethodService() {
     private fun typingPrefs() = TypingPrefs(
         suggestions = prefs.suggestions, autocorrect = prefs.autocorrect, autoCap = prefs.autoCap, doubleSpace = prefs.doubleSpace,
         smartPunct = prefs.smartPunct, capsLock = prefs.capsLock, glide = prefs.glide, glideDeleteByWord = prefs.glideDeleteByWord,
+        emojiSuggest = prefs.emojiSuggest,
     )
 
     // ------------------------------------------------------------------ the text field
@@ -326,6 +330,7 @@ class KeyboardService : InputMethodService() {
             val code = if (lines < 0) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN
             repeat(Math.abs(lines)) { sendDownUpKeyEvents(code) }
         }
+        override fun setSelection(start: Int, end: Int) { ic?.setSelection(start, end) }
         override fun batch(block: () -> Unit) {
             ic?.beginBatchEdit()
             try { block() } finally { ic?.endBatchEdit() }

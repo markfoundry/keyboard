@@ -86,7 +86,11 @@ class InputController(
     private var literalSlot = -1
     private var literalLearns = false
     private var verbatimSlot = -1
+    /** The bar slot showing an emoji for the word being typed, or -1. Tapping it swaps the word for the emoji. */
+    private var emojiSlot = -1
     private val altSlot = BooleanArray(3)
+    /** Told when a bar emoji was typed, so the service can add it to the recents. */
+    var emojiPicked: (String) -> Unit = {}
 
     /** Bumped on the main thread only; the worker reads them to skip lookups nobody is waiting for any more. */
     @Volatile private var suggestSeq = 0
@@ -97,6 +101,15 @@ class InputController(
     private var glideIds = 0
     private val held = ArrayDeque<() -> Unit>()
     private var glideFix: GlideFix? = null
+
+    // The delete swipe: words (then lines) are selected back from [reachAnchor] while the finger moves, and deleted when it lifts.
+    private var reachOn = false
+    private var reachLive = false
+    private var reachAnchor = -1
+    private var reachStart = -1
+    private var reachText = ""
+    private var reachWords = 0
+    private var reachLines = 0
 
     private var emojiSearch = false
     private val emojiQuery = StringBuilder()
@@ -129,6 +142,7 @@ class InputController(
             shiftHeld = false
         }
         expected.clear()
+        reachOn = false
         cursor = if (selStart >= 0 && selEnd >= 0) selStart else -1
         this.selStart = minOf(selStart, selEnd)
         selActive = selStart >= 0 && selEnd >= 0 && selStart != selEnd
@@ -390,6 +404,7 @@ class InputController(
         needsStartupCheck = false
         if (altSlot[slot]) { replaceGlide(picked); return }
         glideFix = null
+        if (slot == emojiSlot) { pickBarEmoji(picked); return }
         val typed = word.toString()
         if (typed.isNotEmpty() && !wordInField(typed)) {
             // The word this bar was made for is not before the cursor any more. Replace nothing; show what is there.
@@ -602,6 +617,81 @@ class InputController(
         reread()
     }
 
+    /**
+     * The delete key was swiped left: [words] words back from where the swipe began, then [lines] more lines, are
+     * selected, so the finger can still take it back. Where the app does not say where its cursor is, they go at once.
+     */
+    fun onDeleteReach(words: Int, lines: Int) {
+        if (pendingGlide != 0) return
+        if (emojiSearch) {
+            if (words > 0 && emojiQuery.isNotEmpty()) { emojiQuery.setLength(0); refreshEmojiSearch() }
+            return
+        }
+        if (!reachOn) {
+            val text = readBefore(REACH_LOOKBACK) ?: return
+            reachOn = true
+            reachLive = cursor < 0
+            reachAnchor = cursor
+            reachStart = cursor
+            reachText = text
+            reachWords = 0
+            reachLines = 0
+            undo = null
+            glideFix = null
+            needsStartupCheck = false
+            spaceAfterPick = false
+        }
+        if (reachLive) {
+            while (reachWords < words) { reachWords++; deleteWord() }
+            while (reachLines < lines) { reachLines++; deleteLine() }
+            return
+        }
+        val start = reachAnchor - (reachText.length - reachIndex(reachText, words, lines))
+        if (start == reachStart) return
+        reachStart = start
+        editor.setSelection(start, reachAnchor)
+    }
+
+    /** The finger lifted: the selected words go, or (when [commit] is false) the cursor goes back where it was. */
+    fun onDeleteReachEnd(commit: Boolean) {
+        if (!reachOn) return
+        reachOn = false
+        reachText = ""
+        if (reachLive || reachStart == reachAnchor) { reachLive = false; return }
+        if (commit) {
+            editor.backspace()
+            lastBackspaceAt = clock()
+            own(reachStart)
+            edited()
+        } else {
+            editor.setSelection(reachAnchor, reachAnchor)
+            own(reachAnchor)
+        }
+        reread()
+    }
+
+    /** Where [words] words, then [lines] lines, back from the end of [text] begin. */
+    private fun reachIndex(text: String, words: Int, lines: Int): Int {
+        var i = text.length
+        repeat(words) {
+            while (i > 0 && text[i - 1].isWhitespace()) i--
+            while (i > 0 && !text[i - 1].isWhitespace()) i--
+        }
+        repeat(lines) {
+            if (i > 0 && text[i - 1] == '\n') i--
+            while (i > 0 && text[i - 1] != '\n') i--
+        }
+        if (i < text.length && text[i].isLowSurrogate()) i++ // the look back began in the middle of an emoji
+        return i
+    }
+
+    private fun deleteLine() {
+        val before = before(REACH_LOOKBACK)
+        val i = reachIndex(before, 0, 1)
+        deleteBefore((before.length - i).coerceAtLeast(1))
+        reread()
+    }
+
     private fun reread() {
         resync()
         refreshShift()
@@ -802,6 +892,7 @@ class InputController(
         literalSlot = -1
         literalLearns = false
         verbatimSlot = -1
+        emojiSlot = -1
     }
 
     private fun clearBar() {
@@ -842,14 +933,44 @@ class InputController(
             }
             else -> { slotTexts[1] = items.getOrNull(0); slotTexts[0] = items.getOrNull(1); slotTexts[2] = items.getOrNull(2) }
         }
+        offerEmoji(typed, fix?.text)
         fun shown(i: Int): String? = slotTexts[i]?.let {
             when (i) {
+                emojiSlot -> it
                 literalSlot -> "“${display(it)}”"
                 verbatimSlot -> it
                 else -> display(it)
             }
         }
         ui.setSuggestions(shown(0), shown(1), shown(2), fix != null)
+    }
+
+    /** The right slot shows the emoji a typed word names, never over the quoted word or the one space will commit. */
+    private fun offerEmoji(typed: String, corrected: String?) {
+        if (!field.emojiSuggest || typed.isEmpty() || glideFix != null || altSlot[2] || literalSlot == 2 || verbatimSlot == 2) return
+        val index = emoji() ?: return
+        val e = (corrected?.let(index::forWord) ?: index.forWord(typed)) ?: return
+        slotTexts[2] = e.char
+        emojiSlot = 2
+    }
+
+    /** The emoji in the bar was tapped: it takes the place of the word, with a space after it. */
+    private fun pickBarEmoji(e: String) {
+        val typed = word.toString()
+        if (typed.isNotEmpty() && !wordInField(typed)) { reread(); return }
+        undo = null
+        lastKeyWasSpace = false
+        editor.batch {
+            if (typed.isNotEmpty()) deleteBefore(typed.length)
+            commit("$e ")
+        }
+        word.clear()
+        prevWord = null
+        atSentenceStart = false
+        spaceAfterPick = true
+        emojiPicked(e)
+        refreshShift()
+        updateSuggestions()
     }
 
     // ------------------------------------------------------------------ glide typing
@@ -1029,6 +1150,8 @@ class InputController(
         const val GLIDE_TIMEOUT_MS = 1500L
         const val MAX_EXPECTED = 32
         const val MAX_HELD = 64
+        /** How far back a delete swipe can reach, in characters. */
+        const val REACH_LOOKBACK = 2000
         const val SENTENCE_END = ".!?"
         const val SMART_SPACE_CHARS = ".,!?;:"
         /** Characters a word follows directly, with no space between. */

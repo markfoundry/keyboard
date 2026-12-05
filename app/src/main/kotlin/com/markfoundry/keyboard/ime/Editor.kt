@@ -15,6 +15,8 @@ interface Editor {
     fun moveCursor(steps: Int)
     /** Moves the cursor up (negative) or down by whole lines. */
     fun moveCursorLines(lines: Int)
+    /** Selects [start] to [end] (a caret when equal), in the field's own character positions. */
+    fun setSelection(start: Int, end: Int)
     fun batch(block: () -> Unit)
 }
 
@@ -56,6 +58,8 @@ data class FieldConfig(
     val textReplace: Boolean = false,
     /** Nothing typed here is kept for later, recent emoji included: false in password and incognito fields. */
     val remember: Boolean = true,
+    /** The bar offers an emoji for the word being typed ("pizza", "love"). */
+    val emojiSuggest: Boolean = false,
 ) {
     companion object {
         val PLAIN = FieldConfig(suggest = false, learn = false, autoCap = false, autocorrect = false, doubleSpace = false, action = 0, glide = false)

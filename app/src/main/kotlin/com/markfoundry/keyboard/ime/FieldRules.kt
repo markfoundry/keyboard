@@ -15,6 +15,7 @@ class TypingPrefs(
     val capsLock: Boolean = true,
     val glide: Boolean = true,
     val glideDeleteByWord: Boolean = true,
+    val emojiSuggest: Boolean = true,
 )
 
 /** Decides, from what a field says about itself, which typing rules apply. Pure: only Android constants, no calls. */
@@ -58,6 +59,7 @@ object FieldRules {
             glideDeleteByWord = prefs.glideDeleteByWord,
             textReplace = smart,
             remember = !password && !noLearning,
+            emojiSuggest = prefs.emojiSuggest && prefs.suggestions && smart && !noLearning,
         )
     }
 

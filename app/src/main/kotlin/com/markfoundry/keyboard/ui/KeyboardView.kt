@@ -59,6 +59,10 @@ class KeyboardView(context: Context) : View(context) {
         fun onGlideCancel()
         /** The trackpad moved up or down by this many lines (negative is up). */
         fun onCursorMoveLines(lines: Int) {}
+        /** The delete key was swiped left (and perhaps held): this many words, then lines, back are selected. */
+        fun onDeleteReach(words: Int, lines: Int) {}
+        /** The finger that swiped delete lifted ([commit]: the selected text goes) or the touch was cancelled. */
+        fun onDeleteReachEnd(commit: Boolean) {}
         /** Shift is held while another finger types: true at the first such key, false when shift lifts (restores the earlier shift state). */
         fun onShiftHold(held: Boolean) {}
     }
@@ -193,6 +197,10 @@ class KeyboardView(context: Context) : View(context) {
         val pad = Trackpad(view.dp(9f), view.dp(TRACKPAD_LINE_DP))
         var longFired = false
         var deleteCount = 0
+        /** Delete swiped left: [swipeWords] words are reached by the finger's distance, [holdSteps] more by holding still. */
+        var reach = false
+        var swipeWords = 0
+        var holdSteps = 0
         /** The press began in the system's gesture zone under the keys: its click and first delete wait until it is clearly a key press. */
         var deferred = false
         var downDone = false
@@ -221,10 +229,12 @@ class KeyboardView(context: Context) : View(context) {
 
         val longRun = Runnable { view.onLongPress(this) }
         val repeatRun = Runnable { view.onRepeat(this) }
+        val holdRun = Runnable { view.onReachHold(this) }
 
         fun reset() {
             active = false; key = null; barTarget = -1; grid = false; emoji = null; dragging = false
             cursorMode = false; pad.reset(); longFired = false; deleteCount = 0; deferred = false; downDone = false; slideFrom = -1
+            reach = false; swipeWords = 0; holdSteps = 0
             alt = null; altIndex = 0; altEmoji = false; altSmall = false; altItems = null; arrow = false
             noGlide = false; glide = false; pathLen = 0f; gn = 0
         }
@@ -1245,6 +1255,8 @@ class KeyboardView(context: Context) : View(context) {
         }
         if (p.slideFrom >= 0) { slideMove(p, x, y); return }
         val k = p.key ?: return
+        if (k.kind == KeyKind.DELETE) { deleteMove(p, x, y); return }
+        if (k.kind == KeyKind.TAB) { tabMove(p, k, x); return }
         if (isPageKey(k)) {
             val moved = Math.hypot((x - p.downX).toDouble(), (y - p.downY).toDouble()) > touchSlop
             if (moved && canSlide()) keyAt(x, y)?.let { if (it !== k) startSlide(p, k, x, y) }
@@ -1307,6 +1319,7 @@ class KeyboardView(context: Context) : View(context) {
                 invalidate()
             }
             p.slideFrom >= 0 -> slideUp(p, cancel)
+            p.reach -> { k?.pressed = false; callbacks?.onDeleteReachEnd(!cancel); invalidate() }
             k != null -> keyUp(p, k, cancel)
         }
         p.reset()
@@ -1483,12 +1496,12 @@ class KeyboardView(context: Context) : View(context) {
         setPage(p.slideFrom)
     }
 
-    private fun scrollToTab(k: Key) {
+    private fun scrollToTab(k: Key, durationMs: Int = 260) {
         val tabs = rows.lastOrNull() ?: return
         val section = tabs.indexOf(k) - 1
         if (section !in 0 until EmojiGrid.SECTIONS) return
         val target = grid.sectionStartX(section)
-        scroller.startScroll(grid.scrollX.toInt(), 0, (target - grid.scrollX).toInt(), 0, 260)
+        scroller.startScroll(grid.scrollX.toInt(), 0, (target - grid.scrollX).toInt(), 0, durationMs)
         postInvalidateOnAnimation()
     }
 
@@ -1543,6 +1556,7 @@ class KeyboardView(context: Context) : View(context) {
     private fun cancelTimers(p: Ptr) {
         handler.removeCallbacks(p.longRun)
         handler.removeCallbacks(p.repeatRun)
+        handler.removeCallbacks(p.holdRun)
     }
 
     private fun setupStrip(p: Ptr, chars: List<String>, wanted: Float) {
@@ -1617,6 +1631,55 @@ class KeyboardView(context: Context) : View(context) {
         setupStrip(p, items.map { "" }, dp(52f))
         val first = if (items.first() == ITEM_GLOBE) 0 else items.indexOf(hand)
         p.altIndex = if (p.altRtl) items.size - 1 - first else first
+    }
+
+    /**
+     * Delete swiped left: each [REACH_STEP_DP] of travel reaches one more word, and holding still after a swipe keeps
+     * reaching, a word at a time and then a line. The words are only selected until the finger lifts, so sliding back
+     * takes them back.
+     */
+    private fun deleteMove(p: Ptr, x: Float, y: Float) {
+        val dx = p.downX - x
+        val start = dp(REACH_START_DP)
+        if (!p.reach) {
+            if (dx < start || dx < Math.abs(y - p.downY)) return
+            p.reach = true
+            handler.removeCallbacks(p.repeatRun)
+        }
+        val words = if (dx < start) 0 else (((dx - start) / dp(REACH_STEP_DP)).toInt() + 1).coerceAtMost(MAX_REACH_WORDS)
+        if (words == p.swipeWords) return
+        if (words > p.swipeWords) buzz(Tap.DELETE)
+        p.swipeWords = words
+        handler.removeCallbacks(p.holdRun)
+        if (words == 0) p.holdSteps = 0 else handler.postDelayed(p.holdRun, REACH_HOLD_MS)
+        pushReach(p)
+    }
+
+    private fun pushReach(p: Ptr) {
+        callbacks?.onDeleteReach(p.swipeWords + minOf(p.holdSteps, REACH_HOLD_WORDS), maxOf(0, p.holdSteps - REACH_HOLD_WORDS))
+    }
+
+    private fun onReachHold(p: Ptr) {
+        if (!p.active || !p.reach || p.swipeWords == 0 || p.holdSteps >= MAX_HOLD_STEPS) return
+        p.holdSteps++
+        buzz(Tap.DELETE)
+        pushReach(p)
+        handler.postDelayed(p.holdRun, if (p.holdSteps >= REACH_HOLD_WORDS) REACH_LINE_MS else REACH_WORD_MS)
+    }
+
+    /** Sliding along the emoji tabs: the grid follows the finger from section to section. */
+    private fun tabMove(p: Ptr, k: Key, x: Float) {
+        val tabs = rows.lastOrNull()?.filter { it.kind == KeyKind.TAB } ?: return
+        if (tabs.isEmpty() || x < tabs.first().x - dp(8f) || x > tabs.last().x + tabs.last().w + dp(8f)) return
+        val nk = tabs.minByOrNull { Math.abs(x - (it.x + it.w / 2f)) } ?: return
+        if (nk === k) return
+        k.pressed = false
+        nk.pressed = true
+        p.key = nk
+        buzz(Tap.LETTER)
+        click(ClickSynth.LETTER)
+        scrollToTab(nk, TAB_SLIDE_MS)
+        invalidate()
     }
 
     /** Held delete: repeats, speeding up, then deletes whole words. */
@@ -1868,6 +1931,16 @@ class KeyboardView(context: Context) : View(context) {
         const val REPEAT_START_MS = 400L
         const val GLIDE_PROGRESS_MS = 70L
         const val WORD_DELETE_AFTER = 14
+        /** The delete swipe: where it starts, the travel for each word, and the pace of the hold that reaches further. */
+        const val REACH_START_DP = 22f
+        const val REACH_STEP_DP = 30f
+        const val MAX_REACH_WORDS = 40
+        const val REACH_HOLD_MS = 450L
+        const val REACH_WORD_MS = 300L
+        const val REACH_LINE_MS = 420L
+        const val REACH_HOLD_WORDS = 5
+        const val MAX_HOLD_STEPS = 60
+        const val TAB_SLIDE_MS = 170
         const val GLIDE_START_DISTANCE = 0.95f
         const val GLIDE_START_PATH = 1.4f
         const val RESULT_SLOTS = 5

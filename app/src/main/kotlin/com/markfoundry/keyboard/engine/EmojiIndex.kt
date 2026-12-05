@@ -17,6 +17,42 @@ class Emoji(
 /** The emoji page's data: eight groups in keyboard order, plus search by name and keyword. */
 class EmojiIndex(val groups: List<List<Emoji>>) {
     private val all = groups.flatten()
+    private val suggestions: Map<String, Emoji> = buildSuggestions()
+
+    /**
+     * The emoji a typed word names ("pizza", "love", "cats"), or null. The bar offers it while the word is typed. Only
+     * whole words count, so a word that merely starts like a name never does.
+     */
+    fun forWord(raw: String): Emoji? {
+        val w = raw.lowercase().trim('\'')
+        if (w.length < 2) return null
+        suggestions[w]?.let { return it }
+        if (w.length > 3 && w.endsWith("s")) suggestions[w.dropLast(1)]?.let { return it }
+        if (w.length > 4 && w.endsWith("es")) return suggestions[w.dropLast(2)]
+        return null
+    }
+
+    private fun buildSuggestions(): Map<String, Emoji> {
+        val map = HashMap<String, Emoji>()
+        val byName = HashMap<String, Emoji>()
+        for (e in all) byName.putIfAbsent(e.nameLower(), e)
+        for ((word, name) in EmojiWords.CURATED) byName[name]?.let { map[word] = it }
+        fun plain(w: String) = w.length >= 3 && w.all { it in 'a'..'z' } && w !in EmojiWords.STOP
+        // A bare name first ("pizza"), so "dog" is the dog and only then the dog's face; flags come last.
+        for ((g, list) in groups.withIndex()) {
+            if (g == SYMBOLS || g == FLAGS) continue
+            for (e in list) if (EmojiWords.NOISY_NAME_PARTS.none { e.nameLower().contains(it) } && plain(e.nameLower())) map.putIfAbsent(e.nameLower(), e)
+        }
+        for ((g, list) in groups.withIndex()) {
+            if (g == SYMBOLS) continue
+            for (e in list) {
+                val n = e.nameLower()
+                val key = if (g == FLAGS) n.removePrefix("flag: ") else if (n.endsWith(" face")) n.dropLast(5) else continue
+                if (plain(key)) map.putIfAbsent(key, e)
+            }
+        }
+        return map
+    }
 
     /** Best matches first. Every word typed must match the start of a name word or keyword. */
     fun search(query: String, limit: Int = 12): List<Emoji> {
@@ -62,5 +98,7 @@ class EmojiIndex(val groups: List<List<Emoji>>) {
         }
 
         const val GROUP_COUNT = 8
+        private const val SYMBOLS = 6
+        private const val FLAGS = 7
     }
 }

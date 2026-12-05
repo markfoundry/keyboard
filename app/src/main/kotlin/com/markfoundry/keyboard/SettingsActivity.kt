@@ -2,7 +2,9 @@ package com.markfoundry.keyboard
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
@@ -103,6 +105,8 @@ class SettingsActivity : Activity() {
             toggle("Auto-Capitalization", "Capital letter at the start of a sentence.", prefs.autoCap) { prefs.autoCap = it },
             toggle("Auto-Correction", "Fix typos when you press space.", prefs.autocorrect) { prefs.autocorrect = it },
             toggle("Predictive", "Show words above the keys.", prefs.suggestions) { prefs.suggestions = it },
+            toggle("Emoji Suggestions", "Offer an emoji for the word you are typing, like pizza or love.", prefs.emojiSuggest) { prefs.emojiSuggest = it },
+            toggle("Clipboard in the Bar", "Show what you just copied above the keys, ready to paste. Passwords and anything an app marks sensitive are never shown.", prefs.clipboard) { prefs.clipboard = it },
             toggle("Smart Punctuation", "Curly quotes, -- to a long dash and ... to an ellipsis.", prefs.smartPunct) { prefs.smartPunct = it },
             toggle("Enable Caps Lock", "Double-tap shift to type in capitals.", prefs.capsLock) { prefs.capsLock = it },
             toggle("Slide to Type", "Slide from letter to letter to type a word.", prefs.glide) { prefs.glide = it },
@@ -113,6 +117,13 @@ class SettingsActivity : Activity() {
             toggle("\u201c.\u201d Shortcut", "Double-tap the space bar for a full stop and a space.", prefs.doubleSpace) { prefs.doubleSpace = it },
         ))
         replacements = TextReplacements(File(filesDir, TextReplacements.FILE_NAME)).also { it.load() }
+        root.addView(section("Keyboard"))
+        root.addView(card(
+            toggle("Voice Typing Key", "A microphone key that switches to your phone's own voice typing. This keyboard never records anything.", prefs.voice) { prefs.voice = it },
+            toggle("Hide from Apps", "Remove the icon from your app list. Settings stay one tap away: hold the emoji key on this keyboard and tap the gear.", iconHidden()) { hide ->
+                if (hide) confirmHide() else setIconHidden(false)
+            }.also { hideSwitch = it as Switch },
+        ))
         root.addView(section("Text Replacement"))
         root.addView(replacementsCard())
         root.addView(replacementsNote)
@@ -149,6 +160,7 @@ class SettingsActivity : Activity() {
 
     override fun onDestroy() {
         forgetDialog?.dismiss()
+        hideDialog?.dismiss()
         super.onDestroy()
     }
 
@@ -282,6 +294,31 @@ class SettingsActivity : Activity() {
     }
 
     // ------------------------------------------------------------------ privacy
+
+    private val launcher get() = ComponentName(packageName, "$packageName.LauncherAlias")
+
+    private fun iconHidden() = packageManager.getComponentEnabledSetting(launcher) == PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+
+    private fun setIconHidden(hide: Boolean) {
+        packageManager.setComponentEnabledSetting(
+            launcher,
+            if (hide) PackageManager.COMPONENT_ENABLED_STATE_DISABLED else PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            PackageManager.DONT_KILL_APP,
+        )
+    }
+
+    private var hideDialog: AlertDialog? = null
+    private var hideSwitch: Switch? = null
+
+    private fun confirmHide() {
+        hideDialog = AlertDialog.Builder(this, if (dark) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+            .setTitle("Hide from your apps?")
+            .setMessage("The icon leaves your app list. To open these settings again, hold the emoji key on the keyboard and tap the gear, or use your phone's keyboard settings.")
+            .setNegativeButton("Cancel") { _, _ -> hideSwitch?.isChecked = false }
+            .setOnCancelListener { hideSwitch?.isChecked = false }
+            .setPositiveButton("Hide") { _, _ -> setIconHidden(true) }
+            .show()
+    }
 
     private fun confirmForget() {
         forgetDialog = AlertDialog.Builder(this, if (dark) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)

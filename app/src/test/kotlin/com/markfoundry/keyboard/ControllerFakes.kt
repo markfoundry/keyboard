@@ -76,6 +76,11 @@ class FakeEditor : Editor {
     }
     override fun moveCursor(steps: Int) { cursor = (cursor + steps).coerceIn(0, text.length); report() }
     override fun moveCursorLines(lines: Int) { lineMoves += lines }
+    override fun setSelection(start: Int, end: Int) {
+        val a = start.coerceIn(0, text.length); val b = end.coerceIn(0, text.length)
+        if (a == selStart && b == cursor) return
+        cursor = maxOf(a, b); selStart = minOf(a, b); report() // the cursor setter resets selStart, so it goes first
+    }
 
     override fun batch(block: () -> Unit) {
         batching++
