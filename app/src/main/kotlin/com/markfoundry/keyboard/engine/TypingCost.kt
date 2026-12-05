@@ -4,8 +4,8 @@ package com.markfoundry.keyboard.engine
  * How unlikely it is that someone meaning one word typed another on the keys of [layout].
  *
  * Costs are in AOSP LatinIME's units and adapted from its ScoringParams (Apache-2.0, see NOTICE): a neighbouring key
- * is cheap, a doubled letter typed once or a letter hit twice fairly cheap, a swapped pair, a far-away letter, a
- * missing or an extra letter dear. On that scale the whole range of word frequency is worth [LANGUAGE_WEIGHT].
+ * is cheap, a doubled letter typed once fairly cheap, a letter hit twice, a swapped pair or a missing letter dearer,
+ * a far-away or an extra letter dearest. On that scale the whole range of word frequency is worth [LANGUAGE_WEIGHT].
  *
  * LatinIME prices a near miss by how far the finger landed from the key it meant. A typed word has no touch points,
  * so this assumes every touch hit the centre of the key that was typed: a near miss then costs [PROXIMITY] plus
@@ -121,20 +121,29 @@ internal class TypingCost private constructor(private val layout: LetterLayout) 
         /** Longest word (plus one) the cost arrays are sized for. */
         const val MAX_LEN = 32
 
-        // Adapted from AOSP LatinIME native/jni/src/suggest/policyimpl/typing/scoring_params.cpp (Apache-2.0).
+        // Adapted from AOSP LatinIME native/jni/src/suggest/policyimpl/typing/scoring_params.cpp (Apache-2.0), except
+        // the three prices for doubled letters and swapped pairs (see below).
         const val PROXIMITY = 0.0694f
         const val DISTANCE_WEIGHT_LENGTH = 0.132f
         const val SUBSTITUTION = 0.3806f
         const val OMISSION = 0.467f
-        const val OMISSION_SAME_CHAR = 0.345f
+        const val OMISSION_SAME_CHAR = 0.30f
         const val INSERTION = 0.7248f
-        const val INSERTION_SAME_CHAR = 0.5508f
+        const val INSERTION_SAME_CHAR = 0.42f
         const val INSERTION_PROXIMITY_CHAR = 0.674f
-        const val TRANSPOSITION = 0.5608f
+        const val TRANSPOSITION = 0.45f
         const val SPACE_OMISSION = 0.1f
         const val MULTI_WORD = 0.4182f
         const val LANGUAGE_WEIGHT = 1.1214f
         const val MAX_OUTPUT_SCORE_PER_INPUT = 0.1f
+
+        /*
+         * Three prices are not LatinIME's: a pair typed in the wrong order ([TRANSPOSITION], 0.5608 there), a letter
+         * hit twice ([INSERTION_SAME_CHAR], 0.5508) and a double letter typed once ([OMISSION_SAME_CHAR], 0.345).
+         * LatinIME has touch points to tell those slips from other words. On typed letters alone its prices lost to
+         * two near misses ("thankss" read as "thanked", "freind" as "Freund"); these fix more of the sample and of
+         * generated slips without changing more valid words (CorrectionsBenchmark).
+         */
 
         /**
          * A letter nowhere near the one meant, other than one vowel for another. LatinIME charges [SUBSTITUTION], but with

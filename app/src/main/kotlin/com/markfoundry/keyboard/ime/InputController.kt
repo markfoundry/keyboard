@@ -526,6 +526,7 @@ class InputController(
         when {
             text == " " -> if (finished.isNotEmpty()) contextAfter(finished)
             text.length == 1 && text[0] in SENTENCE_END -> { prevWord = null; atSentenceStart = true }
+            finished.isEmpty() && text.length == 1 && text[0] in QUOTES_AND_BRACKETS -> prevWord = null // ("Hello
             else -> { prevWord = null; atSentenceStart = false }
         }
         refreshShift()
@@ -777,10 +778,13 @@ class InputController(
     private fun isWordChar(s: String, at: Int) =
         isTokenChar(s[at]) || (SmartPunctuation.isApostrophe(s[at]) && at >= 1 && isTokenChar(s[at - 1]))
 
-    /** [rest] is everything before the current word. */
+    /**
+     * [rest] is everything before the current word. Quotes and brackets count the way the field's auto-capital counts
+     * them: a sentence still starts after an opening one, and a closing one after a full stop still ends a sentence.
+     */
     private fun parseContext(rest: String) {
-        if (rest.isEmpty()) { atSentenceStart = true; return }
-        var j = rest.length
+        var j = rest.trimEnd { it in QUOTES_AND_BRACKETS }.length
+        val quoted = j < rest.length
         var sawSpace = false
         var sawNewline = false
         while (j > 0 && rest[j - 1].isWhitespace()) {
@@ -790,7 +794,9 @@ class InputController(
         }
         if (j == 0 || sawNewline) { atSentenceStart = true; return }
         if (!sawSpace) return
-        if (rest[j - 1] in SENTENCE_END) { atSentenceStart = true; return }
+        val end = rest.substring(0, j).trimEnd { it in QUOTES_AND_BRACKETS }
+        if (end.isNotEmpty() && end.last() in SENTENCE_END) { atSentenceStart = true; return }
+        if (quoted) return
         var k = j
         while (k > 0 && isWordChar(rest, k - 1)) k--
         if (k < j) prevWord = lower(SmartPunctuation.straighten(rest.substring(k, j)))
@@ -1227,6 +1233,8 @@ class InputController(
     }
 
     private companion object {
+        /** Auto-capital looks past these: before a word, as in (Hello, and after a sentence end. */
+        const val QUOTES_AND_BRACKETS = "\"'“”‘’«»()[]{}"
         const val DOUBLE_SPACE_MS = 500L
         const val DOUBLE_TAP_MS = 350L
         const val STARTUP_RECHECK_MS = 150L

@@ -58,6 +58,9 @@ object CorrectionBench {
         return out
     }
 
+    /** Every third entry: the weights are tuned on the rest ([held] false) and checked on these. */
+    fun <T> split(all: List<T>, held: Boolean): List<T> = all.filterIndexed { i, _ -> (i % 3 == 2) == held }
+
     fun score(name: String, s: Suggester, cases: List<Case>): Score {
         var fixed = 0
         var top3 = 0

@@ -82,14 +82,43 @@ class CorrectionsTest {
     @Test fun overCorrectionStaysBelowTheBaseline() {
         for (atStart in listOf(false, true)) {
             val over = CorrectionBench.overCorrections(s, CorrectionBench.guard(), atStart)
-            assertTrue("${over.size} guard words changed: $over", over.size <= 35) // 50 before the delete index
+            assertTrue("${over.size} guard words changed: $over", over.size <= if (atStart) 23 else 19) // 35 before the retune
         }
+        val held = CorrectionBench.overCorrections(s, CorrectionBench.split(CorrectionBench.guard(), true))
+        assertTrue("held out: $held", held.size <= 9) // 14 before the retune
     }
 
     @Test fun sampleTyposAreFixed() {
         val score = CorrectionBench.score("sample", s, CorrectionBench.sample().filter { ' ' !in it.target })
-        assertTrue(score.toString(), score.fixed >= 92) // 87 before the delete index
-        assertTrue(score.toString(), score.top3 >= 104) // 91 before
+        assertTrue(score.toString(), score.fixed >= 100) // 92 before the retune
+        assertEquals(score.toString(), score.n, score.top3)
+        val held = CorrectionBench.score("held out", s, CorrectionBench.split(CorrectionBench.sample().filter { ' ' !in it.target }, true))
+        assertTrue(held.toString(), held.fixed >= 32) // 28 before the retune
+    }
+
+    @Test fun swapsAndDoubledLettersBeatTwoNearMisses() {
+        assertEquals("thanks", s.suggest("thankss").autocorrect) // was a tie with "thanked"
+        assertEquals("friend", s.suggest("freind").autocorrect) // was a tie with "Freund"
+        assertEquals("happening", s.suggest("hapenning").autocorrect)
+        assertEquals("occurred", s.suggest("ocured").autocorrect) // two doubled letters typed once
+    }
+
+    @Test fun anUnknownWordNeedsASurerFix() {
+        for (w in listOf("pooja", "rohan")) assertNull(w, s.suggest(w).autocorrect) // never a rare name: Poona, Ronan
+        assertEquals("exaggerate", s.suggest("exagerate").autocorrect) // a rare word is fine
+        for (w in listOf("pls", "bruh", "nope", "json")) assertNull(w, s.suggest(w).autocorrect) // short: slang, not a slip
+        assertEquals("definitely", s.suggest("definetly").autocorrect) // no surer, but long
+        for (w in listOf("Sagar", "Meera", "Bjorn")) assertNull(w, s.suggest(w).autocorrect) // a chosen capital: Sugar, Meets
+        assertEquals("The", s.suggest("Hte", null, true).autocorrect) // the capital may be automatic there
+        assertEquals("John", s.suggest("Jhon").autocorrect) // a name, so the usual bar
+    }
+
+    @Test fun tenLetterWordsStayFast() {
+        val words = "understsnd experiance intresting enviroment goverments definitley beautifull restaurnat keyboardss".split(' ')
+        repeat(30) { words.forEach { s.suggest(it) } }
+        val ms = DoubleArray(200) { i -> val t0 = System.nanoTime(); s.suggest(words[i % words.size]); (System.nanoTime() - t0) / 1e6 }
+        ms.sort()
+        assertTrue("p95 ${ms[190]} ms", ms[190] < 8.0)
     }
 
     @Test fun suggestStaysFast() {

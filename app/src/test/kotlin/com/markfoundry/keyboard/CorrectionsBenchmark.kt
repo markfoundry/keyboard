@@ -38,6 +38,9 @@ class CorrectionsBenchmark {
             "  (%.1f%% of all, %.1f%% of the out-of-dictionary ones)".format(100.0 * over.size / guard.size, 100.0 * over.size / oov.size))
         out.appendLine("  $over")
         out.appendLine("  capitalised at a sentence start: over-corrected=${CorrectionBench.overCorrections(s, guard, atStart = true).size}")
+        for (held in listOf(false, true)) out.appendLine("  ${if (held) "held out" else "tuned on"}: " +
+            CorrectionBench.score("", s, CorrectionBench.split(sample.filter { ' ' !in it.target }, held)) +
+            "  guard over-corrected=${CorrectionBench.overCorrections(s, CorrectionBench.split(guard, held)).size}")
         val splits = guard.mapNotNull { w -> s.suggest(w).split?.let { "$w -> ${it.first} ${it.second}" } }
         out.appendLine("  splits proposed on guard words: ${splits.size} $splits")
         val words = sample.map { it.typo } + (public?.map { it.typo } ?: emptyList()) + guard
