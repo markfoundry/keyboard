@@ -1,8 +1,11 @@
 package com.markfoundry.keyboard
 
 import com.markfoundry.keyboard.engine.Dictionary
+import com.markfoundry.keyboard.engine.GlideMatcher
 import com.markfoundry.keyboard.engine.LanguageSpec
 import com.markfoundry.keyboard.engine.Languages
+import com.markfoundry.keyboard.engine.Suggester
+import com.markfoundry.keyboard.engine.UserWords
 import com.markfoundry.keyboard.ime.LanguageEngines
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -155,23 +158,52 @@ class LanguageEnginesTest {
     private val german = Languages.byId("de")
     private val french = Languages.byId("fr")
 
-    @Test fun everyRegisteredLanguageGetsItsOwnEngine() {
-        for (lang in Languages.all) { engines.use(lang); load() }
+    private val italian = Languages.byId("it")
+
+    @Test fun everyRegisteredLanguageCanBeBuiltButOnlyTwoEnginesAreEverHeld() {
+        for (lang in Languages.all) {
+            engines.use(lang); load()
+            assertTrue("${lang.id}: ${engines.builtCount} engines held", engines.builtCount <= 2)
+            assertTrue((engines.active as String).startsWith("engine:${lang.id}:"))
+        }
         assertEquals(Languages.all, builds)
-        assertEquals(Languages.all.size, engines.builtCount)
+        assertEquals(2, engines.builtCount)
+    }
+
+    @Test fun theLanguageUsedJustBeforeStaysReadyAndAnOlderOneIsBuiltAgain() {
+        for (lang in listOf(Languages.ENGLISH, german, french)) { engines.use(lang); load() }
+        assertEquals("engine:fr:3", engines.active)
         engines.use(german)
-        assertTrue("switching to a built language is instant", (engines.active as String).startsWith("engine:de:"))
+        assertEquals("the one before is instant", "engine:de:2", engines.active)
         assertTrue(loader.isEmpty())
+        engines.use(french)
+        assertEquals("engine:fr:3", engines.active)
+        engines.use(Languages.ENGLISH)
+        assertEquals("English was let go: French answers until it is back", "engine:fr:3", engines.active)
+        load()
+        assertEquals("engine:en_US:4", engines.active)
+        assertEquals(2, engines.builtCount)
+    }
+
+    @Test fun cyclingThroughThreeLanguagesNeverHoldsMoreThanTwo() {
+        repeat(4) {
+            for (lang in listOf(Languages.ENGLISH, german, italian)) {
+                engines.use(lang); load()
+                assertTrue(engines.builtCount <= 2)
+            }
+        }
+        assertEquals("engine:it:12", engines.active)
     }
 
     @Test fun enginesOfLanguagesSwitchedOffAreLetGo() {
-        for (lang in listOf(Languages.ENGLISH, german, french)) { engines.use(lang); load() }
-        assertEquals(3, engines.builtCount)
-        engines.keep(setOf("en_US", "fr"))
-        assertEquals("German was switched off", 2, engines.builtCount)
-        assertEquals("engine:fr:3", engines.active)
         engines.use(german); load()
-        assertEquals("asked for again, it is built again", "engine:de:4", engines.active)
+        engines.use(french); load()
+        assertEquals(2, engines.builtCount)
+        engines.keep(setOf("en_US", "fr"))
+        assertEquals("German was switched off", 1, engines.builtCount)
+        assertEquals("engine:fr:2", engines.active)
+        engines.use(german); load()
+        assertEquals("asked for again, it is built again", "engine:de:3", engines.active)
     }
 
     @Test fun theLanguageBeingTypedIsKeptEvenWhenItIsSwitchedOff() {
@@ -196,6 +228,48 @@ class LanguageEnginesTest {
         assertEquals(1, engines.builtCount)
     }
 
+    @Test fun runningOutOfMemoryWhileBuildingFallsBackToEnglish() {
+        val oom = LanguageEngines<String>(
+            build = { lang -> if (lang == german) throw OutOfMemoryError("too big") else "engine:${lang.id}" },
+            runBuild = { loader.addLast(it) }, onActive = { changes++ }, onFailure = { lang, _ -> failures += lang },
+        )
+        oom.use(german); load()
+        assertEquals(listOf(german), failures)
+        assertEquals("engine:en_US", oom.active)
+        oom.use(french); load()
+        assertEquals("the keyboard goes on building other languages", "engine:fr", oom.active)
+    }
+
+    /**
+     * Real engines on the real English list, each on its own copy as each language would be: after going through
+     * eight of them the heap holds about two, not eight. Sizes are printed; the bound is loose because a JVM only
+     * collects garbage when it sees fit.
+     */
+    @Test fun eightRealEnginesInARowLeaveTwoOnTheHeap() {
+        class Real(val suggester: Suggester, val glide: GlideMatcher)
+        val file = File("src/main/assets/dict/en_US.bin")
+        val real = LanguageEngines<Real>(
+            build = { lang ->
+                val dict = Dictionary.load(file.inputStream())
+                val user = UserWords(null)
+                Real(Suggester(dict, emptyMap(), user, null, lang), GlideMatcher(dict, null, user)).also { it.suggester.suggest("helo") }
+            },
+            runBuild = { it() }, onActive = {},
+        )
+        fun used(): Long {
+            repeat(3) { System.gc(); Thread.sleep(30) }
+            return Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() }
+        }
+        val before = used()
+        real.use(Languages.ENGLISH)
+        val one = used() - before
+        for (lang in Languages.all.take(8)) real.use(lang)
+        val eight = used() - before
+        println("engine heap: one=%.1f MB, after eight in a row=%.1f MB".format(one / 1e6, eight / 1e6))
+        assertEquals(2, real.builtCount)
+        assertTrue("one engine is ${one / 1_000_000} MB, eight in a row left ${eight / 1_000_000} MB", eight < one * 3 + 4_000_000)
+    }
+
     @Test fun aBrokenLanguageFallsBackToEnglishEvenWhenEnglishIsSwitchedOff() {
         engines.keep(setOf("de", "fr"))
         fail = german
@@ -205,7 +279,10 @@ class LanguageEnginesTest {
         assertEquals(german, engines.language)
         engines.use(french); load()
         assertEquals("engine:fr:3", engines.active)
-        assertEquals("the stand-in is not kept once a real language answers", 1, engines.builtCount)
+        engines.use(italian); load()
+        assertEquals("the English stand-in is gone once two real languages were used", 2, engines.builtCount)
+        engines.use(french)
+        assertEquals("engine:fr:3", engines.active)
     }
 
     @Test fun aBrokenLanguageIsTriedAgainAfterBeingSwitchedOffAndOn() {

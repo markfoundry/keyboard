@@ -6,8 +6,9 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The word lists of the languages the user has switched on, so that someone who writes in two languages is not
- * corrected in one for a word of the other. Only the lists are held here (about a megabyte each), not a whole
- * engine, and a lookup is a binary search per language: cheap enough for every key.
+ * corrected in one for a word of the other. Only the word lists are held here, about a megabyte per language; a
+ * whole engine is over ten times that and is never kept alive from here. A lookup is a binary search per language:
+ * cheap enough for every key.
  *
  * Any thread may call in. A language whose list is not loaded yet simply does not vouch for anything.
  */

@@ -13,20 +13,25 @@ import com.markfoundry.keyboard.engine.Languages
  *
  * A language whose data cannot be loaded falls back to English without changing what the user asked for.
  *
- * An engine is the biggest thing the keyboard holds in memory, so only the languages named in the last [keep] stay
- * built; with no [keep] yet, every language that was used does.
+ * An engine is the biggest thing the keyboard holds in memory (over ten megabytes for an English-sized word list),
+ * so at most two are ever held: the one answering and the one used or built just before it. Two languages switch
+ * back and forth instantly; a third is built again when it is asked for. A language switched off in settings
+ * ([keep]) is let go at once.
  */
 class LanguageEngines<E : Any>(
     private val build: (LanguageSpec) -> E,
     private val runBuild: (() -> Unit) -> Unit,
     private val onActive: () -> Unit,
-    private val onFailure: (LanguageSpec, Exception) -> Unit = { _, _ -> },
+    private val onFailure: (LanguageSpec, Throwable) -> Unit = { _, _ -> },
 ) {
     private val lock = Any()
     private val built = HashMap<String, E>()
     private val building = HashSet<String>()
     private val broken = HashSet<String>()
     private var kept: Set<String>? = null
+    /** The language of [active], and the one other language whose engine is held ready. */
+    private var activeId: String? = null
+    private var spare: String? = null
     private var wanted = Languages.ENGLISH
 
     @Volatile var active: E? = null
@@ -46,7 +51,7 @@ class LanguageEngines<E : Any>(
             wanted = lang
             val target = target()
             val engine = built[target.id]
-            if (engine != null) changed = activate(engine)
+            if (engine != null) changed = activate(target.id, engine)
             else if (building.add(target.id)) toBuild = target
         }
         if (changed) onActive()
@@ -65,12 +70,10 @@ class LanguageEngines<E : Any>(
         }
     }
 
-    /** Call with [lock] held. The engine in use, and the one about to be, always stay. */
+    /** Call with [lock] held. The engine in use always stays; beside it only [spare], while its language is switched on. */
     private fun drop() {
-        val ids = kept ?: return
-        val current = active
-        val target = target().id
-        built.entries.removeAll { (id, engine) -> id !in ids && id != target && engine !== current }
+        val ids = kept
+        built.keys.removeAll { id -> id != activeId && (id != spare || (ids != null && id !in ids)) }
     }
 
     /** Call with [lock] held. The language that answers for the one the user wants. */
@@ -79,19 +82,21 @@ class LanguageEngines<E : Any>(
     private fun start(lang: LanguageSpec) = runBuild { buildNow(lang) }
 
     private fun buildNow(lang: LanguageSpec) {
-        val engine = try { build(lang) } catch (e: Exception) { failed(lang, e); return }
+        // Running out of memory is caught too: the half-built engine is garbage by then, and English still answers.
+        val engine = try { build(lang) } catch (e: Throwable) { failed(lang, e); return }
         var changed = false
         synchronized(lock) {
             built[lang.id] = engine
             building.remove(lang.id)
             // Still the one the user wants (or stands in for it)? Otherwise it is simply ready for next time.
-            if (target().id == lang.id) changed = activate(engine)
+            if (target().id == lang.id) changed = activate(lang.id, engine)
+            else spare = lang.id
             drop()
         }
         if (changed) onActive()
     }
 
-    private fun failed(lang: LanguageSpec, e: Exception) {
+    private fun failed(lang: LanguageSpec, e: Throwable) {
         onFailure(lang, e)
         var changed = false
         var toBuild: LanguageSpec? = null
@@ -102,7 +107,7 @@ class LanguageEngines<E : Any>(
                 broken.add(lang.id)
                 if (wanted.id == lang.id) {
                     val english = built[Languages.ENGLISH_ID]
-                    if (english != null) changed = activate(english)
+                    if (english != null) changed = activate(Languages.ENGLISH_ID, english)
                     else if (building.add(Languages.ENGLISH_ID)) toBuild = Languages.ENGLISH
                 }
             }
@@ -112,8 +117,10 @@ class LanguageEngines<E : Any>(
     }
 
     /** Call with [lock] held. */
-    private fun activate(engine: E): Boolean {
+    private fun activate(id: String, engine: E): Boolean {
         if (active === engine) return false
+        spare = activeId
+        activeId = id
         active = engine
         drop()
         return true

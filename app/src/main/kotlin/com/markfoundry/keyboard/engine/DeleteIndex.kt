@@ -1,5 +1,7 @@
 package com.markfoundry.keyboard.engine
 
+import java.lang.ref.WeakReference
+
 /**
  * Finds the dictionary words that may be one or two edits away from a typed word without trying every edit.
  *
@@ -79,12 +81,17 @@ internal class DeleteIndex private constructor(
         const val LONG_WORD = 5
 
         private val lock = Any()
-        private var cachedFor: Dictionary? = null
-        private var cached: DeleteIndex? = null
+        private var cachedFor = WeakReference<Dictionary>(null)
+        private var cached = WeakReference<DeleteIndex>(null)
 
-        /** The index for [dict], built on first use and kept for as long as the same dictionary is in use. */
+        /**
+         * The index for [dict], shared while something still uses the one built last for the same dictionary. Held
+         * weakly: an index is the biggest thing a language needs, and this must not keep one alive (or its
+         * dictionary) after the language was let go.
+         */
         fun of(dict: Dictionary): DeleteIndex = synchronized(lock) {
-            cached?.takeIf { cachedFor === dict } ?: build(dict).also { cached = it; cachedFor = dict }
+            cached.get()?.takeIf { cachedFor.get() === dict }
+                ?: build(dict).also { cached = WeakReference(it); cachedFor = WeakReference(dict) }
         }
 
         /** Builds the index for every word of [dict] that may be suggested (offensive words are left out). */

@@ -90,11 +90,14 @@ class KeyboardService : InputMethodService() {
         override fun mainDelayed(delayMs: Long, block: () -> Unit) { mainHandler.postDelayed(block, delayMs) }
     }
 
-    /** An exception on either thread would otherwise end the process, and the keyboard with it. */
+    /**
+     * An exception on either thread would otherwise end the process, and the keyboard with it. That includes running
+     * out of memory while a language is built: the build is given up and the keyboard goes on.
+     */
     private fun runOn(executor: java.util.concurrent.Executor, block: () -> Unit) {
         try {
             executor.execute {
-                try { block() } catch (e: Exception) { Log.w(TAG, "runOn: ${Thread.currentThread().name}: $e") }
+                try { block() } catch (e: Throwable) { Log.w(TAG, "runOn: ${Thread.currentThread().name}: $e") }
             }
         } catch (_: RejectedExecutionException) { /* service is shutting down */ }
     }
@@ -174,7 +177,8 @@ class KeyboardService : InputMethodService() {
         val user = words.of(lang.wordsId)
         val next = try { assets.open("dict/${lang.id}.next.bin").use { NextWords.load(it, dict.crc, dict.size) } } catch (e: Exception) { null }
         if (next == null) Log.w(TAG, "buildEngine: ${lang.id} next-word table missing or built for another dictionary")
-        return Engine(Suggester(dict, fixes, user, next, lang) { otherWords.knows(lang, it) }, GlideMatcher(dict, next, user), user)
+        val glide = GlideMatcher(dict, next, user, accents = lang.accents.isNotEmpty())
+        return Engine(Suggester(dict, fixes, user, next, lang) { otherWords.knows(lang, it) }, glide, user)
     }
 
     /** Globe tap: the next language that is switched on, named on the space bar for a moment and said to a screen reader. */
