@@ -147,7 +147,7 @@ class KeyGeometryTest {
 
     @Test fun glideReadsAccentedWordsThroughTheKeyTheyAreHeldOn() {
         val words = Fixtures.wordList("über" to 200, "café" to 180, "ecke" to 150, "ähnlich" to 120)
-        val matcher = GlideMatcher(words, null)
+        val matcher = GlideMatcher(words, null, accents = true)
         val g = Fixtures.geometry(Languages.byId("de"))
         for (w in listOf("über", "café", "ähnlich")) {
             val p = Fixtures.path(w, g)
@@ -157,7 +157,7 @@ class KeyGeometryTest {
 
     @Test fun glideUsesALettersOwnKeyWhereTheLayoutHasOne() {
         val words = Fixtures.wordList("för" to 200, "får" to 190, "far" to 180, "röd" to 150, "ışık" to 150, "çünkü" to 160)
-        val matcher = GlideMatcher(words, null)
+        val matcher = GlideMatcher(words, null, accents = true)
         val sv = Fixtures.geometry(Languages.byId("sv"))
         for (w in listOf("för", "får", "far", "röd")) {
             val p = Fixtures.path(w, sv)
@@ -170,9 +170,38 @@ class KeyGeometryTest {
         }
     }
 
+    /** English has accented twins of plain words ("fiancé", "cliché"); gliding the plain letters gives the plain word, as it always did. */
+    @Test fun englishGlideNeverSwapsAWordForItsAccentedTwin() {
+        val dict = Assets.dict
+        val matcher = GlideMatcher(dict, Assets.next)
+        val plain = listOf("cliche", "fiance", "fete", "creme", "risque", "protege", "emigre", "cote", "rene", "jose", "resume", "cafe")
+        assertTrue("the real list holds accented twins", listOf("fiancé", "cliché", "café").all { dict.indexOf(it) >= 0 })
+        for (w in plain.filter { dict.indexOf(it) >= 0 }) {
+            val p = Qwerty.clean(w)
+            val r = matcher.match(p.xs, p.ys, p.n, Qwerty.geometry)
+            // As before languages: "fiancee" shares the path of "fiance" (a doubled letter is one stop), "core" beats the rare "cote".
+            if (w !in setOf("fiance", "cote")) assertEquals(w, r.first().lowercase())
+            if (w != "cote") assertTrue("$w is not among $r", r.any { it.lowercase() == w })
+            assertTrue("$w offered $r", r.all { word -> word.all { it.code < 0x80 } })
+        }
+        // No word with a letter beyond a-z is ever a glide candidate in English, whatever the path.
+        for (w in listOf("naive", "debut", "premiere", "divorcee", "attaches")) {
+            val p = Qwerty.clean(w)
+            assertTrue(matcher.match(p.xs, p.ys, p.n, Qwerty.geometry, limit = 8).all { word -> word.all { it.code < 0x80 } })
+        }
+    }
+
+    @Test fun withoutTheAccentFlagAnAccentedWordIsNoCandidate() {
+        val words = Fixtures.wordList("über" to 200, "uber" to 100)
+        val g = Fixtures.geometry(Languages.byId("de"))
+        val p = Fixtures.path("über", g)
+        assertEquals(listOf("uber"), GlideMatcher(words, null).match(p.xs, p.ys, p.n, g))
+        assertEquals("über", GlideMatcher(words, null, accents = true).match(p.xs, p.ys, p.n, g).first())
+    }
+
     @Test fun learnedWordsWithAccentsCanBeGlided() {
         val user = UserWords(null).apply { learn("grüße", 2) }
-        val matcher = GlideMatcher(Fixtures.wordList("gras" to 100), null, user)
+        val matcher = GlideMatcher(Fixtures.wordList("gras" to 100), null, user, accents = true)
         val g = Fixtures.geometry(Languages.byId("de"))
         val p = Fixtures.path("grüße", g)
         assertEquals("grüße", matcher.match(p.xs, p.ys, p.n, g).first())

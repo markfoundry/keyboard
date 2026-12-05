@@ -40,6 +40,8 @@ class LetterLayout(val name: String, val rows: List<String>) {
     /** The slot of the key that types [c], or -1 when the layout has no such key. */
     fun slot(c: Char): Int = if (c.code < TABLE) own[c.code] else -1
 
+    fun slotOwn(code: Int): Int = if (code in 0 until TABLE) own[code] else -1
+
     /** As [slot], but a letter without a key counts as the key it is held on: "é" is the e key. */
     fun slotFolded(code: Int): Int = if (code in 0 until TABLE) folded[code] else -1
 

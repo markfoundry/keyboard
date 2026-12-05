@@ -49,18 +49,24 @@ internal class GlideTuning {
  * finger moved over the keys matters, not how fast. The best assignment is found by dynamic programming over tables
  * filled once per path, so a candidate costs a few hundred additions.
  *
- * Candidates are the dictionary's words, read without their apostrophes ("dont" finds "don't") and with an accented
- * letter that has no key counting as the key it is held on ("cafe" finds "café"), and the user's learned words when a
- * [UserWords] is given. They are pruned first (the word must start near where the finger went down and end
+ * Candidates are the dictionary's words, read without their apostrophes ("dont" finds "don't"), and the user's learned
+ * words when a [UserWords] is given. In a language that writes accents ([accents]) a letter without a key of its own
+ * counts as the key it is held on ("cafe" finds "café"); elsewhere a word with such a letter cannot be glided, so in
+ * English "fiance" is never pushed aside by "fiancé". They are pruned first (the word must start near where the finger went down and end
  * near where it lifted, its
  * line must be about as long as the path, and its letters must all be near the path), then ranked by that cost minus a
  * bonus for common words and for words that commonly follow the previous one.
  */
 class GlideMatcher internal constructor(
     private val dict: Dictionary, private val next: NextWords?, private val t: GlideTuning, private val user: UserWords? = null,
+    private val accents: Boolean = false,
 ) {
     /** [user]: the user's learned words are candidates too, ranked like fairly common words. */
-    constructor(dict: Dictionary, next: NextWords?, user: UserWords? = null) : this(dict, next, GlideTuning(), user)
+    constructor(dict: Dictionary, next: NextWords?, user: UserWords? = null, accents: Boolean = false) :
+        this(dict, next, GlideTuning(), user, accents)
+
+    /** The key a letter is glided on, or -1: its own, or with [accents] the one it is held on. */
+    private fun keyOf(code: Int): Int = if (accents) layout.slotFolded(code) else layout.slotOwn(code)
 
     /** A learned word as a candidate: its letters as bytes and a frequency on the dictionary's 0..255 scale. */
     private class Learned(val word: String, val bytes: ByteArray, val freq: Int)
@@ -178,7 +184,7 @@ class GlideMatcher internal constructor(
         // Most words end in a plain letter, which settles it without reading the rest.
         val lastByte = byteAt(id, end)
         if (lastByte < 0x80) {
-            val last = layout.slotFolded(lastByte)
+            val last = keyOf(lastByte)
             if (last < 0 || !ends[last]) return
         }
 
@@ -196,7 +202,7 @@ class GlideMatcher internal constructor(
                 if (b < 0xC2 || b > 0xDF || k >= kl) return
                 b = ((b and 0x1F) shl 6) or (byteAt(id, k++) and 0x3F)
             }
-            val l = layout.slotFolded(b)
+            val l = keyOf(b)
             if (l < 0) return
             if (w == 0 && !starts[l]) return
             if (l == prevLetter) continue
