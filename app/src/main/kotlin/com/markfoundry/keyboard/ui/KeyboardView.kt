@@ -1341,7 +1341,7 @@ class KeyboardView(context: Context) : View(context) {
         icon.strokeWidth = dp(1.7f)
     }
 
-    /** The glide trail: a soft wide stroke under a bright thin one, plus a dot under the finger. */
+    /** The glide trail: a soft wide stroke under a solid thin one (the accent ink at full strength), plus a dot under the finger. */
     private fun drawTrail(c: Canvas, p: Ptr) {
         val n = p.gn
         if (n < 2) return
@@ -1354,7 +1354,7 @@ class KeyboardView(context: Context) : View(context) {
         trail.color = (theme.accentInk and 0x00FFFFFF) or (70 shl 24)
         c.drawPath(path, trail)
         trail.strokeWidth = dp(4.5f)
-        trail.color = (theme.accentInk and 0x00FFFFFF) or (235 shl 24)
+        trail.color = theme.accentInk
         c.drawPath(path, trail)
         fill.color = (theme.text and 0x00FFFFFF) or (60 shl 24)
         c.drawCircle(p.gx[n - 1], p.gy[n - 1], dp(14f), fill)
