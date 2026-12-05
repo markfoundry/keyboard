@@ -69,6 +69,9 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // Several tests read the shipped dictionary and font files straight from src/main/assets, so they must run
+        // again when those change (Gradle would otherwise reuse a cached pass).
+        unitTests.all { it.inputs.dir("src/main/assets").withPropertyName("shippedAssets") }
     }
 }
 
