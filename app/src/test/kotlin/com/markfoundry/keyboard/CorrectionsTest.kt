@@ -33,7 +33,16 @@ class CorrectionsTest {
     @Test fun leavesDigitsAndCapitalsAlone() {
         assertNull(s.suggest("h3llo").autocorrect)
         assertNull(s.suggest("TEH").autocorrect)
-        assertEquals("I'M", s.suggest("IM").autocorrect) // the whitelist always applies
+        assertEquals("I'M", s.suggest("IM").autocorrect) // the whitelist may still add a missing apostrophe
+    }
+
+    /** "OS" was "IS" and "AMD" was "AND": in capitals the whitelist may not change a letter. */
+    @Test fun capitalsAreNotWhitelistedIntoAnotherWord() {
+        for (w in listOf("OS", "AMD", "UF", "WIERD", "MoT", "oS")) assertNull(w, s.suggest(w).autocorrect)
+        assertEquals("A LOT", s.suggest("ALOT").autocorrect)
+        assertEquals("Is", s.suggest("Os", null, true).autocorrect) // one capital at a sentence start is ordinary typing
+        assertEquals("is", s.suggest("os").autocorrect)
+        assertNull(s.suggest("tEh").autocorrect) // a capital past the first letter is not ordinary typing
     }
 
     @Test fun neverAutocorrectsIntoAnAcronym() {

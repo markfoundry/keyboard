@@ -59,7 +59,9 @@ class Suggester(
         user.withPrefix(key, 3).forEach { (w, n) -> add(applyCase(typed, w), USER_SCORE_BASE + minOf(n, 20), false, 0) }
 
         if (!valid) {
-            whitelist[key]?.let { add(applyCase(typed, it), WHITELIST_SCORE, true, 0) }
+            // Capitals and digits read as a code or an acronym ("OS", "AMD"), so the whitelist may only add the
+            // punctuation it is missing ("IM" -> "I'M"), never change a letter ("OS" -> "IS").
+            whitelist[key]?.takeIf { mayAutocorrect(typed) || sameLetters(key, it) }?.let { add(applyCase(typed, it), WHITELIST_SCORE, true, 0) }
             if (key.length >= 2 && key.length < TypingCost.MAX_LEN) corrections(key, typed, follow, ::add)
         }
 
@@ -222,9 +224,16 @@ class Suggester(
 
         private val STANDALONE_I = Regex("^i('(m|ll|ve|d))?$")
 
-        /** LatinIME never autocorrects a word with a digit or with more than one capital (likely a code or acronym). */
+        /**
+         * LatinIME never autocorrects a word with a digit or with more than one capital (likely a code or acronym).
+         * A capital anywhere but first ("iOS", "eBay") is left alone too.
+         */
         private fun mayAutocorrect(typed: String): Boolean =
-            typed.none { it.isDigit() } && typed.count { it.isUpperCase() } <= 1
+            typed.none { it.isDigit() } && (typed.length < 2 || typed.substring(1).none { it.isUpperCase() })
+
+        /** "im" and "I'm", "alot" and "a lot": the same letters, only punctuation or spaces differ. */
+        private fun sameLetters(key: String, fix: String): Boolean =
+            fix.filter { it.isLetter() }.equals(key.filter { it.isLetter() }, ignoreCase = true)
 
         /**
          * "NASA", "FBI": never an autocorrect target. A word typed with more than one capital is not autocorrected at
