@@ -29,6 +29,7 @@ class ControllerRaceTest {
     private var active: Suggester? = english
     private val matcher = GlideMatcher(dict, Assets.next)
     private var glideLookups = 0
+    private var wordLookups = 0
     private val replacements = TextReplacements(null).apply { add("omw", "On my way!") }
     private val sched = ManualScheduler()
     private lateinit var controller: InputController
@@ -39,7 +40,7 @@ class ControllerRaceTest {
     private val noAutocorrect = FieldConfig(suggest = true, learn = true, autoCap = false, autocorrect = false, doubleSpace = true, action = 0)
 
     @Before fun setUp() {
-        controller = InputController(editor, ui, { active }, { glideLookups++; matcher }, { null }, user, sched, { now }, replacements)
+        controller = InputController(editor, ui, { wordLookups++; active }, { glideLookups++; matcher }, { null }, user, sched, { now }, replacements)
         open(plain)
     }
 
@@ -107,6 +108,13 @@ class ControllerRaceTest {
     @Test fun tokensWithDigitsOrSymbolsAreNeverLearned() {
         type("zorb1 zorb1 zorb_x zorb_x ")
         for (w in listOf("zorb1", "zorb", "zorb_x", "x")) assertEquals(w, 0, user.count(w))
+    }
+
+    @Test fun aNumberBeingTypedShowsNothingInTheBar() {
+        type("so 2024")
+        assertEquals(listOf(null, null, null), ui.bar.toList())
+        type(" ")
+        assertEquals("so 2024 ", text())
     }
 
     @Test fun plainWordsAreStillCorrectedNextToDigits() {
@@ -253,6 +261,25 @@ class ControllerRaceTest {
         assertEquals("", text())
     }
 
+    @Test fun keysAreLetThroughWhenTheWorkerNeverAnswersAGlide() {
+        glideEnd("hello")
+        burst("ok")
+        assertEquals("", text())
+        sched.worker.clear() // the worker is gone
+        sched.runDelayed()
+        assertEquals("ok", text())
+        type("a")
+        assertEquals("oka", text())
+    }
+
+    @Test fun aSuggestionTapWhileAGlideIsOnItsWayIsIgnored() {
+        type("so hel")
+        glideEnd("world")
+        controller.onSuggestion(1)
+        sched.settle()
+        assertEquals("so hel world ", text())
+    }
+
     @Test fun aLookupThatThrowsDoesNotLoseTheKeysBehindIt() {
         active = null
         val broken = InputController(editor, ui, { error("lookup broke") }, { error("matcher broke") }, { null }, user, sched, { now }, replacements)
@@ -278,6 +305,14 @@ class ControllerRaceTest {
         sched.settle()
         assertTrue("the bar was refreshed", ui.history.isNotEmpty())
         for (bar in ui.history) assertFalse("old language shown: $bar", bar.contains("“zzqx”"))
+    }
+
+    @Test fun lookupsForLettersAlreadyTypedOverAreSkipped() {
+        wordLookups = 0
+        burst("hello")
+        sched.settle()
+        assertEquals("only the word as it stands now is looked up", 1, wordLookups)
+        assertEquals("hello", ui.bar[1])
     }
 
     @Test fun spaceRightAfterASwitchUsesTheNewLanguage() {

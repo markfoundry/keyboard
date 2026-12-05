@@ -777,6 +777,8 @@ class InputController(
         if (emojiSearch) return
         if (!field.suggest) { clearBar(); return }
         val typed = word.toString()
+        // A number or a bare symbol is not a word: there is nothing to suggest, and no reason to show it back in quotes.
+        if (typed.isNotEmpty() && typed.none { it.isLetter() }) { clearBar(); return }
         val prev = prevWord
         val start = atSentenceStart
         scheduler.background {

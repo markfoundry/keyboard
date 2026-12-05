@@ -640,8 +640,10 @@ class InputControllerTest {
 
     @Test fun autoCapitalDoesNotTurnShiftOffDuringAHold() {
         controller.onShiftHold(true)
-        type("hi. ok")
-        assertEquals("HI. OK", editor.text.toString())
+        type("hi there")
+        assertEquals("mid-sentence, but the finger is still on shift", Shift.ONCE, ui.current)
+        type(". ok")
+        assertEquals("HI THERE. OK", editor.text.toString())
         controller.onShiftHold(false)
         assertEquals(Shift.OFF, ui.current)
     }
