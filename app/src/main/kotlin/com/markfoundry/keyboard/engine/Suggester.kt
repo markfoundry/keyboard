@@ -83,7 +83,7 @@ class Suggester(
     fun predictNext(prev: String?, atStart: Boolean): List<String> {
         val ids = if (atStart) next?.startFollowers() ?: NO_IDS else followers(prev)
         val out = ArrayList<String>(3)
-        for (id in ids) if (!dict.isOffensive(id)) out += dict.display(id)
+        for (id in ids) if (id < dict.size && !dict.isOffensive(id)) out += dict.display(id)
         for (w in if (atStart) STARTERS else COMMON) if (out.size < 3 && out.none { it.equals(w, ignoreCase = true) }) out += w
         return out.take(3)
     }
