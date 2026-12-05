@@ -151,12 +151,33 @@ class UserWords(private val file: File?) {
     @Synchronized
     fun known(): List<Pair<String, Int>> = counts.entries.filter { it.value.count >= KNOWN_AT }.map { it.key to it.value.count }
 
+    /**
+     * Takes in everything [other] learned: for a word or pair both know, the larger count and the later use. Used
+     * once, to fold a second file of the same language into this one; [other] must not be in use elsewhere.
+     */
     @Synchronized
-    fun save() {
-        if (!dirty) return
+    fun mergeFrom(other: UserWords) {
+        clock = maxOf(clock, other.clock)
+        fun take(into: HashMap<String, Entry>, key: String, e: Entry): Boolean {
+            val mine = into[key]
+            if (mine == null) { into[key] = Entry(e.count, e.last); return true }
+            mine.count = maxOf(mine.count, e.count)
+            mine.last = maxOf(mine.last, e.last)
+            return false
+        }
+        for ((k, e) in other.counts) take(counts, k, e)
+        for ((prev, m) in other.pairs) for ((k, e) in m) if (take(pairs.getOrPut(prev) { HashMap() }, k, e)) pairTotal++
+        dirty = true
+        version++
+    }
+
+    /** Writes what changed. False when it could not be written (it stays in memory, and the next save tries again). */
+    @Synchronized
+    fun save(): Boolean {
+        if (!dirty) return true
         clock++
         decay()
-        val f = file ?: return
+        val f = file ?: return true
         val tmp = File(f.parentFile, f.name + ".tmp")
         // A full disk must not take the keyboard down (this runs on the worker thread): the words stay in memory and
         // the next save tries again.
@@ -170,6 +191,7 @@ class UserWords(private val file: File?) {
         } catch (_: IOException) {
             tmp.delete()
         }
+        return !dirty
     }
 
     @Synchronized
@@ -237,9 +259,13 @@ class UserWords(private val file: File?) {
  * never teaches the English keyboard anything. A language's words are read the first time they are asked for.
  *
  * Before languages there was a single `user_words.txt`. It becomes the English file the first time anything is asked
- * for: by a rename, which either happens whole or not at all, so nothing in it can be lost.
+ * for: by a rename, which either happens whole or not at all, so nothing in it can be lost. Should both files exist
+ * (an older build of the keyboard ran again and wrote the old one), the old one is merged into the English one and
+ * only removed once the merged file is safely written.
+ *
+ * [rename] is how a file is moved; tests replace it to play a file system that refuses.
  */
-class UserWordStore(private val dir: File?) {
+class UserWordStore(private val dir: File?, private val rename: (File, File) -> Boolean = { from, to -> from.renameTo(to) }) {
     private val loaded = HashMap<String, UserWords>()
     private var migrated = false
     /** The old file could not be moved: English goes on using it where it is, and the move is tried again next time. */
@@ -260,8 +286,8 @@ class UserWordStore(private val dir: File?) {
     fun clear() {
         migrate()
         loaded.values.forEach { it.clear() }
-        if (englishStaysInOldFile && Languages.ENGLISH_ID !in loaded) File(dir, LEGACY_FILE).delete()
-        val files = dir?.listFiles { f -> f.name.startsWith(PREFIX) && f.name.endsWith(SUFFIX) } ?: return
+        // Also what an interrupted save left behind: a half-written copy still holds the words that were to be forgotten.
+        val files = dir?.listFiles { f -> f.name.startsWith(STEM) && (f.name.endsWith(SUFFIX) || f.name.endsWith("$SUFFIX.tmp")) } ?: return
         val kept = loaded.keys.mapTo(HashSet()) { fileFor(it) }
         for (f in files) if (f.name !in kept) f.delete()
     }
@@ -277,14 +303,20 @@ class UserWordStore(private val dir: File?) {
         migrated = true
         val old = dir?.let { File(it, LEGACY_FILE) }?.takeIf { it.exists() } ?: return
         val english = File(dir, fileName(Languages.ENGLISH_ID))
-        // An English file that is already there is newer than the old one: a copy that lost its race with a crash.
-        if (english.exists()) { old.delete(); return }
-        if (old.renameTo(english)) return
+        if (english.exists()) {
+            // Both hold words. Nothing is thrown away: the old file goes only after the merged one is on disk.
+            val merged = UserWords(english).also { it.load() }
+            merged.mergeFrom(UserWords(old).also { it.load() })
+            loaded[Languages.ENGLISH_ID] = merged
+            if (merged.save()) old.delete()
+            return
+        }
+        if (rename(old, english)) return
         // Some file systems refuse the rename. Copy under another name first, so a half-written English file never exists.
         val tmp = File(dir, english.name + ".tmp")
         try {
             old.copyTo(tmp, overwrite = true)
-            if (tmp.renameTo(english)) { old.delete(); return }
+            if (rename(tmp, english)) { old.delete(); return }
         } catch (_: IOException) { /* the old file is still whole */ }
         tmp.delete()
         englishStaysInOldFile = true
@@ -292,7 +324,8 @@ class UserWordStore(private val dir: File?) {
 
     companion object {
         const val LEGACY_FILE = "user_words.txt"
-        private const val PREFIX = "user_words_"
+        private const val STEM = "user_words"
+        private const val PREFIX = "${STEM}_"
         private const val SUFFIX = ".txt"
 
         fun fileName(id: String) = "$PREFIX$id$SUFFIX"

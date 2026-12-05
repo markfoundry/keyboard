@@ -60,14 +60,92 @@ class UserWordStoreTest {
         assertFalse(File(dir, UserWordStore.LEGACY_FILE).exists())
     }
 
+    /** An older build ran again after the move and wrote the old file anew: both hold words, and none are lost. */
     @Test fun anEnglishFileThatAlreadyExistsIsNeverOverwrittenByTheOldOne() {
+        val dir = tempDir()
+        UserWords(File(dir, "user_words_en_US.txt")).apply {
+            learn("newer", 2); learn("both", 5)
+            repeat(2) { noteNext("hello", "newer") }
+            repeat(4) { noteNext("see", "both") }
+            save()
+        }
+        UserWords(File(dir, UserWordStore.LEGACY_FILE)).apply {
+            learn("older", 3); learn("both", 2)
+            repeat(3) { noteNext("dear", "older") }
+            repeat(2) { noteNext("see", "both") }
+            save()
+        }
+        val english = UserWordStore(dir).of("en_US")
+        assertTrue(english.isKnown("newer"))
+        assertTrue("the old file's words were merged in, not dropped", english.isKnown("older"))
+        assertEquals(6, english.count("older"))
+        assertEquals("the larger count wins", 9, english.count("both"))
+        assertEquals(3, english.pairCount("dear", "older"))
+        assertEquals(2, english.pairCount("hello", "newer"))
+        assertEquals(4, english.pairCount("see", "both"))
+        assertEquals("the old file went only after the merged one was written", listOf("user_words_en_US.txt"), dir.names())
+        val reread = UserWordStore(dir).of("en_US")
+        for (w in listOf("newer", "older", "both")) assertTrue(w, reread.isKnown(w))
+        assertEquals(3, reread.pairCount("dear", "older"))
+    }
+
+    @Test fun whenTheMergedFileCannotBeWrittenTheOldOneStays() {
         val dir = tempDir()
         UserWords(File(dir, "user_words_en_US.txt")).apply { learn("newer", 2); save() }
         UserWords(File(dir, UserWordStore.LEGACY_FILE)).apply { learn("older", 2); save() }
+        // The save writes a .tmp beside the file; a folder squatting on that name makes it fail.
+        File(dir, "user_words_en_US.txt.tmp").mkdirs()
         val english = UserWordStore(dir).of("en_US")
-        assertTrue(english.isKnown("newer"))
-        assertFalse(english.isKnown("older"))
+        assertTrue("both are known for this run", english.isKnown("newer") && english.isKnown("older"))
+        assertTrue("and the old file is still there for the next try", File(dir, UserWordStore.LEGACY_FILE).exists())
+        File(dir, "user_words_en_US.txt.tmp").delete()
+        assertTrue(UserWordStore(dir).of("en_US").isKnown("older"))
+        assertFalse(File(dir, UserWordStore.LEGACY_FILE).exists())
+    }
+
+    @Test fun aFileSystemThatRefusesTheRenameGetsACopyInstead() {
+        val dir = tempDir()
+        UserWords(File(dir, UserWordStore.LEGACY_FILE)).apply { learn("priyanshu", 2); save() }
+        val refusedOnce = UserWordStore(dir) { from, to -> from.name != UserWordStore.LEGACY_FILE && from.renameTo(to) }
+        assertTrue(refusedOnce.of("en_US").isKnown("priyanshu"))
+        assertEquals("copied, then the old file removed", listOf("user_words_en_US.txt"), dir.names())
+    }
+
+    @Test fun whenNeitherRenameNorCopyWorksEnglishGoesOnUsingTheOldFile() {
+        val dir = tempDir()
+        UserWords(File(dir, UserWordStore.LEGACY_FILE)).apply { learn("priyanshu", 2); save() }
+        val stuck = UserWordStore(dir) { _, _ -> false }
+        val english = stuck.of("en_US")
+        assertTrue("nothing was lost", english.isKnown("priyanshu"))
+        assertEquals("no half-made English file is left behind", listOf(UserWordStore.LEGACY_FILE), dir.names())
+        english.learn("zorblax", 2)
+        stuck.save()
+        assertEquals("what is learned meanwhile goes to the old file", listOf(UserWordStore.LEGACY_FILE), dir.names())
+        // The next start, on a file system that behaves, moves everything.
+        val later = UserWordStore(dir).of("en_US")
+        assertTrue(later.isKnown("priyanshu") && later.isKnown("zorblax"))
         assertEquals(listOf("user_words_en_US.txt"), dir.names())
+    }
+
+    @Test fun forgettingWhileEnglishIsStillInTheOldFileClearsThatFile() {
+        val dir = tempDir()
+        UserWords(File(dir, UserWordStore.LEGACY_FILE)).apply { learn("priyanshu", 2); save() }
+        val stuck = UserWordStore(dir) { _, _ -> false }
+        stuck.of("en_US")
+        stuck.clear()
+        assertFalse(UserWordStore(dir).of("en_US").isKnown("priyanshu"))
+    }
+
+    @Test fun forgettingAlsoRemovesHalfWrittenCopies() {
+        val dir = tempDir()
+        UserWordStore(dir).apply { of("en_US").learn("priyanshu", 2); save() }
+        File(dir, "user_words_de.txt.tmp").writeText("#v2\t1\ngeheim\t2\t1\n")
+        File(dir, "user_words_en_US.txt.tmp").writeText("#v2\t1\nsecret\t2\t1\n")
+        File(dir, "replacements.txt").writeText("omw\tOn my way!\n")
+        val store = UserWordStore(dir)
+        store.of("en_US")
+        store.clear()
+        assertEquals("only learned-word files are touched", listOf("replacements.txt", "user_words_en_US.txt"), dir.names())
     }
 
     @Test fun movingTwiceChangesNothing() {
