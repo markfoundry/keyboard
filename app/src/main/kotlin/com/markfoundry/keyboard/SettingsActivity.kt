@@ -235,6 +235,7 @@ class SettingsActivity : Activity() {
         }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(if (step.ordinal == 0) 12 else 8), 0, dp(4))
             isScreenReaderFocusable = true
             contentDescription = SetupSteps.describe(step, state)
@@ -648,17 +649,20 @@ class SettingsActivity : Activity() {
         }
     }
 
-    /** A row of connected choices (a segmented control). */
+    /** A row of connected choices (a segmented control). With large text the longest name no longer fits its share of the row, so the choices wrap onto a second row instead of breaking a word. */
     private fun choiceRow(title: String, options: List<String>, selected: Int, onChange: (Int) -> Unit): View {
         val dark = p.bg == 0xFF000000.toInt()
         val chosen = if (dark) 0xFF636366.toInt() else Color.WHITE
         val segments = ArrayList<TextView>()
+        val probe = TextView(this).apply { textSize = SEGMENT_SP; setTypeface(typeface, Typeface.BOLD) }.paint
+        val strip = SwatchStrip(this, (options.maxOf { probe.measureText(it) } + dp(20)).toInt(), 0)
         val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = LinearLayout.VERTICAL
             background = rounded(p.field, 9)
             clipToOutline = true
             setPadding(dp(2), dp(2), dp(2), dp(2))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
+            addView(strip)
         }
         fun paint(sel: Int) = segments.forEachIndexed { i, t ->
             t.background = if (i == sel) rounded(chosen, 7) else null
@@ -668,14 +672,13 @@ class SettingsActivity : Activity() {
         options.forEachIndexed { i, name ->
             segments += TextView(this).apply {
                 text = name
-                textSize = 14f
+                textSize = SEGMENT_SP
                 gravity = Gravity.CENTER
                 setTextColor(p.text)
                 minHeight = dp(48)
                 foreground = ripple()
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 setOnClickListener { paint(i); onChange(i) }
-            }.also { bar.addView(it) }
+            }.also { strip.addView(it) }
         }
         paint(selected)
         return LinearLayout(this).apply {
@@ -756,6 +759,8 @@ class SettingsActivity : Activity() {
     }
 
     private companion object {
+        const val SEGMENT_SP = 14f
+
         val CREDITS = listOf(
             Credit(
                 "Word list: The Android Open Source Project (LatinIME), copyright 2008",
