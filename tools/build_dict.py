@@ -34,6 +34,7 @@ import langs  # noqa: E402
 URL = ("https://android.googlesource.com/platform/packages/inputmethods/LatinIME/+/refs/heads/main/"
        "dictionaries/{}_wordlist.combined.gz?format=TEXT")
 ROOT = Path(__file__).resolve().parent.parent
+FLAG_SENTENCES_PER_USE = 20_000
 WORD_RE = re.compile(r"^ word=(.+?),f=(\d+)(?:,(.*))?$")
 SHORTCUT_RE = re.compile(r"^ {2}shortcut=(.+?),f=whitelist$")
 
@@ -53,13 +54,16 @@ def keep(word: str, lang: langs.Lang = langs.ENGLISH) -> bool:
     return lang.keep(word)
 
 
-def parse(lines, lang: langs.Lang, min_freq: int, scan=None):
+def parse(lines, lang: langs.Lang, min_freq: int, scan=None, stats=None):
     """
     (groups, whitelist) of an AOSP list: lowercase key -> [(spelling, frequency, offensive)], and typo -> fix.
     With a corpus [scan] (corpus.Scan), a word below [min_freq] but at least lang.rescue_floor is kept when the sentences
     use it lang.rescue_uses times: the AOSP list is built from written text and rates everyday spoken forms
     ("solltest", "penses") low. A word the list lacks altogether ("uomo", "überhaupt") is added when the sentences write
-    it as an ordinary word lang.corpus_uses times; see corpus_words.
+    it as an ordinary word lang.corpus_uses times; see corpus_words. The sentences then also decide three more things, in
+    this order: English words the list leaked are dropped (drop_english), "possibly offensive" marks on common words are
+    cleared (clear_flags) and a word's capital letter is put right (recase). A dict passed as [stats] gets the lists
+    "english" and "cleared".
     """
     floor = min_freq if scan is None else min(min_freq, lang.rescue_floor)
     groups: dict[str, list[tuple[str, int, bool]]] = {}
@@ -92,7 +96,74 @@ def parse(lines, lang: langs.Lang, min_freq: int, scan=None):
     if scan is not None:
         for key, (spelling, freq) in corpus_words(lang, scan, groups).items():
             groups[key] = [(spelling, freq, False)]
+        english = drop_english(groups, lang, scan)
+        cleared = clear_flags(groups, lang, scan)
+        recase(groups, lang, scan)
+        if stats is not None:
+            stats["english"], stats["cleared"] = english, cleared
     return groups, whitelist
+
+
+def drop_english(groups, lang: langs.Lang, scan):
+    """
+    Removes the English words of langs.ENGLISH_WORDS that the sentences do not use langs.english_support times on their
+    own: the AOSP lists of other languages contain "and" and "the" at ordinary frequencies, and the rescue of rare words
+    would add "shirt" (from "T-shirt"). A word the language itself uses ("one" in Polish, "time" in Norwegian) stays, and
+    so does one on the language's own keep_english list (Turkish "of"). Returns the dropped keys.
+    """
+    need = langs.english_support(scan.sentences)
+    dropped = [k for k in groups
+               if k in langs.ENGLISH_WORDS and k not in lang.keep_english and scan.uses_alone(k) < need]
+    for k in dropped:
+        del groups[k]
+    return dropped
+
+
+def clear_flags(groups, lang: langs.Lang, scan):
+    """
+    Clears the "possibly offensive" mark on common words. The AOSP mark lands on ordinary words (German "kommen", French
+    "sein", Spanish "perro", Turkish "açtı") and a flagged word is never suggested or corrected to. A mark is cleared when
+    the word is at least lang.flag_freq frequent in the AOSP list, or the sentences use it once in 20,000 sentences (8 times
+    at least), or it is on the language's list of harmless words (lang.harmless: rare ordinary words such as German
+    "jüdisch" that no threshold reaches), unless it is on the language's list of vulgar words (lang.vulgar). Returns the
+    cleared keys.
+    """
+    need = max(8, scan.sentences // FLAG_SENTENCES_PER_USE)
+    cleared = []
+    for key, variants in groups.items():
+        if key in lang.vulgar or not any(v[2] for v in variants):
+            continue
+        if (key in lang.harmless or max(v[1] for v in variants) >= lang.flag_freq or scan.uses(key) >= need):
+            groups[key] = [(w, f, False) for w, f, _ in variants]
+            cleared.append(key)
+    return cleared
+
+
+def display_of(key: str, variants) -> str:
+    """The form shown for a word: the lowercase one unless a capitalised form is clearly the more common one."""
+    lower = [v for v in variants if v[0] == key]
+    best = max(variants, key=lambda v: v[1])
+    return lower[0][0] if lower and lower[0][1] >= best[1] else best[0]
+
+
+def recase(groups, lang: langs.Lang, scan):
+    """
+    Puts a word's capital letter right where the sentences contradict the AOSP list. The list spells many words only one
+    way: all lowercase for German nouns ("auto", "plan", "chef"), the form of a sentence start for Turkish verbs
+    ("Yoruldum"), all capitals for a real word ("OS" for Spanish "os", "USA" for Italian "usa"). When the sentences
+    write a word usually capitalised inside a sentence (corpus.Scan.capital_level) it is shown capitalised; when they
+    write it in lowercase at least five times and four times as often as in capitals it is shown in lowercase.
+    """
+    for key, variants in groups.items():
+        freq = max(v[1] for v in variants)
+        offensive = any(v[2] for v in variants)
+        if display_of(key, variants) != key:
+            if scan.lowercase_wins(key):
+                groups[key] = [(key, freq, offensive)]
+        elif scan.capital_level(key) >= 1:
+            capitalised = [v for v in variants if v[0][:1].isupper() and lang.lower(v[0]) == key]
+            spelling = max(capitalised, key=lambda v: v[1])[0] if capitalised else lang.upper_first(key)
+            groups[key] = [(spelling, freq, offensive)]
 
 
 def estimate_freq(uses: int) -> int:
@@ -108,7 +179,7 @@ def corpus_words(lang: langs.Lang, scan, known):
     """
     Words of the sentences that [known] (key -> variants) lacks: key -> (spelling, frequency). Two letters or more, typed
     with the language's alphabet and written lowercase (or, in German, as a noun) at least lang.corpus_uses times; the
-    frequency comes from the count (estimate_freq): "uomo" (1,500 sentences) gets 138, "vi" (8,000) 155.
+    frequency comes from the count (estimate_freq): "uomo" (about 1,500 uses) gets 137, "vi" (4,690) 148.
     """
     out = {}
     for key in set(scan.low) | set(scan.cap_mid):
@@ -119,7 +190,7 @@ def corpus_words(lang: langs.Lang, scan, known):
             continue
         freq = estimate_freq(n)
         noun = lang.capitals and scan.cap_mid[key] > scan.low[key]
-        out[key] = (key[:1].upper() + key[1:] if noun else key, freq)
+        out[key] = (lang.upper_first(key) if noun else key, freq)
     return out
 
 
@@ -130,9 +201,7 @@ def entries_of(groups):
         freq = max(v[1] for v in variants)
         offensive = any(v[2] for v in variants)
         # Show the lowercase form unless a capitalised form is clearly the more common one ("American", "I").
-        lower = [v for v in variants if v[0] == key]
-        best = max(variants, key=lambda v: v[1])
-        display = lower[0][0] if lower and lower[0][1] >= best[1] else best[0]
+        display = display_of(key, variants)
         entries.append((key.encode("utf-8"), freq, offensive, display if display != key else None))
     entries.sort(key=lambda e: e[0])
     return entries
@@ -185,7 +254,8 @@ def main() -> int:
         return 0
 
     min_freq = lang.min_freq if args.min_freq is None else args.min_freq
-    groups, whitelist = parse(lines, lang, min_freq, scan)
+    stats = {}
+    groups, whitelist = parse(lines, lang, min_freq, scan, stats)
     entries = entries_of(groups)
     data = pack(entries)
     args.out.mkdir(parents=True, exist_ok=True)
@@ -197,6 +267,11 @@ def main() -> int:
     offensive = sum(1 for e in entries if e[2])
     print(f"{lang.id}: words={len(entries)} offensive={offensive} whitelist={len(whitelist)} "
           f"bin={len(data)/1024:.0f} KB (min-freq {min_freq})")
+    if scan is not None:
+        top = sorted((k for k, vs in groups.items() if any(v[2] for v in vs)), key=lambda k: -max(v[1] for v in groups[k]))
+        print(f"  offensive marks cleared: {len(stats['cleared'])}; still marked, most frequent first: "
+              + ", ".join(f"{k}:{max(v[1] for v in groups[k])}" for k in top[:15]))
+        print(f"  English words dropped: {len(stats['english'])}: {', '.join(sorted(stats['english']))}")
     return 0
 
 

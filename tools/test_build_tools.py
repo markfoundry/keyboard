@@ -1,4 +1,4 @@
-"""Unit tests for the pure parts of the word-list tools. Run: python3 -m unittest discover -s tools -p 'test_*.py'"""
+"""Unit tests for the pure parts of the word-list tools. Run: python3 -I -B -m unittest discover -s tools -p 'test_*.py'"""
 import bz2
 import tempfile
 import unittest
@@ -134,10 +134,12 @@ class NameFlagsTest(unittest.TestCase):
         flags = bn.name_flags(keys, shown, offensive, variants)
         self.assertEqual(flags, [True, False, True, False, False, True, False])
 
-    def test_a_capitalised_word_the_source_lacks_is_a_name_only_where_nouns_are_capitalised(self):
-        args = (["haus", "ich"], ["Haus", "ich"], [False, False], {"ich": {"ich": 200}})
-        self.assertEqual(bn.name_flags(*args), [False, False])
-        self.assertEqual(bn.name_flags(*args, absent_is_name=True), [True, False])
+    def test_a_capital_the_source_lacks_makes_a_name_only_when_the_sentences_say_so(self):
+        args = (["haus", "ich", "auto"], ["Haus", "ich", "Auto"], [False, False, False],
+                {"ich": {"ich": 200}, "auto": {"auto": 150}})
+        self.assertEqual(bn.name_flags(*args), [False, False, False])
+        self.assertEqual(bn.name_flags(*args, sentence_names={"haus", "auto"}), [True, False, True])
+        self.assertEqual(bn.name_flags(*args, sentence_names={"ich"}), [False, False, False])
         # German: a lowercase form 20 below the capitalised one is enough; English wants 50
         v = {"essen": {"Essen": 130, "essen": 150}, "haus": {"Haus": 150, "haus": 125}}
         self.assertEqual(bn.name_flags(["haus"], ["Haus"], [False], v, margin=20), [True])
@@ -366,15 +368,27 @@ class ParseDictTest(unittest.TestCase):
 
 class FakeScan:
     """What corpus.Scan answers, for a handful of words."""
-    def __init__(self, uses=None, lower=None, mid=None, names=()):
+    sentences = 200_000
+
+    def __init__(self, uses=None, lower=None, mid=None, names=(), joined=None, levels=None, lowercase=()):
         self._uses, self.low, self.cap_mid = uses or {}, Counter(lower or {}), Counter(mid or {})
-        self._names = set(names)
+        self._names, self._joined = set(names), joined or {}
+        self._levels, self._lowercase = levels or {}, set(lowercase)
 
     def uses(self, key):
         return self._uses.get(key, 0)
 
+    def uses_alone(self, key):
+        return max(0, self.uses(key) - self._joined.get(key, 0))
+
     def written_lowercase(self, key):
         return self.low[key]
+
+    def capital_level(self, key):
+        return self._levels.get(key, 0)
+
+    def lowercase_wins(self, key):
+        return key in self._lowercase
 
 
 class RescueTest(unittest.TestCase):
@@ -421,13 +435,166 @@ class RescueTest(unittest.TestCase):
         self.assertEqual(found["überraschung"][0], "Überraschung")
 
 
+def aosp(lang, *words):
+    """AOSP list text for [words]: (word, frequency) or (word, frequency, True) for a "possibly offensive" one."""
+    rows = [f"dictionary=main:{lang}"]
+    for w in words:
+        flag = "possibly_offensive=true" if len(w) > 2 else ""
+        rows.append(f" word={w[0]},f={w[1]},flags={flag},originalFreq={w[1]}")
+    return rows
+
+
+class OffensiveMarksTest(unittest.TestCase):
+    de = langs.get("de")
+    text = aosp("de", ("kommen", 150, True), ("scheiße", 150, True), ("extrem", 90, True), ("geil", 90, True),
+                ("dreckig", 95, True), ("haus", 120))
+
+    def parse(self, scan):
+        stats = {}
+        groups, _ = bd.parse(self.text, self.de, 60, scan, stats)
+        marked = sorted(k for k, vs in groups.items() if any(v[2] for v in vs))
+        return marked, sorted(stats["cleared"])
+
+    def test_a_mark_goes_from_a_common_word_and_stays_on_a_vulgar_one_however_common(self):
+        marked, cleared = self.parse(FakeScan(uses={"kommen": 9000, "scheiße": 9000, "extrem": 500, "geil": 3}))
+        self.assertEqual(cleared, ["extrem", "kommen"])  # "kommen": frequent in the list; "extrem": used a lot in sentences
+        self.assertEqual(marked, ["dreckig", "geil", "scheiße"])  # rare, or on the vulgar list
+
+    def test_the_sentence_use_that_clears_a_mark_grows_with_the_corpus(self):
+        scan = FakeScan(uses={"extrem": 30})
+        self.assertEqual(self.parse(scan)[1], ["extrem", "kommen"])                                  # 30 >= 200,000 / 20,000
+        scan.sentences = 1_000_000
+        self.assertEqual(self.parse(scan)[1], ["kommen"])                                            # 30 < 1,000,000 / 20,000
+        scan.sentences = 1_000
+        scan._uses["extrem"] = 7
+        self.assertEqual(self.parse(scan)[1], ["kommen"])                                            # never fewer than 8 uses
+
+    def test_a_harmless_word_loses_its_mark_at_any_frequency_unless_it_is_also_vulgar(self):
+        text = aosp("de", ("jüdisch", 80, True), ("lecken", 70, True), ("scheiße", 80, True), ("dreckig", 95, True))
+        lang = langs.get("de")
+        groups, _ = bd.parse(text, lang, 60, FakeScan(uses={"jüdisch": 1}))
+        marked = sorted(k for k, vs in groups.items() if any(v[2] for v in vs))
+        self.assertEqual(marked, ["dreckig", "scheiße"])  # "jüdisch" and "lecken" are on the harmless list, rare as they are
+        self.assertEqual(lang.vulgar & lang.harmless, frozenset())
+
+    def test_every_harmless_word_is_a_valid_key_and_no_language_calls_a_word_both_ways(self):
+        for lang in langs.LANGS.values():
+            for word in lang.harmless:
+                self.assertEqual(word, lang.key(word), f"{lang.id}: {word} is not written as a key")
+                self.assertTrue(lang.keep(word), f"{lang.id}: {word} can not be a dictionary word")
+            self.assertEqual(lang.vulgar & lang.harmless, frozenset(), lang.id)
+
+    def test_an_unmarked_word_stays_unmarked(self):
+        groups, _ = bd.parse(self.text, self.de, 60, FakeScan(uses={"haus": 9000}))
+        self.assertEqual([v[2] for v in groups["haus"]], [False])
+
+    def test_every_language_keeps_vulgar_keys_that_its_alphabet_can_hold(self):
+        for lang in langs.LANGS.values():
+            for word in lang.vulgar:
+                self.assertEqual(word, lang.key(word), f"{lang.id}: {word} is not written as a key")
+                self.assertTrue(lang.keep(word), f"{lang.id}: {word} can not be a dictionary word")
+
+    def test_the_languages_without_any_marks_have_nothing_to_clear(self):
+        for lang_id in ("ro", "cs", "da", "nb", "fi"):
+            self.assertEqual(langs.get(lang_id).vulgar, frozenset())
+
+
+class EnglishLeakTest(unittest.TestCase):
+    pl = langs.get("pl")
+
+    def test_english_words_the_list_leaked_are_dropped_unless_the_language_uses_them(self):
+        text = aosp("pl", ("and", 150), ("the", 150), ("one", 150), ("shirt", 120), ("kot", 150), ("part", 100))
+        scan = FakeScan(uses={"and": 3, "the": 0, "one": 900, "shirt": 300, "kot": 5000, "part": 14},  # 200,000 sentences ask 15 uses
+                        joined={"shirt": 290})
+        stats = {}
+        groups, _ = bd.parse(text, self.pl, 80, scan, stats)
+        self.assertEqual(sorted(groups), ["kot", "one"])  # "one" is Polish for "they"; "shirt" is only ever "T-shirt"
+        self.assertEqual(sorted(stats["english"]), ["and", "part", "shirt", "the"])
+
+    def test_the_support_a_word_needs_shrinks_with_a_small_corpus(self):
+        self.assertEqual([langs.english_support(n) for n in (18_000, 400_000, 750_000, 5_000_000)], [15, 26, 50, 50])
+        text = aosp("nb", ("time", 150), ("and", 150))
+        scan = FakeScan(uses={"time": 26, "and": 10})  # the hour in Norwegian
+        scan.sentences = 18_000
+        groups, _ = bd.parse(text, langs.get("nb"), 80, scan)
+        self.assertEqual(sorted(groups), ["time"])
+
+    def test_a_word_of_the_languages_own_list_stays_whatever_the_sentences_say(self):
+        text = aosp("tr", ("of", 150), ("and", 150))
+        scan = FakeScan(uses={"of": 37, "and": 36})
+        scan.sentences = 700_000
+        groups, _ = bd.parse(text, langs.get("tr"), 80, scan)
+        self.assertEqual(sorted(groups), ["of"])  # the Turkish interjection
+
+    def test_english_itself_is_never_filtered_and_the_stoplist_is_plain_lowercase(self):
+        self.assertTrue(all(w == w.lower() and w.isalpha() for w in langs.ENGLISH_WORDS))
+        self.assertFalse({"die", "was", "war", "man", "will", "last", "even", "live", "kind", "mist", "gift"} & langs.ENGLISH_WORDS)
+        for lang in langs.LANGS.values():
+            self.assertLessEqual(lang.keep_english, langs.ENGLISH_WORDS)
+
+
+class RecaseTest(unittest.TestCase):
+    def parse(self, lang_id, rows, scan, min_freq=60):
+        groups, _ = bd.parse(aosp(lang_id, *rows), langs.get(lang_id), min_freq, scan)
+        return {e[0].decode(): (e[3] or e[0].decode()) for e in bd.entries_of(groups)}
+
+    def test_a_noun_the_list_has_in_lowercase_is_shown_capitalised_when_sentences_capitalise_it(self):
+        scan = FakeScan(levels={"auto": 2, "essen": 1})
+        shown = self.parse("de", [("auto", 150), ("essen", 150), ("gut", 150)], scan)
+        self.assertEqual(shown, {"auto": "Auto", "essen": "Essen", "gut": "gut"})
+
+    def test_a_capitalised_spelling_the_list_has_is_kept_as_it_is(self):
+        scan = FakeScan(levels={"café": 1, "haus": 1})
+        shown = self.parse("de", [("Café", 150), ("haus", 90), ("Haus", 100)], scan)
+        self.assertEqual(shown, {"café": "Café", "haus": "Haus"})
+
+    def test_a_capital_the_sentences_do_not_use_is_dropped(self):
+        scan = FakeScan(lowercase={"yoruldum", "os", "usa", "esco"})
+        self.assertEqual(self.parse("tr", [("Yoruldum", 100)], scan), {"yoruldum": "yoruldum"})
+        self.assertEqual(self.parse("es", [("OS", 120)], scan), {"os": "os"})
+        self.assertEqual(self.parse("it", [("USA", 100), ("ESCO", 100)], scan), {"usa": "usa", "esco": "esco"})
+
+    def test_a_capital_stays_when_the_sentences_do_not_contradict_it(self):
+        scan = FakeScan()
+        self.assertEqual(self.parse("it", [("Roma", 120), ("USA", 100)], scan), {"roma": "Roma", "usa": "USA"})
+
+    def test_a_name_the_list_has_in_lowercase_gets_its_capital_in_a_language_without_noun_capitals(self):
+        scan = FakeScan(levels={"malta": 2, "ucraina": 2})
+        shown = self.parse("it", [("malta", 100), ("ucraina", 100), ("casa", 130)], scan)
+        self.assertEqual(shown, {"malta": "Malta", "ucraina": "Ucraina", "casa": "casa"})
+
+    def test_turkish_capitals_are_dotted_and_dotless(self):
+        tr = langs.get("tr")
+        self.assertEqual([tr.upper_first(w) for w in ("istanbul", "ışık", "ankara")], ["İstanbul", "Işık", "Ankara"])
+        self.assertEqual(langs.get("de").upper_first("überhaupt"), "Überhaupt")
+        scan = FakeScan(levels={"istanbul": 2, "ışık": 2, "ışığı": 2}, lowercase={"ışığı"})
+        shown = self.parse("tr", [("istanbul", 100), ("ışık", 100), ("Işığı", 100)], scan)
+        self.assertEqual(shown, {"istanbul": "İstanbul", "ışık": "Işık", "ışığı": "ışığı"})  # lowercase evidence wins
+
+    def test_recasing_never_changes_a_words_frequency_or_mark(self):
+        text = aosp("de", ("auto", 90, True), ("Auto", 80))
+        groups, _ = bd.parse(text, langs.get("de"), 60, FakeScan(levels={"auto": 2}, uses={"auto": 1}))
+        self.assertEqual([(e[1], e[2], e[3]) for e in bd.entries_of(groups)], [(90, True, "Auto")])
+
+    def test_a_scan_of_real_sentences_drives_the_whole_chain(self):
+        lines = [f"Ich sehe das Auto {i}" for i in range(12)] + [f"Das ist gut {i}" for i in range(30)]
+        scan = scan_of("de", lines)
+        shown = self.parse("de", [("auto", 150), ("gut", 150)], scan)
+        self.assertEqual((shown["auto"], shown["gut"]), ("Auto", "gut"))  # "ist" comes from the sentences
+
+
+def scan_of(lang_id, lines, holdout=0):
+    """A real corpus.Scan of [lines], one Tatoeba row each."""
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "x.tsv.bz2"
+        rows = "".join(f"{i}\tzzz\t{text}\n" for i, text in enumerate(lines, 1))
+        path.write_bytes(bz2.compress(rows.encode("utf-8")))
+        return corpus.Scan(langs.get(lang_id), path, holdout)
+
+
 class ScanTest(unittest.TestCase):
     def scan(self, lang_id, lines, holdout=0):
-        with tempfile.TemporaryDirectory() as d:
-            path = Path(d) / "x.tsv.bz2"
-            rows = "".join(f"{i}\tzzz\t{text}\n" for i, text in enumerate(lines, 1))
-            path.write_bytes(bz2.compress(rows.encode("utf-8")))
-            return corpus.Scan(langs.get(lang_id), path, holdout)
+        return scan_of(lang_id, lines, holdout)
 
     def test_counts_by_how_a_word_is_written_and_where(self):
         s = self.scan("fr", ["Tom aime le chat.", "Le chat dort. Mais Tom non !", "Je vois Tom et le chat"])
@@ -462,6 +629,39 @@ class ScanTest(unittest.TestCase):
     def test_suffixed_turkish_names_are_not_counted(self):
         s = self.scan("tr", ["Tom'un evi", "tom'un"])
         self.assertEqual(sum(s.low.values()) + sum(s.cap_start.values()), 1)  # only "evi"
+
+    def test_a_use_next_to_a_hyphen_is_not_a_use_of_the_word_on_its_own(self):
+        s = self.scan("it", ["Mi piace il t-shirt rosso"] * 12 + ["Una shirt vecchia"] * 3)
+        self.assertEqual((s.uses("shirt"), s.joined["shirt"], s.uses_alone("shirt")), (15, 12, 3))
+        self.assertEqual(self.scan("fr", ["un tee-shirt"]).uses_alone("tee"), 0)
+
+    def test_capitals_inside_a_sentence_in_a_language_that_capitalises_nouns(self):
+        lines = ([f"Ich sehe das Auto {i}" for i in range(12)] + [f"Ich will Essen {i}" for i in range(30)]
+                 + [f"Wir gehen essen {i}" for i in range(5)] + [f"Ich sehe den Hund {i}" for i in range(4)]
+                 + [f"Ich bin gut {i}" for i in range(40)])
+        s = self.scan("de", lines)
+        # "Auto" always (12 to 0), "Essen" usually (30 to 5), "Hund" too rarely seen, "gut" never
+        self.assertEqual([s.capital_level(k) for k in ("auto", "essen", "hund", "gut")], [2, 1, 0, 0])
+
+    def test_a_capital_level_needs_four_times_the_lowercase_uses(self):
+        lines = [f"Ich sehe das Haus {i}" for i in range(20)] + [f"Das ist ein haus {i}" for i in range(5)]
+        self.assertEqual(self.scan("de", lines).capital_level("haus"), 0)  # 20 to 5 is not more than 4 times
+        self.assertEqual(self.scan("de", lines + ["Ich sehe das Haus x"]).capital_level("haus"), 1)
+
+    def test_capital_level_elsewhere_is_the_name_rule_and_the_sites_name_is_no_word(self):
+        lines = [f"Hoy vi a Boston {i}" for i in range(25)] + [f"el rio {i}" for i in range(30)] + ["Voy a Tatoeba"] * 30
+        s = self.scan("es", lines)
+        self.assertEqual([s.capital_level(k) for k in ("boston", "rio", "tatoeba")], [2, 0, 0])
+
+    def test_lowercase_wins_when_lowercase_beats_every_capital_four_to_one(self):
+        os_ = ["yo os veo bien"] * 8
+        self.assertTrue(self.scan("es", os_ + ["mi OS nuevo"] * 2).lowercase_wins("os"))      # 8 against 2 capitals
+        self.assertFalse(self.scan("es", os_ + ["mi OS nuevo"] * 3).lowercase_wins("os"))     # 8 against 3
+        self.assertFalse(self.scan("es", os_[:4]).lowercase_wins("os"))                       # fewer than 5 uses
+        self.assertTrue(self.scan("es", os_ + ["mi OS nuevo"] * 2).allcaps["os"] == 2)
+        self.assertEqual(self.scan("es", ["la A es una letra"]).allcaps["a"], 0)             # one capital letter is no word in capitals
+        tr = self.scan("tr", ["çok yoruldum bugün"] * 6)
+        self.assertTrue(tr.lowercase_wins("yoruldum"))
 
     def test_held_out_sentences_are_left_out(self):
         s = self.scan("fr", ["le chat"] * 40, holdout=20)  # ids 20 and 40
@@ -498,6 +698,65 @@ class FollowerTest(unittest.TestCase):
         text = bn.next_word_hits(by_prev, sentences, follow_ok)
         # counted: (start,1) (1,2) (start,1) (start,0) (0,2); not: (1,3) may not be suggested, nothing follows an unknown word
         self.assertEqual(text, "5 pairs, context has a row 80.0%, word among the 3 suggested 60.0%")
+
+
+ASSETS = Path(__file__).resolve().parent.parent / "app" / "src" / "main" / "assets" / "dict"
+
+
+class ShippedAssetsTest(unittest.TestCase):
+    """What the shipped files say about words a review found wrong: a rebuild that loses a fix fails here."""
+
+    def words(self, lang_id):
+        _, keys, shown, offensive = bn.read_dict(ASSETS / f"{lang_id}.bin")
+        return {k: (d, o) for k, d, o in zip(keys, shown, offensive)}
+
+    def assert_shown(self, lang_id, expected):
+        words = self.words(lang_id)
+        got = {k: words[k][0] if k in words else None for k in expected}
+        self.assertEqual(got, expected)
+
+    def test_german_nouns_are_shown_capitalised(self):
+        keys = "auto bus plan chef tasse baby dame taxi ball mama radio pizza minute freunden".split()
+        self.assert_shown("de", {k: k.capitalize() for k in keys})
+        self.assert_shown("de", {"kommen": "kommen", "gut": "gut", "und": "und"})
+
+    def test_german_pronouns_stay_lowercase_although_the_sentences_also_have_the_formal_ones(self):
+        keys = "sie ihnen ihr ihre ihren ihrem ihrer ihres euch eure dich dir du ihm ihn mich mir uns".split()
+        self.assert_shown("de", {k: k for k in keys})
+
+    def test_turkish_capitals_follow_the_sentences_and_stay_dotted(self):
+        self.assert_shown("tr", {"yoruldum": "yoruldum", "düşünürüm": "düşünürüm", "ışığı": "ışığı", "istanbul": "İstanbul"})
+
+    def test_names_gain_their_capital_and_ordinary_words_lose_a_borrowed_one(self):
+        self.assert_shown("it", {"malta": "Malta", "ucraina": "Ucraina", "argentina": "Argentina", "usa": "usa", "esco": "esco"})
+        self.assert_shown("es", {"os": "os"})
+
+    def test_everyday_words_are_not_hidden_as_offensive(self):
+        everyday = {"de": "kommen gekommen böse extrem schritt jüdisch bisexuell sinnlich stöhnen lecken blasen latte",
+                    "fr": "sein bande relation séries professionnelle", "es": "serie perro amarillo huevo escolar",
+                    "sv": "skrev svart full serie tjur spruta lesbisk", "tr": "açtı bebekler dudak kalkma",
+                    "pl": "kakao dzięcioł uczennica laski laska apartament czarni", "it": "impotente mutande facciale",
+                    "nl": "zuigen spuiten minderjarigen racistisch geschoren achterdeur stout handboeien likken snee",
+                    "pt_BR": "nudez testículos faciais"}
+        for lang_id, keys in everyday.items():
+            words = self.words(lang_id)
+            for k in keys.split():
+                self.assertIn(k, words, f"{lang_id}: {k} is missing")
+                self.assertFalse(words[k][1], f"{lang_id}: {k} is marked offensive")
+
+    def test_vulgar_words_keep_their_mark(self):
+        for lang in langs.LANGS.values():
+            words = self.words(lang.id) if not lang.legacy else {}
+            for k in lang.vulgar:
+                self.assertTrue(words[k][1], f"{lang.id}: {k} is not marked offensive")
+
+    def test_no_language_lists_the_english_function_words(self):
+        for lang in langs.LANGS.values():
+            if lang.legacy:
+                continue
+            words = self.words(lang.id)
+            for k in "the with which would could should their there these those they them were".split():
+                self.assertNotIn(k, words, f"{lang.id}: {k}")
 
 
 if __name__ == "__main__":

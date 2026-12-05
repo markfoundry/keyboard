@@ -12,7 +12,7 @@ Sources (see NOTICE):
 
 Run:    python3 -I tools/build_hinglish.py --comi tmp/TN_train.csv --comi tmp/TN_test.csv --tatoeba tmp/eng_full.tsv.bz2
 Check:  add --holdout tmp/TN_test.csv (and leave it out of --comi) to print how many held-out words are known.
-Tests:  python3 -m unittest discover -s tools -p 'test_*.py'
+Tests:  python3 -I -B -m unittest discover -s tools -p 'test_*.py'
 
 hi_Latn.bin uses the same KBD1 layout as en_US.bin (see build_dict.py) and keeps every English word. hi_Latn.next.bin
 is KBN2 (see build_next.py), stamped with the CRC32 of hi_Latn.bin.

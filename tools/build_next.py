@@ -84,11 +84,11 @@ def source_variants(src: Path, lang: langs.Lang = langs.ENGLISH):
     return out
 
 
-def name_flags(keys, shown, offensive, variants, margin=NAME_MARGIN, absent_is_name=False):
+def name_flags(keys, shown, offensive, variants, margin=NAME_MARGIN, sentence_names=None):
     """
     True for words whose display is capitalised and whose lowercase spelling is rare or missing in the source.
-    [absent_is_name]: a capitalised word the source does not have at all (a German noun that build_dict.py took from the
-    sentences) is a name too.
+    A capital the source does not have (build_dict.recase put it there, or the word is a German noun the sentences
+    added) is the sentences' doing: the word is a name when it is in [sentence_names].
     """
     out = []
     for k, d, off in zip(keys, shown, offensive):
@@ -96,8 +96,8 @@ def name_flags(keys, shown, offensive, variants, margin=NAME_MARGIN, absent_is_n
             out.append(False)
             continue
         v = variants.get(k)
-        if v is None:
-            out.append(absent_is_name)
+        if v is None or d not in v:
+            out.append(sentence_names is not None and k in sentence_names)
             continue
         out.append(v.get(d, 0) - v.get(k, 0) >= margin)
     return out
@@ -215,7 +215,8 @@ def main() -> int:
 
     raw, keys, shown, offensive = read_dict(args.dict)
     ids = {k: i for i, k in enumerate(keys)}
-    stop = corpus.Scan(lang, args.tatoeba, holdout).names() if not lang.legacy else frozenset()
+    scan = None if lang.legacy else corpus.Scan(lang, args.tatoeba, holdout)
+    stop = frozenset() if lang.legacy else scan.names()
     follow_ok = follower_ok_flags(lang, keys, shown, offensive, stop)
 
     pairs = Counter()
@@ -260,7 +261,7 @@ def main() -> int:
         names = name_flags(keys, shown, offensive, source_variants(args.src))
     else:
         names = name_flags(keys, shown, offensive, source_variants(args.src, lang), margin=lang.name_margin,
-                           absent_is_name=lang.capitals)
+                           sentence_names={k for k in keys if scan.capital_level(k) == 2})
     args.out.parent.mkdir(parents=True, exist_ok=True)
     write_table(args.out, raw, entries, names)
 

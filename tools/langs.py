@@ -39,6 +39,10 @@ class Lang:
     min_pair: int = 2        # ... and a follower seen fewer times than this is not listed
     probes: tuple = ()       # words whose next-word predictions are printed as a spot-check
     determiners: frozenset = frozenset()  # capitals language: words right before a noun, to tell nouns from names
+    flag_freq: int = 100     # an AOSP "possibly offensive" mark is cleared on a word at least this frequent ...
+    vulgar: frozenset = frozenset()  # ... or used a lot in sentences (see build_dict.clear_flags), unless it is one of these
+    harmless: frozenset = frozenset()  # a mark on one of these is cleared at any frequency: rare ordinary words the thresholds miss
+    keep_english: frozenset = frozenset()  # English words (ENGLISH_WORDS) that are also words of this language
 
     @property
     def alphabet(self) -> frozenset:
@@ -58,6 +62,12 @@ class Lang:
         if self.turkish:
             text = text.replace("İ", "i").replace("I", "ı")
         return text.lower()
+
+    def upper_first(self, word: str) -> str:
+        """[word] with its first letter capitalised the way this language does (Turkish i -> İ, ı -> I)."""
+        if self.turkish and word[:1] in ("i", "ı"):
+            return ("İ" if word[0] == "i" else "I") + word[1:]
+        return word[:1].upper() + word[1:]
 
     def key(self, word: str) -> str:
         return self.lower(self.normalise(word))
@@ -97,19 +107,42 @@ meinen meinem meiner dein deine deinen deinem deiner sein seine seinen seinem se
 unseren unserem euer eure diese dieser dieses diesen diesem jede jeder jedes jeden jedem alle allen viele vielen einige
 manche welche welcher welches zwei drei vier fünf zehn""".split())
 
+def _words(text: str) -> frozenset:
+    return frozenset(text.split())
+
+
+# English words the AOSP lists of other languages carry (they were built from text with English in it). build_dict.py drops
+# one when the language's own sentences do not use it english_support() times on its own (not as a piece of "T-shirt").
+# Words that are also ordinary words elsewhere (man, men, will, her, last, over, even, still, just, most, must, live, show,
+# top, one only where common) are left out of the list on purpose.
+def english_support(sentences: int) -> int:
+    """
+    How often a language's sentences must use an English word on its own for the word to stay: 50 in a large corpus, 15 in a
+    small one (the 18,000 Norwegian sentences use "time", the hour, 26 times; the 700,000 Turkish ones use "and" 36 times,
+    all of it English text).
+    """
+    return max(15, min(50, sentences // 15_000))
+
+
+ENGLISH_WORDS = _words("""the and of for with from are were been have has his him its their they them these those which who whom
+would could should can may not but than then there what when where this that she you your our also only very much many more some
+any each both other such about after into out off down back one time life love city east south home house game games play player
+line free day way power high short great old well first new nice sure common family country business group food check shirt
+once came made took part""")
+
 ENGLISH = Lang("en_US", "en_US", "eng", 60, apostrophes=True, legacy=True)
 
 LANGS = {l.id: l for l in [
     ENGLISH,
-    Lang("es", "es", "spa", 80, "áéíóúüñ", min_prev=8, min_pair=2, probes=("gracias", "buenos", "por", "no", "me")),
-    Lang("fr", "fr", "fra", 80, "àâäçéèêëîïôöùûüÿœæ", apostrophes=True, min_prev=12, min_pair=3, probes=("merci", "je", "c'est", "bonne", "s'il")),
-    Lang("de", "de", "deu", 80, "äöüßé", capitals=True, corpus_skip="ß", name_margin=20, determiners=_DE_DETERMINERS, min_prev=12, min_pair=3, probes=("danke", "ich", "guten", "wie", "bitte")),
-    Lang("pt_BR", "pt_BR", "por", 80, "áàâãçéêíóôõúü", min_prev=8, min_pair=2, probes=("obrigado", "eu", "bom", "você", "muito")),
-    Lang("it", "it", "ita", 80, "àèéìíòóùú", apostrophes=True, min_prev=16, min_pair=3, probes=("grazie", "buon", "io", "non", "come")),
-    Lang("nl", "nl", "nld", 80, "áâäçéèêëíîïóôöúûüñ", apostrophes=True, min_prev=4, min_pair=2, probes=("dank", "ik", "goede", "hoe", "wat")),
-    Lang("tr", "tr", "tur", 80, "âçğıîöşüû", turkish=True, min_prev=12, min_pair=3, probes=("teşekkür", "ben", "çok", "bu", "nasıl")),
-    Lang("pl", "pl", "pol", 80, "ąćęłńóśźż", min_prev=4, min_pair=2, probes=("dziękuję", "ja", "dzień", "jak", "nie")),
-    Lang("sv", "sv", "swe", 80, "åäöéü", min_prev=3, min_pair=2, probes=("tack", "jag", "god", "hur", "vad")),
+    Lang("es", "es", "spa", 80, "áéíóúüñ", min_prev=8, min_pair=2, vulgar=_words("mierda trío puta perra culo pene anal ano erección erótica porno pornografía penetración joder"), probes=("gracias", "buenos", "por", "no", "me")),
+    Lang("fr", "fr", "fra", 80, "àâäçéèêëîïôöùûüÿœæ", apostrophes=True, min_prev=12, min_pair=3, keep_english=_words("once"), vulgar=_words("cul con cons chatte foutre fout putain bite bordel connard connerie pute salope pisse merde pénis pénétration pornographique érotique hardcore tournante"), probes=("merci", "je", "c'est", "bonne", "s'il")),
+    Lang("de", "de", "deu", 80, "äöüßé", capitals=True, corpus_skip="ß", name_margin=20, determiners=_DE_DETERMINERS, min_prev=12, min_pair=3, harmless=_words("jüdisch bisexuell sinnlich stöhnen lecken blasen geblasen latte"), vulgar=_words("scheiße dreier"), probes=("danke", "ich", "guten", "wie", "bitte")),
+    Lang("pt_BR", "pt_BR", "por", 80, "áàâãçéêíóôõúü", min_prev=8, min_pair=2, harmless=_words("nudez testículos faciais"), vulgar=_words("penetração anal pornô vagina merda cadela"), probes=("obrigado", "eu", "bom", "você", "muito")),
+    Lang("it", "it", "ita", 80, "àèéìíòóùú", apostrophes=True, min_prev=16, min_pair=3, keep_english=_words("once"), harmless=_words("impotente mutande facciale"), vulgar=_words("cazzo merda culo puttana pene penetrazione anale erotico porno bastardo marocchino"), probes=("grazie", "buon", "io", "non", "come")),
+    Lang("nl", "nl", "nld", 80, "áâäçéèêëíîïóôöúûüñ", apostrophes=True, min_prev=4, min_pair=2, harmless=_words("zuigen spuiten minderjarigen racistisch geschoren achterdeur stout naaktheid handboeien likt likken snee strippen"), probes=("dank", "ik", "goede", "hoe", "wat")),
+    Lang("tr", "tr", "tur", 80, "âçğıîöşüû", turkish=True, min_prev=12, min_pair=3, keep_english=_words("of"), harmless=_words("bebekler dudak kalkma heybetli"), vulgar=_words("am porno erotik pornografik anal sperm bok fahişe zenci"), probes=("teşekkür", "ben", "çok", "bu", "nasıl")),
+    Lang("pl", "pl", "pol", 80, "ąćęłńóśźż", min_prev=4, min_pair=2, harmless=_words("kakao dzięcioł uczennica laski nago naga laska apartament czarni"), vulgar=_words("gówno kurwa"), probes=("dziękuję", "ja", "dzień", "jak", "nie")),
+    Lang("sv", "sv", "swe", 80, "åäöéü", min_prev=3, min_pair=2, harmless=_words("tjur spruta lesbisk"), vulgar=_words("samlag hardcore pornografi pornografisk penis säd skit"), probes=("tack", "jag", "god", "hur", "vad")),
     Lang("ro", "ro", "ron", 90, "ăâîșț", cedilla_to_comma=True, single_letters="aeio", min_prev=3, min_pair=2, probes=("mulțumesc", "eu", "bună", "cum", "nu")),
     Lang("cs", "cs", "ces", 85, "áéěíóúůýčďňřšťž", min_prev=3, min_pair=2, probes=("děkuji", "já", "dobrý", "jak", "to")),
     Lang("da", "da", "dan", 80, "æøåéèöäü", min_prev=3, min_pair=2, probes=("tak", "jeg", "god", "hvad", "hvordan")),

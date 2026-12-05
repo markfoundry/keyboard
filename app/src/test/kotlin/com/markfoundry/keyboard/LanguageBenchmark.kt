@@ -16,13 +16,14 @@ import java.util.Random
 /**
  * How the engine does on every shipped language, measured on typos made from that language's own most frequent words.
  *
- * Each word gets a fixed set of typos (seeded, so a run is repeatable): an adjacent-key substitution, a deletion, an
+ * Each word gets a fixed set of typos (seeded per word, so a run is repeatable and a change to the list moves only that word's typos): an adjacent-key substitution, a deletion, an
  * insertion of a neighbouring key, a swap of two neighbouring letters and, for a word with accented letters, the
  * accent-dropped spelling ("canción" typed "cancion"). A typo that is itself a dictionary word is left out: nothing
  * can fix it without context. The score is how often the intended word is the engine's first suggestion (top-1) or
  * among the first three (top-3), and how often autocorrect would have put it in.
  *
- * Opt-in because it builds a suggestion index per language: LANGUAGE_BENCH=1 ./gradlew testDebugUnitTest --tests '*LanguageBenchmark*'
+ * Opt-in because it builds a suggestion index per language: LANGUAGE_BENCH=1 ./gradlew testDebugUnitTest --tests '*LanguageBenchmark.typoBenchmark' --no-build-cache
+ * (the variable is not a Gradle input, so without --no-build-cache a cached result of an earlier run can be replayed; add --rerun when nothing else changed)
  * The report goes to the console and to tmp/language-bench.txt. The floors below are what the run measured on
  * 2026-12-05 minus a margin, so a change that makes a language clearly worse fails; they are not goals.
  */
@@ -51,25 +52,25 @@ class LanguageBenchmark {
 
     /**
      * Lowest top-1 and top-3 percentages a language may score: the measured whole number minus 5 and 3 points. The run
-     * found (top-1 / top-3): en_US 86.6 / 96.9, es 88.5 / 97.8, fr 86.3 / 97.0, de 86.2 / 96.8, pt_BR 87.3 / 97.7,
-     * it 87.2 / 97.1, nl 87.9 / 97.2, tr 84.7 / 94.9, pl 89.1 / 97.5, sv 87.4 / 97.1, ro 87.3 / 96.5, cs 85.8 / 95.7,
-     * da 85.2 / 96.5, nb 86.1 / 96.8, fi 87.8 / 96.9.
+     * found (top-1 / top-3): en_US 86.7 / 96.9, es 88.7 / 97.7, fr 85.6 / 96.8, de 85.9 / 96.6, pt_BR 87.9 / 97.5,
+     * it 87.7 / 97.1, nl 87.5 / 97.0, tr 84.4 / 94.6, pl 89.4 / 97.6, sv 87.2 / 96.9, ro 87.0 / 96.7, cs 85.6 / 95.2,
+     * da 85.5 / 96.1, nb 84.9 / 96.5, fi 87.7 / 96.7.
      */
     private val floors: Map<String, Pair<Double, Double>> = mapOf(
         "cs" to (80.0 to 92.0),
         "da" to (80.0 to 93.0),
-        "de" to (81.0 to 93.0),
+        "de" to (80.0 to 93.0),
         "en_US" to (81.0 to 93.0),
         "es" to (83.0 to 94.0),
         "fi" to (82.0 to 93.0),
-        "fr" to (81.0 to 94.0),
+        "fr" to (80.0 to 93.0),
         "it" to (82.0 to 94.0),
-        "nb" to (81.0 to 93.0),
+        "nb" to (79.0 to 93.0),
         "nl" to (82.0 to 94.0),
         "pl" to (84.0 to 94.0),
         "pt_BR" to (82.0 to 94.0),
         "ro" to (82.0 to 93.0),
-        "sv" to (82.0 to 94.0),
+        "sv" to (82.0 to 93.0),
         "tr" to (79.0 to 91.0),
     )
 
@@ -107,6 +108,54 @@ class LanguageBenchmark {
         }
     }
 
+    private fun shipped(id: String) = Dictionary.load(File(dir, "$id.bin").inputStream())
+
+    /** Always on: German nouns the Tatoeba sentences capitalise are shown capitalised, and a capital the sentences contradict is gone. */
+    @Test fun shippedDictionariesShowTheCapitalsTheSentencesUse() {
+        val de = shipped("de")
+        for (w in listOf("auto", "bus", "plan", "chef", "tasse", "baby", "dame", "taxi", "ball", "mama", "radio", "pizza", "minute")) {
+            val i = de.indexOf(w)
+            assertTrue("de: $w is missing", i >= 0)
+            assertEquals("de: $w", w.replaceFirstChar { it.uppercase() }, de.display(i))
+        }
+        val others = listOf(Triple("tr", "yoruldum", "yoruldum"), Triple("tr", "istanbul", "İstanbul"), Triple("es", "os", "os"),
+            Triple("it", "malta", "Malta"), Triple("it", "usa", "usa"))
+        for ((id, key, shown) in others) {
+            val dict = shipped(id)
+            val i = dict.indexOf(key)
+            assertTrue("$id: $key is missing", i >= 0)
+            assertEquals("$id: $key", shown, dict.display(i))
+        }
+    }
+
+    /** Always on: everyday words the AOSP lists mark "possibly offensive" are suggested like any other, vulgar ones are still hidden. */
+    @Test fun shippedDictionariesOnlyHideWhatIsVulgar() {
+        val everyday = mapOf(
+            "de" to listOf("kommen", "gekommen", "böse", "extrem", "schritt", "jüdisch", "bisexuell"),
+            "fr" to listOf("sein", "bande", "relation", "séries", "professionnelle"),
+            "es" to listOf("serie", "perro", "amarillo", "huevo", "escolar"),
+            "sv" to listOf("skrev", "svart", "full", "serie"),
+            "tr" to listOf("açtı", "dudak"),
+            "pl" to listOf("kakao", "uczennica"),
+            "nl" to listOf("racistisch", "achterdeur"),
+        )
+        for ((id, words) in everyday) {
+            val dict = shipped(id)
+            for (w in words) {
+                val i = dict.indexOf(w)
+                assertTrue("$id: $w is missing", i >= 0)
+                assertTrue("$id: $w is marked offensive", !dict.isOffensive(i))
+            }
+        }
+        val vulgar = mapOf("de" to "scheiße", "fr" to "putain", "es" to "mierda", "it" to "cazzo", "pl" to "kurwa", "tr" to "fahişe")
+        for ((id, w) in vulgar) {
+            val dict = shipped(id)
+            val i = dict.indexOf(w)
+            assertTrue("$id: $w is missing", i >= 0)
+            assertTrue("$id: $w is not marked offensive", dict.isOffensive(i))
+        }
+    }
+
     @Test fun typoBenchmark() {
         assumeTrue("set LANGUAGE_BENCH=1 to run the per-language typo benchmark", enabled())
         val out = StringBuilder()
@@ -138,9 +187,9 @@ class LanguageBenchmark {
         val targets = frequentWords(dict, WORDS)
         val typos = ArrayList<Typo>()
         var skipped = 0
-        val rnd = Random(SEED xor id.hashCode().toLong())
         val keys = KeyMap(rows)
-        for (word in targets) for (t in typosOf(word, keys, rnd)) {
+        // One seed per word: adding or dropping a word from the list does not change the typos made from the others.
+        for (word in targets) for (t in typosOf(word, keys, Random(SEED xor id.hashCode().toLong() xor word.hashCode().toLong()))) {
             if (dict.indexOf(t.typed) >= 0) skipped++ else typos += t
         }
         val all = Tally("all")

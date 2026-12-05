@@ -42,17 +42,22 @@ def download(path: Path, iso3: str):
 
 
 class Scan:
-    """How often each word (by lowercase key) is written lowercase, capitalised at a sentence start and capitalised
-    inside a sentence, and, for languages that capitalise nouns, how often the word before it is a determiner."""
+    """How often each word (by lowercase key) is written lowercase, capitalised at a sentence start, capitalised inside a
+    sentence and in capitals, and, for languages that capitalise nouns, how often the word before it is a determiner."""
 
     def __init__(self, lang: langs.Lang, path: Path, holdout: int = HOLDOUT):
         self.lang = lang
-        self.low, self.cap_start, self.cap_mid, self.after_det = Counter(), Counter(), Counter(), Counter()
+        self.sentences = 0
+        self.low, self.cap_start, self.cap_mid, self.allcaps = Counter(), Counter(), Counter(), Counter()
+        self.after_det = Counter()
+        self.joined = Counter()  # of the uses (see uses), those next to a hyphen: a piece of "T-shirt" or "peut-être"
         for sid, text in sentences(path):
             if is_held_out(sid, holdout):
                 continue
+            self.sentences += 1
+            text = lang.normalise(text)
             start, prev = True, None
-            for m in _PIECE.finditer(lang.normalise(text)):
+            for m in _PIECE.finditer(text):
                 tok = m.group(1)
                 if tok is None:
                     start = True
@@ -61,15 +66,23 @@ class Scan:
                     start, prev = False, None  # "tom'un": a name and its suffix, nothing to count
                     continue
                 key = lang.lower(tok)
+                counted = False
                 if key == tok:
                     self.low[key] += 1
+                    counted = True
                 elif tok[:1].isupper() and not tok.isupper():
                     if start:
                         self.cap_start[key] += 1
+                        counted = True
                     else:
                         self.cap_mid[key] += 1
+                        counted = lang.capitals
                         if prev in lang.determiners:
                             self.after_det[key] += 1
+                elif tok.isupper() and len(tok) > 1:
+                    self.allcaps[key] += 1
+                if counted and (text[m.start() - 1:m.start()] == "-" or text[m.end():m.end() + 1] == "-"):
+                    self.joined[key] += 1
                 start, prev = False, key
 
     def is_name(self, key: str) -> bool:
@@ -87,6 +100,10 @@ class Scan:
         n = self.low[key] + self.cap_start[key]
         return n + self.cap_mid[key] if self.lang.capitals else n
 
+    def uses_alone(self, key: str) -> int:
+        """uses() without the occurrences joined to another word by a hyphen ("t-shirt", "fast-food")."""
+        return max(0, self.uses(key) - self.joined[key])
+
     def written_lowercase(self, key: str) -> int:
         """How many times the word was written as an ordinary word in the middle of a sentence, where a capital means
         something: a lowercase spelling, or for a language that capitalises nouns any spelling of a word that is not a
@@ -94,6 +111,25 @@ class Scan:
         if key in _NOT_WORDS or self.is_name(key):
             return 0
         return self.low[key] + (self.cap_mid[key] if self.lang.capitals else 0)
+
+    def capital_level(self, key: str) -> int:
+        """What the sentences say about a capital letter on the word: 0 nothing, 1 it is usually written with one, 2 it is
+        (almost) always, so a lowercase typing should be capitalised. In a language that capitalises every noun, usually is
+        more than 4 times as often as lowercase inside a sentence ("Auto" 3,949 to 0), always 10 times. Elsewhere it is
+        is_name: 9 times in 10, at least 20 times."""
+        mid, low = self.cap_mid[key], self.low[key]
+        if key in _NOT_WORDS:
+            return 0
+        if not self.lang.capitals:
+            return 2 if self.is_name(key) else 0
+        if mid < 5 or mid <= 4 * low:
+            return 0
+        return 2 if mid >= 10 * low else 1
+
+    def lowercase_wins(self, key: str) -> bool:
+        """The sentences write the word in lowercase at least 5 times and 4 times as often as capitalised inside a
+        sentence or in capitals ("Yoruldum" 56 to 0, "OS" 1,056 to 1): an AOSP capital display is wrong for it."""
+        return self.low[key] >= 5 and self.low[key] >= 4 * (self.cap_mid[key] + self.allcaps[key])
 
     def names(self):
         return {k for k in self.cap_mid if self.is_name(k)}
