@@ -74,6 +74,17 @@ class InputControllerTest {
         assertEquals("Hello world ", editor.text.toString())
     }
 
+    /** Auto-capital looks past quotes and brackets, so a capital there may be its own: "Hte" is still fixed. */
+    @Test fun aQuoteOrBracketKeepsTheSentenceStart() {
+        type("(Hte ")
+        assertEquals("(The ", editor.text.toString())
+        open(smart)
+        type("Go.\" (")
+        now += 1_000; runDelayed() // typing paused: the field is read again
+        type("Hte ")
+        assertEquals("Go.\" (The ", editor.text.toString())
+    }
+
     @Test fun deleteRightAfterACorrectionRestoresTheTypedWord() {
         type("so teh ")
         del()
