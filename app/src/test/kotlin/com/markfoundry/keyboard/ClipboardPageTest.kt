@@ -96,6 +96,16 @@ class ClipboardPageTest {
         assertEquals(ClipboardHistory.MAX_ITEMS + ClipboardHistory.MAX_PINS, KeyA11y.MAX_CLIP_ROWS)
     }
 
+    @Test fun aScreenReaderOpensTheClipboardFromTheEmojiKeyOnlyWhenTheStripWouldOfferIt() {
+        fun items(kind: KeyKind, globe: Boolean, clipboard: Boolean) = KeyA11y.keyActions(kind, globe, clipboard).map { it.item }
+        assertEquals(listOf(Layouts.ITEM_GLOBE, Layouts.ITEM_CLIPBOARD), items(KeyKind.EMOJI, true, true))
+        assertEquals(listOf(Layouts.ITEM_SETTINGS), items(KeyKind.EMOJI, false, false)) // locked, a password field or the switch off
+        assertEquals(emptyList<Int>(), items(KeyKind.CHAR, true, true))
+        val (hold, clip) = KeyA11y.keyActions(KeyKind.EMOJI, false, true)
+        assertEquals("Clipboard", clip.label)
+        assertTrue(hold.id != clip.id)
+    }
+
     @Test fun theEmojiKeyStripOffersTheClipboardBesideTheGearOnlyWhenTheHistoryMayShow() {
         val g = Layouts.ITEM_GLOBE
         val c = Layouts.ITEM_CLIPBOARD

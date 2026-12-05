@@ -1,5 +1,7 @@
 package com.markfoundry.keyboard.ui
 
+import android.view.accessibility.AccessibilityNodeInfo
+import com.markfoundry.keyboard.R
 import com.markfoundry.keyboard.engine.ClipboardHistory
 
 /**
@@ -76,4 +78,16 @@ object KeyA11y {
         ClipboardPage.PIN -> if (pinned) "unpin" else "pin"
         else -> "delete"
     }
+
+    /** An action on a key beyond a tap: [id], spoken as [label] (null for the phone's own words), picks the strip cell [item]. */
+    class KeyAction(val id: Int, val label: String?, val item: Int)
+
+    /**
+     * The emoji key's hold strip for a screen reader, which has no hold gesture: long click is the globe, or the settings
+     * where there is none, and "Clipboard" opens the clipboard page, offered only when the strip would show that cell.
+     */
+    fun keyActions(kind: KeyKind?, globe: Boolean, clipboard: Boolean): List<KeyAction> = if (kind != KeyKind.EMOJI) emptyList() else listOfNotNull(
+        KeyAction(AccessibilityNodeInfo.ACTION_LONG_CLICK, null, if (globe) Layouts.ITEM_GLOBE else Layouts.ITEM_SETTINGS),
+        if (clipboard) KeyAction(R.id.action_open_clipboard, "Clipboard", Layouts.ITEM_CLIPBOARD) else null,
+    )
 }

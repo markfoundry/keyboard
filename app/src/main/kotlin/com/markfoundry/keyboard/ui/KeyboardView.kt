@@ -26,7 +26,6 @@ import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider
 import android.widget.OverScroller
-import com.markfoundry.keyboard.R
 import com.markfoundry.keyboard.engine.Clip
 import com.markfoundry.keyboard.engine.Emoji
 import com.markfoundry.keyboard.engine.EmojiIndex
@@ -2199,11 +2198,7 @@ class KeyboardView(context: Context) : View(context) {
             isClickable = true
             isAccessibilityFocused = id == a11yFocus
             addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK)
-            if (keyOf(id)?.kind == KeyKind.EMOJI) {
-                addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_LONG_CLICK)
-                // A screen reader has no hold gesture, so the strip's clipboard cell is an action on the key, offered when the strip would show it.
-                if (clipboardOffered()) addAction(AccessibilityNodeInfo.AccessibilityAction(R.id.action_open_clipboard, "Clipboard"))
-            }
+            for (a in KeyA11y.keyActions(keyOf(id)?.kind, showGlobe, clipboardOffered())) addAction(AccessibilityNodeInfo.AccessibilityAction(a.id, a.label))
             addAction(
                 if (id == a11yFocus) AccessibilityNodeInfo.AccessibilityAction.ACTION_CLEAR_ACCESSIBILITY_FOCUS
                 else AccessibilityNodeInfo.AccessibilityAction.ACTION_ACCESSIBILITY_FOCUS,
@@ -2245,11 +2240,8 @@ class KeyboardView(context: Context) : View(context) {
             }
         }
         AccessibilityNodeInfo.ACTION_CLICK -> activateNode(id).also { if (it) sendNodeEvent(id, AccessibilityEvent.TYPE_VIEW_CLICKED) }
-        // A screen reader has no hold gesture: long click on the emoji key is the globe, or the settings where there is none.
-        AccessibilityNodeInfo.ACTION_LONG_CLICK ->
-            if (keyOf(id)?.kind == KeyKind.EMOJI) { if (showGlobe) callbacks?.onGlobe() else callbacks?.onSettings(); true } else false
-        R.id.action_open_clipboard -> if (keyOf(id)?.kind == KeyKind.EMOJI && clipboardOffered()) { openClipboard(); true } else false
-        else -> false
+        // A screen reader has no hold gesture: the emoji key's strip cells are actions on the key.
+        else -> KeyA11y.keyActions(keyOf(id)?.kind, showGlobe, clipboardOffered()).firstOrNull { it.id == action }?.let { chooseItem(it.item); true } ?: false
     }
 
     /** A double tap from a screen reader: the same actions as a touch, through the same paths. */
