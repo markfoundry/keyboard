@@ -924,4 +924,56 @@ class InputControllerTest {
         type("  ")
         assertEquals("hi  it’s. ", editor.text.toString())
     }
+
+    /**
+     * After a rotation the view is made again and the same field is handed back, by some apps with the cursor of 0,0
+     * it had when it was empty. Text before the cursor proves that wrong: it is not the start of a sentence.
+     */
+    @Test fun aFieldHandedBackWithAStaleCursorOfZeroDoesNotTurnShiftOn() {
+        for (restarting in listOf(true, false)) {
+            open(smart)
+            type("abc def")
+            assertEquals("Abc def", editor.text.toString())
+            controller.onNewView()
+            controller.startInput(smart, 0, 0, restarting)
+            assertEquals("restarting $restarting", Shift.OFF, ui.current)
+            runDelayed() // the look a moment after the field opened
+            assertEquals("restarting $restarting", Shift.OFF, ui.current)
+            type("p")
+            assertEquals("Abc defp", editor.text.toString())
+        }
+    }
+
+    @Test fun anEmptyFieldHandedBackStillStartsWithACapital() {
+        controller.onNewView()
+        controller.startInput(smart, 0, 0, restarting = true)
+        assertEquals(Shift.ONCE, ui.current)
+    }
+
+    @Test fun capsLockSurvivesAFieldHandedBackWithAStaleCursorOfZero() {
+        type("abc ")
+        controller.onShift(); now += 100; controller.onShift()
+        assertEquals(Shift.LOCK, ui.current)
+        controller.onNewView()
+        controller.startInput(smart, 0, 0, restarting = true)
+        runDelayed()
+        assertEquals(Shift.LOCK, ui.current)
+        type("de")
+        assertEquals("Abc DE", editor.text.toString())
+    }
+
+    /** A shift the user tapped for the next letter is theirs: the same field coming back does not take it away. */
+    @Test fun aTappedShiftSurvivesTheSameFieldComingBackAndIsUsedOnce() {
+        type("abc ")
+        now += 1_000
+        controller.onShift()
+        assertEquals(Shift.ONCE, ui.current)
+        controller.onNewView()
+        controller.startInput(smart, 0, 0, restarting = true)
+        runDelayed()
+        assertEquals(Shift.ONCE, ui.current)
+        type("de")
+        assertEquals("Abc De", editor.text.toString())
+        assertEquals(Shift.OFF, ui.current)
+    }
 }

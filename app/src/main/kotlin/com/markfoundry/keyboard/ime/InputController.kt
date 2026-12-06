@@ -89,6 +89,8 @@ class InputController(
     private var insideWord = false
     /** [shift] is on because auto-capital turned it on, not because the user pressed the key. */
     private var autoShift = false
+    /** Input restarted while a shift the user tapped was on: it is left alone until it is used or changed. */
+    private var tappedShiftKept = false
     /**
      * The word being typed got its first capital from auto-capital (a field that capitalises every word does that
      * mid-sentence too): the user did not choose it, so the word is corrected like one that starts a sentence.
@@ -196,10 +198,14 @@ class InputController(
         this.selStart = minOf(selStart, selEnd)
         selActive = selStart >= 0 && selEnd >= 0 && selStart != selEnd
         if (!restarting) clearEmojiSearch()
-        // Caps lock, and a finger resting on shift, outlive an app restarting input mid-word.
-        if (!(restarting && (shift == Shift.LOCK || shiftHeld))) setShift(Shift.OFF)
+        distrustStaleStart()
+        // Caps lock, a finger resting on shift and a shift the user tapped for the next letter outlive an app
+        // restarting input mid-word. An automatic capital does not: it is worked out again from the field.
+        val tapped = restarting && shift == Shift.ONCE && !autoShift
+        if (!(restarting && (shift == Shift.LOCK || shiftHeld)) && !tapped) setShift(Shift.OFF)
+        tappedShiftKept = tapped
         resync()
-        refreshShift()
+        if (!tapped) refreshShift()
         updateSuggestions()
         // The app's text connection may not be ready yet when a field opens (seen on Samsung / Android 17), in which
         // case the reads above failed. Look again once the first update arrives or a moment later.
@@ -210,9 +216,22 @@ class InputController(
     private fun startupCheck() {
         if (!needsStartupCheck) return
         needsStartupCheck = false
+        distrustStaleStart()
         resync()
-        refreshShift()
+        if (!tappedShiftKept) refreshShift()
         updateSuggestions()
+    }
+
+    /**
+     * A field that comes back (after a rotation, say) can be handed over with a cursor of 0 that is left from when it
+     * was empty. Text before the cursor proves that wrong: the position is then unknown until the app reports it, so
+     * it is not taken for the start of a sentence.
+     */
+    private fun distrustStaleStart() {
+        if (cursor != 0 || selActive || selReported) return
+        if (editor.textBefore(1).isNullOrEmpty()) return
+        cursor = -1
+        selStart = -1
     }
 
     fun finishInput() {
@@ -964,6 +983,7 @@ class InputController(
 
     private fun setShift(state: Int, auto: Boolean = false) {
         autoShift = auto
+        tappedShiftKept = false
         shift = state
         ui.setShift(state)
     }
