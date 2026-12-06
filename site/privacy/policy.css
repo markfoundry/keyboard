@@ -11,7 +11,7 @@
 .doc li { margin-top: 6px; padding-left: 2px; }
 .doc strong { color: var(--ink); }
 .doc code { background: var(--surface2); padding: 1px 6px; border-radius: 6px; }
-.doc table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14.5px; }
+.doc table { display: block; overflow-x: auto; width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14.5px; }
 .doc th, .doc td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--outline); vertical-align: top; }
 .doc th { color: var(--ink); }
 body.policy-page { padding-bottom: 0; }
