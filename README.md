@@ -26,19 +26,20 @@ The release APK is about 7.1 MB, and the Play bundle about the same. It was 1.6 
 
 The icon is on by default, so a new user can find the app. `-PlauncherIcon=false` builds without it: the Gradle property sets the
 manifest default of `LauncherAlias`, and Settings then offers a "Show in Apps" switch (it is not offered when the icon is on by
-default). Only `true` and `false` are accepted; anything else stops the build. `bundleRelease` (the Play build) refuses `false`. The flag is for the author's own phone and must not
+default). Only `true` and `false` are accepted; anything else stops the build. Every release bundle task (`bundleRelease`, the Play build) refuses `false`. The flag is for the author's own phone and must not
 go in `gradle.properties` (`ReleaseHygieneTest` fails if it does). Hiding only works as "never on by default": since Android 10 an
 app that asks for a permission and has a launcher entry that is on by default keeps a plain App Info icon even after the entry is
 switched off at run time.
 
 ### Signing
 
-The release build, APK and Play bundle, is signed with the **debug key** unless a `keystore.properties` exists, and then
-`assembleRelease` and `bundleRelease` end with a loud warning. Keep it that way for local builds: the copy installed on the phone
-is signed with the debug key, and Android refuses to update an app to a build signed with a different key, so switching means
-uninstalling first, which wipes the learned words and settings. Google Play rejects a debug-signed bundle, so the Play build is
-always made with `keystore.properties` present and pointing at the upload key: see [`docs/play/RELEASING.md`](docs/play/RELEASING.md).
-The warning also appears when `keystore.properties` names the debug key (a `keyAlias` of `androiddebugkey`), as it does when the copy of the debug keystore below is used.
+The release APK is signed with the **debug key** unless a `keystore.properties` exists, and then `assembleRelease` ends with
+a loud warning. Keep it that way for local builds: the copy installed on the phone is signed with the debug key, and Android
+refuses to update an app to a build signed with a different key, so switching means uninstalling first, which wipes the
+learned words and settings. The Play bundle is different: Google Play rejects a debug-signed bundle, so `bundleRelease` (and
+every other task that makes or signs the release bundle) stops the build unless `keystore.properties` exists and points at the
+upload key: see [`docs/play/RELEASING.md`](docs/play/RELEASING.md). A `keystore.properties` that names the debug key (a
+`keyAlias` of `androiddebugkey`) counts as the debug key for both.
 
 To sign with another key, create `keystore.properties` in the repo root (gitignored, as are `*.keystore` and `*.jks`)
 with four properties: `storeFile` (for example `storeFile=/absolute/path/to/release.keystore`), `storePassword`,

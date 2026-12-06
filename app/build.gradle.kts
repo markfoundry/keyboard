@@ -8,9 +8,10 @@ plugins {
 
 // Release signing. Two paths, chosen by whether keystore.properties exists in the repo root (gitignored, see RELEASING.md):
 //  - present: the release build, APK and bundle, is signed with that upload key. This is the only path for Google Play.
-//  - absent: the release build is signed with the debug key, so it installs over the debug-signed copy on the author's phone.
-//    That is for local builds only: Play refuses it, and the build prints a warning when it happens (also when
-//    keystore.properties points at a copy of the debug key, which has the alias androiddebugkey).
+//  - absent: the release APK is signed with the debug key, so it installs over the debug-signed copy on the author's phone.
+//    That is for local builds only, and the build prints a warning when it happens. The Play bundle is never made that
+//    way: its tasks stop the build instead (see the guard below). Both also apply when keystore.properties points at
+//    a copy of the debug key, which has the alias androiddebugkey.
 // A file that exists but is empty or incomplete stops the build, it never falls back silently.
 val keystorePropsFile = rootProject.file("keystore.properties")
 val keystoreProps = Properties().apply {
@@ -94,26 +95,38 @@ android {
     }
 }
 
-// A release build signed with the debug key (no keystore.properties, or one that names the debug key). Say so, loudly, at
-// the end of the build that makes the APK or the Play bundle (the last thing on screen), so it is never uploaded by mistake.
+// A release build signed with the debug key (no keystore.properties, or one that names the debug key).
+val debugKeyWhy = if (hasReleaseKey) "keystore.properties names the debug key" else "no keystore.properties"
+
+// The APK may be signed that way, for local use. Say so, loudly, at the end of the build (the last thing on screen).
 // Other builds stay quiet.
 if (signedWithDebugKey) {
-    val why = if (hasReleaseKey) "keystore.properties names the debug key" else "no keystore.properties"
     val warning = """
         |
-        |*** WARNING: $why, so this release build is signed with the DEBUG key. ***
+        |*** WARNING: $debugKeyWhy, so this release build is signed with the DEBUG key. ***
         |*** Local use only. Google Play rejects it. For Play, use the upload key in keystore.properties (see docs/play/RELEASING.md). ***
         |""".trimMargin()
-    tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }.configureEach {
+    tasks.matching { it.name == "assembleRelease" }.configureEach {
         doLast { logger.warn(warning) }
     }
 }
 
-// The Play bundle is the public build, so it always shows the app-list icon. -PlauncherIcon=false is for the author's own
-// APK (assembleRelease); asking for it on the bundle stops the build instead of producing an app with no icon.
+// The Play bundle is the public build. Every task that makes or signs it (bundleRelease, signReleaseBundle,
+// packageReleaseBundle, and "bundle", which runs them) is refused before anything runs, also under -q, when:
+//  - it would be signed with the debug key: a warning can scroll past or be silenced, and Play rejects the upload;
+//  - -PlauncherIcon=false is set: that is for the author's own APK (assembleRelease), and the public build always
+//    shows the app-list icon.
+fun isReleaseBundleTask(name: String) = name == "bundleRelease" || name.endsWith("ReleaseBundle")
 gradle.taskGraph.whenReady {
-    if (launcherIcon != "true" && allTasks.any { it.project == project && it.name == "bundleRelease" }) {
-        throw GradleException("bundleRelease is the Google Play build and must show the app-list icon: drop -PlauncherIcon=false.")
+    val bundle = allTasks.firstOrNull { it.project == project && isReleaseBundleTask(it.name) } ?: return@whenReady
+    if (signedWithDebugKey) {
+        throw GradleException(
+            "${bundle.name} makes the Google Play bundle, and $debugKeyWhy, so it would be signed with the DEBUG key. " +
+                "Put the upload key in keystore.properties (see docs/play/RELEASING.md). For a local build use assembleRelease."
+        )
+    }
+    if (launcherIcon != "true") {
+        throw GradleException("${bundle.name} makes the Google Play bundle, which must show the app-list icon: drop -PlauncherIcon=false.")
     }
 }
 

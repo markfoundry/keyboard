@@ -5,8 +5,8 @@ DRAFT for the owner. Written from the build files in this repository; the parts 
 ## What Play gets
 
 - Command: `./gradlew :app:bundleRelease`, with no flags. Output: `app/build/outputs/bundle/release/app-release.aab` (about 7.1 MB).
-- Never add `-PlauncherIcon=false` to it. That flag is for the owner's own phone; it hides the app-list icon. `bundleRelease` stops with a message if it is given.
-- The bundle is signed with the **upload key**, but only when `keystore.properties` exists (below). Without it, the build signs with the debug key and ends with a loud `WARNING`. The same warning appears if `keystore.properties` names the debug key (`keyAlias` of `androiddebugkey`). Play rejects a debug-signed bundle, so never upload one.
+- Never add `-PlauncherIcon=false` to it. That flag is for the owner's own phone; it hides the app-list icon. Every task that makes the release bundle stops with a message if it is given.
+- The bundle is signed with the **upload key**, but only when `keystore.properties` exists (below). Without it, or if it names the debug key (`keyAlias` of `androiddebugkey`), every task that makes or signs the release bundle stops the build with a message, also under `-q`: Play rejects a debug-signed bundle, so one is never produced. (Only the release APK from `assembleRelease` may be debug-signed, for local use, and it ends with a loud `WARNING`.)
 - The bundle holds all 16 languages, the emoji data, the typeface and the R8 mapping (`BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map`), which Play uses to read crash reports. Language and screen-density splitting cannot drop any asset: the files are not in language or density folders, and the app has no translated or density-specific resources.
 - The only permission is `VIBRATE`.
 
@@ -51,7 +51,7 @@ Never commit the keystore or `keystore.properties`. Run `gitleaks detect --sourc
    ./gradlew :app:bundleRelease
    ```
 
-3. The end of the output must **not** show the `WARNING: no keystore.properties` banner.
+3. The build must end with `BUILD SUCCESSFUL`. Without the upload key in `keystore.properties` it stops before it starts, with a message that says so.
 4. Confirm who signed it. The Owner line must be the upload key, never `CN=Android Debug`:
 
    ```sh

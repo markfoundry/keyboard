@@ -16,7 +16,7 @@ DRAFT for the owner. Tick each box when it is done in Play Console. The text for
 
 - [ ] Upload keystore created, backed up in two places, passwords in the password manager (`RELEASING.md`).
 - [ ] `keystore.properties` created (never committed).
-- [ ] `./gradlew :app:bundleRelease` built with no `WARNING` banner; signer checked with `keytool -printcert -jarfile`.
+- [ ] `./gradlew :app:bundleRelease` built (it stops if the upload key is missing); signer checked with `keytool -printcert -jarfile`.
 - [ ] Privacy policy published at a public web address, for example as a page on the GitHub Pages site (`site/`), and the address opens without a login. A GitHub link to the Markdown file also works as a stop-gap but a real page is better. [owner to publish]
 - [ ] `[contact email]`, `[app name]` and `[date of first release]` filled in everywhere in `docs/play/`.
 - [ ] Screenshots, icon PNG and feature graphic made (`store-listing.md`).
