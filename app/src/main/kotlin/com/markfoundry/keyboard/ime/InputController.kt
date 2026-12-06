@@ -109,6 +109,8 @@ class InputController(
     private var selStart = -1
     private var selActive = false
     private val expected = ArrayDeque<Int>()
+    /** The app has told us where its cursor is at least once in this field, so it will also tell us when the user moves it. */
+    private var selReported = false
     // Apps may never report an edit, or refuse it. Once typing pauses the word is checked against the field.
     private var lastEditAt = 0L
     private var lastBackspaceAt = 0L
@@ -188,6 +190,7 @@ class InputController(
             shiftHeld = false
         }
         expected.clear()
+        selReported = false
         reachOn = false
         cursor = if (selStart >= 0 && selEnd >= 0) selStart else -1
         this.selStart = minOf(selStart, selEnd)
@@ -257,6 +260,7 @@ class InputController(
 
     /** The app told us where the cursor is. */
     fun onUpdateSelection(newStart: Int, newEnd: Int) {
+        selReported = true
         if (newStart == newEnd && expected.isNotEmpty() && expected.contains(newStart)) {
             while (expected.isNotEmpty()) if (expected.removeFirst() == newStart) break
             if (expected.isEmpty()) cursor = newStart
@@ -432,9 +436,41 @@ class InputController(
     }
 
     fun onCursorMove(steps: Int) {
-        if (hold { onCursorMove(steps) }) return
+        if (steps == 0 || hold { onCursorMove(steps) }) return
         cursorMoving()
-        editor.moveCursor(steps)
+        val target = cursorTarget(steps)
+        // Arrow key events only where the position cannot be worked out: at the first or last character they can
+        // leave the field for the next control, and a web page may take them for itself.
+        if (target == null) { editor.moveCursor(steps); return }
+        if (target == cursor) return // already at that end of the field
+        editor.setSelection(target, target)
+        own(target)
+        reread()
+    }
+
+    /**
+     * Where [steps] characters left (negative) or right of the cursor is, stopping at either end of the field and
+     * never inside an emoji or an accented letter; null when it cannot be known: the app never said where its cursor
+     * is, text is selected, the field could not be read, or the text there runs right to left (where left is forward).
+     * Up and down stay arrow keys, because only the app knows where its lines wrap.
+     */
+    private fun cursorTarget(steps: Int): Int? {
+        if (cursor < 0 || selActive) return null
+        // An app that never reports does not report a tap either, so what we believe may be stale: count what is there.
+        if (!selReported && (cursor > VERIFY_CURSOR_MAX || editor.textBefore(cursor + 1)?.length != cursor)) return null
+        val want = Math.abs(steps) * CLUSTER_MAX
+        val text = (if (steps < 0) readBefore(want) else editor.textAfter(want)) ?: return null
+        // Nothing after the cursor is the end of the field only if the field can be read at all.
+        if (steps > 0 && text.isEmpty() && cursor > 0 && readBefore(1) == null) return null
+        if (text.any { val d = Character.getDirectionality(it); d == Character.DIRECTIONALITY_RIGHT_TO_LEFT || d == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC }) return null
+        val breaks = java.text.BreakIterator.getCharacterInstance()
+        breaks.setText(text)
+        var i = if (steps < 0) text.length else 0
+        repeat(Math.abs(steps)) {
+            val next = if (steps < 0) breaks.preceding(i) else breaks.following(i)
+            if (next != java.text.BreakIterator.DONE) i = next
+        }
+        return if (steps < 0) cursor - (text.length - i) else cursor + i
     }
 
     /** The trackpad moved up or down; negative is up. */
@@ -1337,6 +1373,10 @@ class InputController(
         const val GLIDE_TIMEOUT_MS = 2000L
         const val MAX_EXPECTED = 32
         const val MAX_HELD = 64
+        /** Characters read per cursor step, enough for the longest emoji sequence. */
+        const val CLUSTER_MAX = 16
+        /** The furthest cursor position that is checked by reading everything before it. */
+        const val VERIFY_CURSOR_MAX = 4000
         const val CLIP_LABEL_MAX = 60
         /** Matches the emoji search keeps; the bar scrolls through them. */
         const val SEARCH_RESULTS = 40
