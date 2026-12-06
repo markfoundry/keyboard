@@ -17,12 +17,12 @@ Glide typing, 16 languages, clipboard history. No internet permission.
 ## Full description (4,000 characters at most)
 
 ```
-A keyboard for Android that does its typing on your phone and nowhere else. It has no internet permission: the only permission it asks for is vibration, for the key buzz. This keyboard cannot send what you type or what you copy anywhere.
+A keyboard for Android that does its typing on your phone and nowhere else. It has no internet permission: the only permission it asks for is vibration, for the key buzz. This keyboard does not send what you type or what you copy anywhere.
 
 TYPING
 - Glide typing: slide a finger across the letters and lift. A live trail follows your finger.
 - Autocorrect that you can undo with one tap on delete, and suggestions for the word you are typing and for the next one.
-- It learns the words and names you use, on your phone only. A one-off typo does not stick. You can erase everything it learned in Settings.
+- It learns the words and names you use, on your phone only. A word is suggested once you have used it twice, so a one-off typo is not offered back to you. You can erase everything it learned in Settings.
 - Text shortcuts: type "omw", get "On my way!" Your own list, up to 100.
 - Smart punctuation, automatic capitals and a double space for a full stop. Each can be switched off.
 - Hold the space bar to move the cursor like a trackpad. Slide the delete key left to select back by words and lines.
@@ -53,7 +53,7 @@ PRIVACY, IN PLAIN WORDS
 - The source code is public, so you can read what it does: https://github.com/markfoundry/keyboard
 
 SET UP
-Open the app, tap "Open keyboard list", switch the keyboard on, then choose it. Android shows a standard warning when you turn on any keyboard; this one has no way to send your text anywhere.
+Open the app, tap "Open keyboard list", switch the keyboard on, then choose it. Android shows a standard warning when you turn on any keyboard; this one has no internet permission and does not send your text anywhere.
 
 Needs Android 11 or newer.
 

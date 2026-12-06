@@ -6,7 +6,7 @@ DRAFT for the owner. Answers for Play Console > App content > Data safety. Each 
 
 Play counts data as **collected** when it is sent off the user's device (to the developer or to anyone else), and as **shared** when it goes to a third party. Data that the app only processes or stores on the device is not collected. [verify in Play Console: the definitions in the form's help text]
 
-This app cannot send anything off the device.
+This app does not send anything off the device. It has no network access, and it starts no other app with user data (its only intents open its own settings screen and Android's keyboard settings).
 
 | Evidence | Where |
 |---|---|
@@ -41,7 +41,7 @@ If the form still shows the data types list after "No", answer **not collected**
 | Personal info (name, email, address, user IDs, phone) | Not collected | No account, no form that sends anything. |
 | Financial info, Health and fitness | Not collected | None used. |
 | Web browsing history | Not collected | The app does not see the browser; it only sees the focused text field. |
-| Device or other IDs (including advertising ID) | Not collected | No `ANDROID_ID`, `AdvertisingId` or `TelephonyManager` use. The only system reads are the haptic-feedback setting (`KeyHaptics`) and the default input method (`SettingsActivity`, to tick off the set-up step). |
+| Device or other IDs (including advertising ID) | Not collected | No `ANDROID_ID`, `AdvertisingId` or `TelephonyManager` use. The system state it reads, none of it an identifier and none of it stored or sent: the haptic-feedback setting (`KeyHaptics`); the default input method and whether this keyboard is enabled (`SettingsActivity`, to tick off the set-up steps); the enabled keyboards and their subtypes, to find a voice typing keyboard for the mic key (`KeyboardService.findVoiceTarget`); whether the phone is locked (`KeyboardService.deviceLocked`); whether an accessibility service such as a screen reader is on (`AccessibilityManager` in `KeyboardView`); and the window metrics, for the strip under the keys (`KeyboardView`). |
 | App info and performance (crash logs, diagnostics, other performance data) | Not collected | No crash SDK. A few numeric or error-name lines go to the local system log only (see the privacy policy). Android vitals data comes from Google, not from the app. |
 
 ## Section 2: Data usage and handling (only shown if something is collected)

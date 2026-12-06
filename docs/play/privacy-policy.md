@@ -9,24 +9,25 @@ DRAFT for the owner to review before it is published. Items in square brackets a
 
 ## The short version
 
-- The keyboard has no internet permission. Android does not let an app without it use the network, so the keyboard cannot send anything anywhere: not what you type, not what you copy, not statistics, not crash reports.
+- The keyboard has no internet permission. Android does not let an app without it use the network, and the keyboard does not send anything anywhere, over the network or by handing it to another app: not what you type, not what you copy, not statistics, not crash reports. What you type goes only into the field you are typing in.
 - Everything it remembers stays in the app's private storage on your phone, and is excluded from Android backup and from phone-to-phone transfer.
 - The developer does not receive, collect, store, sell or share any data about you. There are no accounts, no ads, no analytics and no third-party code in the app other than the Kotlin standard library.
 - The only permission the app asks for is vibration, for the key buzz.
 
 ## What a keyboard can see, and what this one does with it
 
-Like every keyboard, this one receives what you type in the text field that is open, and it reads the text just before the cursor in that field so it can correct and suggest words. It does this in memory, on your phone. It does not keep the text you type. The only things it keeps are listed in the next section. When you type in a password field, a number or phone field, or a field that asks for no personalised learning (for example a private or incognito window), nothing is learned from it (details below).
+Like every keyboard, this one receives what you type in the text field that is open, and it reads the text around the cursor in that field so it can correct and suggest words: normally up to 60 characters before the cursor and 2 after it. A few actions read further. Moving the cursor with the space bar reads up to 16 characters per step on the side it moves to, sliding the delete key reads up to 2,000 characters back, and in an app that does not report where its cursor is, the keyboard reads up to about 4,000 characters before the cursor to find its place. It does all of this in memory, on your phone. It does not keep the text you type. The only things it keeps are listed in the next section. When you type in a password field, a number or phone field, or a field that asks for no personalised learning (for example a private or incognito window), nothing is learned from it (details below).
 
-Android shows its own warning when you turn on any keyboard, saying that it may be able to collect everything you type. For this app the answer is in the first section of this policy: it has no way to send it off your phone.
+Android shows its own warning when you turn on any keyboard, saying that it may be able to collect everything you type. For this app the answer is in the first section of this policy: it has no internet permission and does not send it off your phone.
 
 ## What is stored on your phone
 
 All of the following is in the app's private storage. Other apps cannot read it, and it is not part of any backup.
 
 1. **Learned words and word pairs**, one file per language (`user_words_<language>.txt`).
-   - Words: lower-case words the keyboard did not know, made only of letters and apostrophes, up to 64 characters. A word is added after you type it more than once, or when you choose your own spelling in the suggestion bar, or when you undo an autocorrection to keep it. Digits, symbols, email addresses and web addresses are never stored.
-   - Word pairs: which ordinary word you wrote after which (for example "good" then "morning"), to suggest the next word. These include words that were already in the dictionary, so the file is a small statistical record of the words you often write next to each other. It holds a count and a use marker for each entry, not the text of your sentences, and no times or dates.
+   - Words: lower-case words the keyboard did not know, made only of letters and apostrophes, up to 64 characters. Such a word is saved to the file the first time you type it, with a count of 1, unless the keyboard is confident it is a typo of a word it knows. It is suggested, and no longer corrected, from the second time you type it, or at once when you choose your own spelling in the suggestion bar or undo an autocorrection to keep it. So a one-off typo can sit in the file for a while, but it is not offered back to you, and it fades like any unused entry.
+   - Anything with a digit or a symbol in it is never stored, so a whole email address or web address is never stored. The letter-only parts of one can be: "." ends a word, so in an ordinary text field "mysite" from "www.mysite.com" or the first name in "jane.doe@..." can be learned like any other word. (In fields marked as email address or web address fields nothing is learned at all.)
+   - Word pairs: which word you wrote directly after which (for example "good" then "morning"), to suggest the next word. Every such pair of plain words typed in a field that allows learning is saved from its first use, including words that were already in the dictionary, and it is suggested from the second use. So this file is a record of the word pairs you have typed, each with a count and a use marker. It does not hold your sentences in order, which app you typed in, or any times or dates.
    - At most 5,000 words and 10,000 pairs per language are kept. An entry you stop using fades and is removed. The least used entries are dropped first when the limit is reached.
    - Nothing is learned in password fields, in email address and web address fields, in search-style fields that ask for no suggestions, in number and phone fields, or in a field that asks for no personalised learning (incognito).
 2. **Text shortcuts** you add yourself in Settings (a short word and the phrase it expands to, for example "omw" and "On my way!"), in `text_replacements.tsv`. Up to 100.
@@ -46,7 +47,7 @@ All of the following is in the app's private storage. Other apps cannot read it,
 - It never uses the network, an account, an advertising ID or any device identifier. It does not read your contacts, location, photos, files or the messages stored on your phone, and it has no microphone permission.
 - The microphone key does not record anything. It hands over to the voice typing keyboard that is already turned on in your phone, if there is one. That other keyboard, and whatever it sends, is covered by its own privacy policy, not this one. The key is hidden in password and incognito fields, and you can turn it off in Settings.
 - To place that key it checks which other keyboards your phone has turned on. It does not store or send that list.
-- It does not read the screen or other apps. It does not use an accessibility service.
+- It does not read the screen or other apps, and it is not an accessibility service. It does check whether a screen reader is switched on, so it can describe its keys to it, and whether the phone is locked, so the clipboard list stays hidden then.
 - It does not put anything on the clipboard.
 
 ## Diagnostic log lines
@@ -63,7 +64,7 @@ Android backup is switched off for this app (`allowBackup` is false), and its fi
 
 Everything is on your phone, and you control it there:
 
-- **Settings > Forget learned words** removes every learned word and word pair, in every language. It is carried out as soon as the keyboard is running, or the next time you open the keyboard if it is not.
+- **Settings > Forget learned words** (in the keyboard's own settings screen) removes every learned word and word pair, in every language. It is carried out as soon as the keyboard is running, or the next time you open the keyboard if it is not.
 - **Settings > Clear clipboard history** removes every clip and every pin, and deletes the pins file.
 - Switching **Clipboard History** off removes the unpinned clips from memory at once.
 - Text shortcuts are removed one by one with the Remove button next to each.
