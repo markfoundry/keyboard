@@ -3,6 +3,8 @@
 An Android keyboard that types like the iPhone one. Small, fast, and it never uses the network (no `INTERNET` permission).
 Design doc with mockups: [`docs/design.html`](docs/design.html).
 
+Website: <https://markfoundry.github.io/keyboard/>
+
 ## Build
 
 The only JDK on this machine is the one inside Android Studio:
