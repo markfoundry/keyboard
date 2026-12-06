@@ -1600,7 +1600,8 @@ class KeyboardView(context: Context) : View(context) {
         p.lastY = y
         val chars = p.alt
         if (chars != null) {
-            val idx = if (p.altItems != null) stripItemAt(p, chars.size, x, y) else {
+            val items = p.altItems
+            val idx = if (items != null) stripChoice(p, items, x, y) else {
                 val cell = ((x - p.altLeft) / p.altCell).toInt().coerceIn(0, chars.size - 1)
                 if (p.altRtl) chars.size - 1 - cell else cell
             }
@@ -2025,14 +2026,20 @@ class KeyboardView(context: Context) : View(context) {
         invalidate()
     }
 
-    /** The item of the emoji key's strip under the finger, or -1 when the finger has left the strip and the key. */
-    private fun stripItemAt(p: Ptr, n: Int, x: Float, y: Float): Int {
+    /**
+     * What the finger chooses on the emoji key's strip: the choice it opened with while the finger is still on the
+     * key, the item under it once it is on the strip, or -1 when it has left the strip and the key.
+     */
+    private fun stripChoice(p: Ptr, items: IntArray, x: Float, y: Float): Int {
         val k = p.anchor
+        val n = items.size
         val h = m.keyH * 1.15f
         val top = Layouts.popupTop(k.y, h, dp(7f), 0f)
         val slack = dp(STRIP_LEAVE_DP)
-        return Layouts.stripItemAt(
-            x, y, p.altLeft, p.altCell, n, p.altRtl,
+        return Layouts.stripChoice(
+            x, y, Layouts.emojiStripStart(items, hand, manyLanguages),
+            k.x, k.y, k.x + k.w, k.y + k.h, dp(STRIP_KEY_TOLERANCE_DP),
+            p.altLeft, p.altCell, n, p.altRtl,
             minOf(p.altLeft, k.x) - slack, top - slack, maxOf(p.altLeft + n * p.altCell, k.x + k.w) + slack, maxOf(top + h, k.y + k.h) + slack,
         )
     }
@@ -2422,6 +2429,8 @@ class KeyboardView(context: Context) : View(context) {
         const val LONG_PRESS_MS = 380L
         /** How far past the emoji key's strip (or the key) a finger may stray before nothing is chosen. */
         const val STRIP_LEAVE_DP = 28f
+        /** How far around the emoji key a finger still counts as resting on it, so a tremble chooses nothing. */
+        const val STRIP_KEY_TOLERANCE_DP = 8f
         const val REPEAT_START_MS = 400L
         const val GLIDE_PROGRESS_MS = 70L
         const val WORD_DELETE_AFTER = 14

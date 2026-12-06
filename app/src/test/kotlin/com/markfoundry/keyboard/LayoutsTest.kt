@@ -114,6 +114,36 @@ class LayoutsTest {
         assertEquals(-1, Layouts.stripItemAt(30f, 100f, 20f, 100f, 0, false, 0f, 0f, 540f, 300f))
     }
 
+    /**
+     * The first cell (the globe) sits right above the emoji key, so a finger that only trembles on the key must not
+     * choose it: with one language that would hand the phone to another keyboard.
+     */
+    @Test fun aFingerStillOnTheEmojiKeyKeepsTheChoiceTheStripOpenedWith() {
+        val d = 2.625f
+        // The key at x 150..250, y 2100..2230; five cells of 137 from x 160, the strip at y 1930..2080; 28 dp of slack.
+        val slack = 28 * d
+        fun choice(x: Float, y: Float, rest: Int, rtl: Boolean = false) = Layouts.stripChoice(
+            x, y, rest, 150f, 2100f, 250f, 2230f, 8 * d, 160f, 137f, 5, rtl,
+            150f - slack, 1930f - slack, 845f + slack, 2230f + slack,
+        )
+        val downX = 203f; val downY = 2185f
+        for (rest in listOf(-1, 0, 2)) { // one language: nothing; many: the globe; no globe: the side in use
+            for ((dx, dy) in listOf(0f to 0f, 1f to 1f, 3f to 2f, -3f to -2f, 7 * d to 0f, 0f to -7 * d)) {
+                assertEquals("rest $rest moved $dx,$dy", rest, choice(downX + dx, downY + dy, rest))
+            }
+            assertEquals("the edge of the key, inside the tolerance", rest, choice(250f + 7 * d, 2100f - 7 * d, rest))
+            // On the strip, off the key: the cell under the finger, whatever the strip opened with.
+            assertEquals(0, choice(203f, 2000f, rest))
+            assertEquals(1, choice(360f, 2000f, rest))
+            assertEquals(4, choice(800f, 2000f, rest))
+            assertEquals("beside the key, under the second cell", 1, choice(320f, 2185f, rest))
+            assertEquals("far off the strip", -1, choice(203f, 1700f, rest))
+            assertEquals(-1, choice(1000f, 2000f, rest))
+            assertEquals("mirrored: the cell nearest a key on the right is the last one", 0, choice(800f, 2000f, rest, rtl = true))
+            assertEquals(4, choice(203f, 2000f, rest, rtl = true))
+        }
+    }
+
     @Test fun theBottomRowHasNothingBesideTheSpaceBarButItsOwnKeys() {
         // The microphone lives in the suggestion bar, away from the space bar, so a slipped thumb cannot hit it.
         for (page in listOf(Page.LETTERS, Page.NUMBERS, Page.SYMBOLS))

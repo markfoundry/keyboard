@@ -193,6 +193,23 @@ object Layouts {
         return if (rtl) n - 1 - at else at
     }
 
+    /**
+     * What a finger at [x], [y] chooses on the held emoji key's strip. While it is still on the key the strip grew
+     * from ([keyLeft]..[keyBottom], with [tolerance] around it) nothing has been chosen by hand, however much the
+     * finger trembles, so the answer stays [rest], what letting go at once takes (see [emojiStripStart]): the first
+     * cell sits right above the key, and going by x alone would pick it at the first twitch. Off the key it is the
+     * cell under the finger, or -1 outside the zone (see [stripItemAt]).
+     */
+    fun stripChoice(
+        x: Float, y: Float, rest: Int,
+        keyLeft: Float, keyTop: Float, keyRight: Float, keyBottom: Float, tolerance: Float,
+        left: Float, cell: Float, n: Int, rtl: Boolean,
+        zoneLeft: Float, zoneTop: Float, zoneRight: Float, zoneBottom: Float,
+    ): Int {
+        val onKey = x >= keyLeft - tolerance && x <= keyRight + tolerance && y >= keyTop - tolerance && y <= keyBottom + tolerance
+        return if (onKey) rest else stripItemAt(x, y, left, cell, n, rtl, zoneLeft, zoneTop, zoneRight, zoneBottom)
+    }
+
     private val ALTS = mapOf(
         "a" to "àáâäæãåā", "e" to "èéêëēėę", "i" to "îïíīįì", "o" to "ôöòóœøōõ", "u" to "ûüùúū",
         "y" to "ÿý", "c" to "çćč", "n" to "ñń", "s" to "ßśš", "l" to "ł", "z" to "žźż", "d" to "ð",
