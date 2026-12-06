@@ -147,7 +147,7 @@ typed, a field to try the keyboard, a Tips card, Languages, Look, Feel, Typing, 
 
 ## Testing
 
-- `./gradlew :app:testDebugUnitTest` runs 616 JVM tests. Three skip themselves: the two in `GlideRealSwipeBenchmark` (they need
+- `./gradlew :app:testDebugUnitTest` runs 634 JVM tests. Three skip themselves: the two in `GlideRealSwipeBenchmark` (they need
   `GLIDE_DATASET`, the second also `GLIDE_TUNE`) and `LanguageBenchmark.typoBenchmark` (opt in with `LANGUAGE_BENCH=1`). Tests
   that read the shipped dictionaries and the font run again whenever `src/main/assets` changes.
 - The JVM tests cover the engine, the typing rules in `InputController`, the key layouts of every language, the clipboard
