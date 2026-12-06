@@ -29,7 +29,7 @@
 
 /* 3D scene: perspective on the scene, preserve-3d on body and layer parents. touch-action pan-y keeps vertical scroll while a finger drags to rotate. */
 [data-tilt] { perspective: 1100px; touch-action: pan-y; }
-[data-tilt-body], [data-tilt-body] * { transform-style: preserve-3d; }
+[data-tilt-body], [data-z] { transform-style: preserve-3d; } /* decorative layers: add pointer-events:none so they never cover a button; do not put :active transforms on controls inside the scene */
 [data-tilt-body], [data-z] { will-change: transform; }
 
 /* Rail */
