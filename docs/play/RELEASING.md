@@ -14,24 +14,23 @@ DRAFT for the owner. Written from the build files in this repository; the parts 
 
 Play App Signing keeps the real app signing key at Google. You sign each upload with a separate **upload key**. If the upload key is lost or leaks, Play can reset it for you; if there were no Play App Signing, the app would be lost. Enrol in Play App Signing (below).
 
-1. Create the keystore, outside the repository. The folder `~/markLab/keyboard-signing/` already holds the debug keystore:
+1. Create the keystore, outside the repository, in a folder of your own (`<signing folder>` below). `keytool` comes with the JDK; set `JAVA_HOME` to a JDK 17 or newer if the shell has none (Android Studio bundles one):
 
    ```sh
-   export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
    "$JAVA_HOME/bin/keytool" -genkeypair -v \
-     -keystore ~/markLab/keyboard-signing/upload.keystore -storetype PKCS12 \
+     -keystore <signing folder>/upload.keystore -storetype PKCS12 \
      -alias upload -keyalg RSA -keysize 2048 -validity 10000
-   chmod 600 ~/markLab/keyboard-signing/upload.keystore
+   chmod 600 <signing folder>/upload.keystore
    ```
 
    `keytool` asks for the passwords and the name fields. Type the passwords at the prompt; do not put them on the command line. `-validity 10000` is about 27 years.
 
-2. Back it up now, before the first upload: copy the keystore to two places that are not this laptop (for example an encrypted drive and the password manager's file storage), and keep the store password, the key password and the alias in the password manager. Check the backup opens: `keytool -list -keystore <copy>`.
+2. Back it up now, before the first upload: copy the keystore to two places other than the computer it was made on (for example an encrypted drive and the password manager's file storage), and keep the store password, the key password and the alias in the password manager. Check the backup opens: `keytool -list -keystore <copy>`.
 3. Create `keystore.properties` in the repo root. It is ignored by git, as are `*.keystore`, `*.jks`, `*.p12`, `*.pfx` and `*.pepk`. It is a plain text file with four lines, each written as the property name, an equals sign and its value:
 
    | Property | Value |
    |---|---|
-   | `storeFile` | the full path of the keystore, for example `/Users/<you>/markLab/keyboard-signing/upload.keystore` |
+   | `storeFile` | the full path of the keystore, for example `/absolute/path/to/upload.keystore` |
    | `storePassword` | the store password you typed in step 1 |
    | `keyAlias` | `upload` |
    | `keyPassword` | the key password you typed in step 1 (with a PKCS12 keystore it is the same as the store password) |
@@ -46,7 +45,6 @@ Never commit the keystore or `keystore.properties`. Run `gitleaks detect --sourc
 2. Run the tests, then build the bundle:
 
    ```sh
-   export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
    ./gradlew :app:testDebugUnitTest
    ./gradlew :app:bundleRelease
    ```
@@ -58,13 +56,13 @@ Never commit the keystore or `keystore.properties`. Run `gitleaks detect --sourc
    "$JAVA_HOME/bin/keytool" -printcert -jarfile app/build/outputs/bundle/release/app-release.aab
    ```
 
-   Its SHA-256 fingerprint must match `keytool -list -v -keystore ~/markLab/keyboard-signing/upload.keystore -alias upload`. (`apksigner` does not read a bundle; it is for APKs.)
+   Its SHA-256 fingerprint must match `keytool -list -v -keystore <signing folder>/upload.keystore -alias upload`. (`apksigner` does not read a bundle; it is for APKs.)
 5. Confirm the permission list on a release APK built from the same code. It must be the package name and `android.permission.VIBRATE`, nothing else, and no `INTERNET`:
 
    ```sh
    ./gradlew :app:assembleRelease
-   ~/Library/Android/sdk/build-tools/36.0.0/aapt2 dump permissions app/build/outputs/apk/release/app-release.apk
-   ~/Library/Android/sdk/build-tools/36.0.0/apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk
+   tools/check-release-permissions.sh app/build/outputs/apk/release/app-release.apk
+   "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk
    ```
 
 6. Confirm the bundle is whole: `unzip -l app/build/outputs/bundle/release/app-release.aab` lists 16 `base/assets/dict/*.bin`, 16 `*.next.bin`, `emoji/emoji.tsv`, `fonts/Inter.ttf` and the `proguard.map`.
@@ -105,7 +103,7 @@ Turn the keyboard on (the app's first screen is a three-step card):
 2. In "Choose it" tap **Choose this keyboard** and pick it in the list.
 3. In "Try it" tap the box and type a few words. The card shrinks to "Keyboard is ready".
 
-Without Play, an APK can be installed with `adb install -r app-release.apk` then `adb shell ime enable com.markfoundry.keyboard/.ime.KeyboardService` and `adb shell ime set com.markfoundry.keyboard/.ime.KeyboardService`. To test the actual bundle on a phone, `bundletool build-apks --connected-device` makes the same split APKs that Play would serve (bundletool is not installed on this machine).
+Without Play, an APK can be installed with `adb install -r app-release.apk` then `adb shell ime enable com.markfoundry.keyboard/.ime.KeyboardService` and `adb shell ime set com.markfoundry.keyboard/.ime.KeyboardService`. To test the actual bundle on a phone, `bundletool build-apks --connected-device` makes the same split APKs that Play would serve (bundletool is a separate download).
 
 ## First week watch list
 

@@ -18,7 +18,7 @@ val keystoreProps = Properties().apply {
     if (keystorePropsFile.isFile) keystorePropsFile.inputStream().use { load(it) }
 }
 val hasReleaseKey = keystorePropsFile.isFile
-// The debug key can also arrive through keystore.properties (the README describes keeping a copy of it); its alias gives it away.
+// The debug key can also arrive through keystore.properties (a copy of the debug keystore); its alias gives it away.
 val signedWithDebugKey = !hasReleaseKey || keystoreProps.getProperty("keyAlias") == "androiddebugkey"
 
 // -PlauncherIcon=false builds the app without an app-list icon (the manifest default of the LauncherAlias, which the

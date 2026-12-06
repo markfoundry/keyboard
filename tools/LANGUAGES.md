@@ -18,9 +18,8 @@ python3 -I -B tools/language_report.py --write  # refreshes the tables below (re
 
 The benchmark command needs `--no-build-cache`: `LANGUAGE_BENCH` is not an input of the Gradle test task, so a cached result of an
 earlier run is replayed and nothing is measured (the log then says `FROM-CACHE`). If no file changed since the last run, Gradle
-also calls the task up to date and skips it; add `--rerun` then. Gradle needs a JDK: set
-`JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"` when the shell has none. The report tool does not run
-the benchmark, it reads the file it wrote.
+also calls the task up to date and skips it; add `--rerun` then. Gradle needs a JDK (17 or newer): set `JAVA_HOME` when the
+shell has none (Android Studio bundles one). The report tool does not run the benchmark, it reads the file it wrote.
 
 Per-language settings (alphabet, apostrophes, cut-off, table thresholds, spot-check words) are in `tools/langs.py`. The English
 files are still built exactly as before: `sha256` of `en_US.bin`, `en_US.whitelist.tsv` and `en_US.next.bin` is unchanged.

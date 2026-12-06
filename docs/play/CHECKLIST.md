@@ -4,7 +4,7 @@ DRAFT for the owner. Tick each box when it is done in Play Console. The text for
 
 ## Decisions only the owner can make (before anything is uploaded)
 
-- [ ] App name (30 characters). It replaces `app_name` and `ime_name` in `app/src/main/res/values/strings.xml`, the README title and the website. Check that it does not clash with an existing Play app or trademark, and does not mention another company's product or "iOS" or "Apple".
+- [ ] App name (30 characters). It replaces `app_name` and `ime_name` in `app/src/main/res/values/strings.xml`, the README title and the website. Check that it does not clash with an existing Play app or trademark, and does not mention another company's product, platform or brand.
 - [ ] Launcher icon: replace the placeholder (`ic_launcher_foreground.xml`, `ic_launcher_background`), then draw the 512 x 512 PNG for the store from it.
 - [ ] Free or paid. A free app cannot be made paid later.
 - [ ] Contact email for the listing and the privacy policy (shown publicly).
