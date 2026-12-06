@@ -130,6 +130,15 @@ object Strip {
      */
     fun settle(window: Bottom, display: Bottom): Bottom = if (display.strip > window.strip) display else window
 
+    /**
+     * The display's reading is only used from Android 15, where the keyboard window is drawn under the system bars and
+     * its own reading is the one that can go missing (seen on a Galaxy S24 and on the API 35 emulator). Before that the
+     * system may already lift the window above the bar, so the window's reading of 0 is right and adding the display's
+     * would leave a second blank strip.
+     */
+    fun usesDisplayReading(sdk: Int): Boolean = sdk >= DISPLAY_READING_FROM_SDK
+    private const val DISPLAY_READING_FROM_SDK = 35
+
     /** Where a touch at [y] falls against the bottom of the keys ([keysBottom], the keyboard's height without the strip). */
     fun zone(y: Float, keysBottom: Float, slop: Float): Zone = when {
         y < keysBottom -> Zone.KEYS

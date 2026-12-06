@@ -20,6 +20,7 @@ import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
+import android.os.Build
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -309,7 +310,7 @@ class KeyboardView(context: Context) : View(context) {
     )
 
     /** The system's own answer for the display, which does not depend on when this window's insets arrive. */
-    private fun displayBottom(): Strip.Bottom = try {
+    private fun displayBottom(): Strip.Bottom = if (!Strip.usesDisplayReading(Build.VERSION.SDK_INT)) Strip.Bottom.NONE else try {
         bottomOf(context.getSystemService(WindowManager::class.java).maximumWindowMetrics.windowInsets)
     } catch (e: Exception) {
         Strip.Bottom.NONE

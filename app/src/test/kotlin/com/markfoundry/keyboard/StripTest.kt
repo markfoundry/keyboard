@@ -54,6 +54,11 @@ class StripTest {
         assertEquals(Strip.Bottom.NONE, Strip.settle(Strip.Bottom.NONE, Strip.Bottom.NONE))
     }
 
+    @Test fun theDisplaysReadingIsOnlyUsedFromAndroid15() {
+        for (sdk in listOf(30, 33, 34)) assertFalse("sdk $sdk", Strip.usesDisplayReading(sdk))
+        for (sdk in listOf(35, 36, 37)) assertTrue("sdk $sdk", Strip.usesDisplayReading(sdk))
+    }
+
     @Test fun touchesBelowTheKeysAreHeldBackThenIgnored() {
         val d = 3f
         val m = Metrics.portrait(d)
