@@ -206,7 +206,9 @@ typed, a field to try the keyboard, a Tips card, Languages, Look, Feel, Typing, 
 
 ## Licences
 
-Data sources and licences are listed in [`NOTICE`](NOTICE). The About card in Settings shows the credits (word lists, next-word
+The code in this repository is (c) 2026 Priyanshu Garg, under the [PolyForm Strict License 1.0.0](LICENSE): personal and other noncommercial use is fine. Sharing it or changing it is not, unless the owner agrees; a pull request to `main` is always welcome (see [`CONTRIBUTING.md`](CONTRIBUTING.md)).
+
+Third-party parts keep their own licences. Data sources and licences are listed in [`NOTICE`](NOTICE). The About card in Settings shows the credits (word lists, next-word
 data, Hinglish data, emoji names, typeface), each with its licence link and what was changed. In short:
 
 - AOSP LatinIME word lists (Apache-2.0) for English and the 14 other languages (`NOTICE` entries 1 and 7; the licence text is in
