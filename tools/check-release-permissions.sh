@@ -6,8 +6,11 @@ set -euo pipefail
 apk="${1:-app/build/outputs/apk/release/app-release.apk}"
 [ -f "$apk" ] || { echo "No APK at $apk" >&2; exit 2; }
 
+[ -n "${ANDROID_HOME:-}" ] || { echo "ANDROID_HOME is not set" >&2; exit 2; }
+
 # The newest build-tools the SDK has.
-aapt2="$(ls "${ANDROID_HOME:?ANDROID_HOME is not set}"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -n 1)"
+# "|| true": with no build-tools the failing ls must reach the message below, not end the script under pipefail.
+aapt2="$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -n 1 || true)"
 [ -n "$aapt2" ] || { echo "No aapt2 under $ANDROID_HOME/build-tools" >&2; exit 2; }
 
 dump="$("$aapt2" dump permissions "$apk")"
