@@ -4,6 +4,8 @@ An Android keyboard for people who want typing to stay out of the way: 16 langua
 next-word suggestions and a clipboard history. Small, fast, and it never uses the network (no `INTERNET` permission).
 Design doc with mockups: [`docs/design.html`](docs/design.html).
 
+Website: <https://markfoundry.github.io/keyboard/>
+
 ## Build
 
 Needs JDK 17 or newer (the one bundled with Android Studio works) and the Android SDK:
