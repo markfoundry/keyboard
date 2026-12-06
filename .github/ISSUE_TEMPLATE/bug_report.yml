@@ -1,0 +1,79 @@
+name: Bug report
+description: Something does not work the way it should
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting this. A few details make it much quicker to fix.
+        Please do not include personal data (for example private messages, passwords or tokens). Use made-up values.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      description: The steps, as short as you can make them.
+      placeholder: |
+        1. Open ...
+        2. Tap ...
+        3. See ...
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: "Phone and Android version"
+      description: "e.g. Galaxy S24, Android 15"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: "Keyboard version"
+      description: "Settings > About in the keyboard's settings"
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: "App and kind of field"
+      description: "e.g. Instagram message box, Chrome address bar, a password field"
+    validations:
+      required: true
+  - type: input
+    id: typed
+    attributes:
+      label: "What did you type? (optional)"
+      description: "Please use made-up text. Do not paste private messages or passwords."
+  - type: dropdown
+    id: area
+    attributes:
+      label: "Which part is it about?"
+      options:
+        - "Typing, suggestions or autocorrect"
+        - "Glide typing"
+        - "A language or layout"
+        - "Emoji or clipboard"
+        - "Look, themes or settings"
+        - "Something else"
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Screenshots or a screen recording help. Check they show no personal data.
+  - type: checkboxes
+    id: check
+    attributes:
+      label: Before you send
+      options:
+        - label: "I looked through the open issues and this is not a duplicate"
+          required: true
+        - label: "I removed personal data from everything I attached"
+          required: true

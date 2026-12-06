@@ -1,0 +1,45 @@
+name: Feature request
+description: An idea that would make it better
+title: "[Idea] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas are welcome. Say what you are trying to do first, so we can find the best way to get there in the keyboard.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The situation or the annoyance, not the solution yet.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What do you do today instead?
+      description: Workarounds, or other apps that do this well.
+  - type: dropdown
+    id: area
+    attributes:
+      label: "Which part is it about?"
+      options:
+        - "Typing, suggestions or autocorrect"
+        - "Glide typing"
+        - "A language or layout"
+        - "Emoji or clipboard"
+        - "Look, themes or settings"
+        - "Something else"
+  - type: checkboxes
+    id: pr
+    attributes:
+      label: Would you send a pull request?
+      description: Optional. See CONTRIBUTING.md first.
+      options:
+        - label: "I might send a pull request for this"
