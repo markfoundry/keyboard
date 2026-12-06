@@ -20,11 +20,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      # Gradle 9.1 and AGP 9 run on JDK 17 or newer; the code targets Java 17.
+      # Gradle 9.1 and AGP 9 run on JDK 17 or newer, and the code targets Java 17. The tests run on 21: the cursor
+      # tests depend on the JDK's grapheme rules (changed in JDK 20), and the suite has only been proven on newer JDKs.
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
 
       # Sets up the Gradle cache (written on main, read on pull requests).
       - uses: gradle/actions/setup-gradle@v5
