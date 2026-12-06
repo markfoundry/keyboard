@@ -5,7 +5,8 @@ import java.io.IOException
 
 /**
  * What the keyboard learned from the user: words the dictionary does not know, and which word the user writes after
- * which. A word becomes "known" after it was typed twice, so a one-off typo never sticks; a pair counts once it was
+ * which. A word is saved the first time it is typed but only becomes "known" (suggested, not corrected away) after it
+ * was typed twice, so a one-off typo is never offered; a pair is saved at its first use too and counts once it was
  * seen twice. Stored in app-private storage only and never leaves the device.
  *
  * Nothing is kept forever. The clock is the number of saves that had something to write (about one per typing
@@ -65,9 +66,14 @@ class UserWords(private val file: File?) {
     @Synchronized
     fun count(key: String): Int = counts[key]?.count ?: 0
 
+    /**
+     * Counts one more use of [key]. It is written to the file from the first use, and offered as a word from
+     * [KNOWN_AT]. Anything that is not a word (see [isWord]: letters and apostrophes, at most 64) is ignored, so what
+     * is on disk is exactly what [load] would take back.
+     */
     @Synchronized
     fun learn(key: String, weight: Int = 1) {
-        if (key.isEmpty() || key.any { it.isWhitespace() }) return // would break the file
+        if (!isWord(key)) return
         val e = counts.getOrPut(key) { Entry(0, clock) }
         e.count = (e.count + weight).coerceAtMost(MAX_COUNT)
         e.last = clock
