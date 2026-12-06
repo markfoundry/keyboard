@@ -152,8 +152,10 @@ typed, a field to try the keyboard, a Tips card, Languages, Look, Feel, Typing, 
   build adds `FieldsDebugActivity` for that.
 - The data tools have their own tests: `python3 -I -B -m unittest discover -s tools -p 'test_*.py'`.
 - Before a release, confirm the build asks for nothing but the key buzz and has the expected signer:
-  `"$ANDROID_HOME/build-tools/36.0.0/aapt2" dump permissions app/build/outputs/apk/release/app-release.apk` should print
-  the package name and `android.permission.VIBRATE`, and no `INTERNET`.
+  `tools/check-release-permissions.sh` runs `aapt2 dump permissions` on the release APK and fails unless the only permission
+  is `android.permission.VIBRATE`.
+- CI (`.github/workflows/ci.yml`) runs the unit tests, the release build and that permission check on every push and pull
+  request to `main`.
 
 ### Measuring quality
 
