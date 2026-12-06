@@ -107,6 +107,48 @@ class MidWordTest {
         assertEquals("teh 's", editor.text.toString())
     }
 
+    /** "_" and "@" are part of a token (user_name, @handle), so a fragment before one is not a word of its own. */
+    @Test fun anUnderscoreOrAtSignAfterTheCursorCountsAsTheWordGoingOn() {
+        open("teh_x", 3)
+        assertEquals(true, barIsEmpty())
+        type(" ")
+        assertEquals("teh _x", editor.text.toString())
+        open("teh@x", 3)
+        type(" ")
+        assertEquals("teh @x", editor.text.toString())
+    }
+
+    @Test fun aGuessPickedRightBeforeASpaceUsesThatSpace() {
+        open("so teh world", 6)
+        assertEquals("the", ui.bar[1])
+        controller.onSuggestion(1)
+        controller.onUpdateSelection(editor.cursor, editor.cursor)
+        assertEquals("so the world", editor.text.toString())
+        assertEquals("the cursor is past the space, before world", 7, editor.cursor)
+        // The next keys are still ours, and a comma takes the space as it does after any picked word.
+        type(", ")
+        assertEquals("so the, world", editor.text.toString())
+    }
+
+    @Test fun aNextWordGuessPickedRightBeforeASpaceUsesThatSpace() {
+        open("I, like", 2)
+        val guess = ui.bar[1]
+        assertNotNull(guess)
+        controller.onSuggestion(1)
+        assertEquals("I, $guess like", editor.text.toString())
+        assertEquals("I, $guess ".length, editor.cursor)
+    }
+
+    /** Where the keyboard was never told where the cursor is, it cannot move it: the space is typed, as at the end of a line. */
+    @Test fun withAnUnknownCursorAGuessPickedBeforeASpaceTypesItsOwn() {
+        editor.text.setLength(0); editor.text.append("so teh world"); editor.cursor = 6
+        editor.dropUpdates()
+        controller.startInput(field, -1, -1)
+        assertEquals("the", ui.bar[1])
+        controller.onSuggestion(1)
+        assertEquals("so the  world", editor.text.toString())
+    }
+
     @Test fun aSpaceAfterTheCursorIsTheEndOfTheWord() {
         open("so teh world", 6)
         type(" ")
@@ -156,5 +198,18 @@ class MidWordTest {
         assertEquals(true, barIsEmpty())
         type(" ")
         assertEquals("so teh ran", editor.text.toString())
+    }
+
+    /** The same, with the space coming before the pause check has run: the field is asked at the space itself. */
+    @Test fun lettersTheAppAddsAfterTheCursorAreSeenByASpaceTypedRightAway() {
+        open("so te", 5)
+        type("h")
+        assertEquals("the", ui.bar[1])
+        editor.text.append("ran") // no report, and the 400 ms check has not run
+        now += 100
+        type(" ")
+        assertEquals("so teh ran", editor.text.toString())
+        type(",")
+        assertEquals("so teh ,ran", editor.text.toString())
     }
 }

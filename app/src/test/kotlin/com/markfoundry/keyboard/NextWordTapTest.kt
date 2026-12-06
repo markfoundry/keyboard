@@ -55,6 +55,38 @@ class NextWordTapTest {
         assertEquals("“hello” $guess ", text())
     }
 
+    /** Smart punctuation is off here, so the quotes stay straight: one that follows a word closed it. */
+    @Test fun afterAClosingStraightQuoteTheGuessGetsASpaceFirst() {
+        type("\"Hello\"")
+        val guess = tap()
+        assertEquals("\"Hello\" $guess ", text())
+        type("teh ")
+        assertEquals("\"Hello\" $guess the ", text())
+    }
+
+    @Test fun afterAClosingStraightQuoteAGlidedWordGetsASpaceFirst() {
+        type("\"Hello\"")
+        val p = Qwerty.clean("world")
+        controller.onGlideEnd(p.xs, p.ys, p.n, Qwerty.geometry)
+        assertEquals("\"Hello\" world ", text())
+    }
+
+    @Test fun aStraightQuoteAfterASpaceOrAnOpenerIsOpeningAndTakesNoSpace() {
+        for (lead in listOf("say \"", "(\"", "say '", "“'", "\n\"")) {
+            editor.text.setLength(0); editor.cursor = 0
+            controller.startInput(field, 0, 0)
+            type(lead)
+            val guess = tap()
+            assertEquals("$lead$guess ", text())
+        }
+    }
+
+    @Test fun aStraightQuoteAfterPunctuationClosedSomethingAndTakesASpace() {
+        type("\"Really?\"")
+        val guess = tap()
+        assertEquals("\"Really?\" $guess ", text())
+    }
+
     @Test fun afterAPastedLetterTheGuessGetsASpaceFirst() {
         controller.pasteClip("hello")
         val guess = tap()
@@ -73,7 +105,7 @@ class NextWordTapTest {
     }
 
     @Test fun afterAnOpeningBracketOrQuoteThereIsNoSpace() {
-        for (open in listOf("(", "[", "“", "\"")) {
+        for (open in listOf("(", "[", "“", "\"", "'")) {
             editor.text.setLength(0); editor.cursor = 0
             controller.startInput(field, 0, 0)
             type(open)

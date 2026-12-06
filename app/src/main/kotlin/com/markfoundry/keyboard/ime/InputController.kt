@@ -473,6 +473,14 @@ class InputController(
         return if (steps < 0) cursor - (text.length - i) else cursor + i
     }
 
+    /** Puts the cursor after the space that follows it. Where the position cannot be trusted, a space is typed instead. */
+    private fun stepOverSpace() {
+        val target = cursorTarget(1)
+        if (target == null || target != cursor + 1) { commit(" "); return }
+        editor.setSelection(target, target)
+        own(target)
+    }
+
     /** The trackpad moved up or down; negative is up. */
     fun onCursorMoveLines(lines: Int) {
         if (lines == 0 || hold { onCursorMoveLines(lines) }) return
@@ -508,9 +516,13 @@ class InputController(
         // A guess tapped with no word begun follows whatever is there: after a comma, a closing quote or a pasted
         // letter it needs its own space first, exactly as a glided word does.
         val lead = if (typed.isEmpty() && needsSpaceBeforeWord()) " " else ""
+        // Picked in the middle of a line, where a space already follows: the cursor moves past that space instead of
+        // a second one going in.
+        val spaceFollows = editor.textAfter(1) == " "
         editor.batch {
             if (typed.isNotEmpty()) deleteBefore(typed.length)
-            commit("$lead$shown ")
+            commit(if (spaceFollows) "$lead$shown" else "$lead$shown ")
+            if (spaceFollows) stepOverSpace()
         }
         if (typed.isEmpty()) consumeShift()
         if (slot != verbatimSlot) notePair(text)
@@ -628,7 +640,9 @@ class InputController(
             lastResult = null
             return finishWord(boundary, mayReread = false)
         }
-        if (insideWord) {
+        // Asked again here: an app that puts letters after the cursor without a report (it completes the word itself)
+        // is otherwise only noticed once typing pauses.
+        if (insideWord || wordFollows()) {
             // Only the first part of a word is before the cursor: it is left exactly as it stands.
             undo = null
             if (boundary.isNotEmpty()) commit(boundary)
@@ -845,11 +859,14 @@ class InputController(
         if (before == null) atSentenceStart = cursor == 0 else applyRead(before)
     }
 
-    /** Whether the cursor has a letter or digit right after it, or an apostrophe inside a word (don|'t). Unknown counts as no. */
+    /**
+     * Whether the cursor has a word character right after it (a letter or digit, "_" or "@", as in teh|_x), or an
+     * apostrophe inside a word (don|'t). Unknown counts as no.
+     */
     private fun wordFollows(): Boolean {
         val after = editor.textAfter(2) ?: return false
         if (after.isEmpty()) return false
-        return after[0].isLetterOrDigit() || (SmartPunctuation.isApostrophe(after[0]) && after.length > 1 && after[1].isLetterOrDigit())
+        return isTokenChar(after[0]) || (SmartPunctuation.isApostrophe(after[0]) && after.length > 1 && isTokenChar(after[1]))
     }
 
     private fun applyRead(before: String) {
@@ -1305,8 +1322,13 @@ class InputController(
 
     /** A whole word about to be typed (a glide, a tapped guess) would stick to what stands before the cursor. */
     private fun needsSpaceBeforeWord(): Boolean {
-        val c = before(1)
-        return c.isNotEmpty() && !c[0].isWhitespace() && c[0] !in NO_SPACE_BEFORE
+        val read = before(2)
+        if (read.isEmpty()) return false
+        val c = read.last()
+        // A straight quote opens or closes. It opens at the start of the field and after a space or an opening
+        // bracket or quote; anywhere else ("Hello"| or the dogs'|) it closed something, and the word needs its space.
+        if (c in STRAIGHT_QUOTES) return read.length > 1 && !read[0].isWhitespace() && read[0] !in OPENERS
+        return !c.isWhitespace() && c !in NO_SPACE_BEFORE
     }
 
     // ------------------------------------------------------------------ emoji
@@ -1385,7 +1407,11 @@ class InputController(
         const val SENTENCE_END = ".!?"
         const val INVERTED_MARKS = "¿¡"
         const val SMART_SPACE_CHARS = ".,!?;:"
+        /** Brackets and quotes that open: a word follows them directly, and so does a straight quote that opens in turn. */
+        const val OPENERS = "([{<“‘«„¿¡"
         /** Characters a word follows directly, with no space between. */
-        const val NO_SPACE_BEFORE = "([{<\"'“‘«„¿¡-/@#$"
+        const val NO_SPACE_BEFORE = "$OPENERS-/@#$"
+        /** Opening or closing, decided by what stands before them. */
+        const val STRAIGHT_QUOTES = "\"'"
     }
 }

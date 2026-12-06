@@ -402,7 +402,7 @@ class ControllerRaceTest {
         val picked = ui.bar[1]!!
         assertTrue("the bar is about help, not p: $picked", picked.startsWith("help"))
         controller.onSuggestion(1)
-        assertEquals("$picked  ld", text())
+        assertEquals("the space that was there is used, not doubled", "$picked ld", text())
     }
 
     @Test fun aRefusedCharacterDoesNotLeaveTheWordOneAhead() {
@@ -436,7 +436,36 @@ class ControllerRaceTest {
         val picked = ui.bar[1]!!
         assertNotEquals("the word under the cursor is he", "hello", picked)
         controller.onSuggestion(1)
-        assertEquals("$picked  hello", text())
+        assertEquals("the space that was there is used, not doubled", "$picked hello", text())
+    }
+
+    /** The same late move, into the middle of a word: the bar is about nothing, and the word is left as it stands. */
+    @Test fun cursorReportsThatNeverComeDoNotHideALaterCursorMoveIntoAWord() {
+        burst("hello")
+        editor.dropUpdates()
+        sched.settle()
+        now += 1_000
+        sched.runDelayed()
+        sched.settle()
+        editor.userMovesCursor(2)
+        echo()
+        assertTrue("nothing is offered for the he of hello: ${ui.bar}", ui.bar.all { it == null })
+        for (slot in 0..2) controller.onSuggestion(slot)
+        assertEquals("hello", text())
+        type(" ")
+        assertEquals("he llo", text())
+    }
+
+    /** The cursor is moved into a word and the app says nothing: the space finds out by reading the field. */
+    @Test fun aCursorMovedIntoAWordWithNoReportLeavesTheWordAlone() {
+        type("tehran")
+        editor.userMovesCursor(3)
+        editor.dropUpdates()
+        now += 120
+        key(' ')
+        echo()
+        assertEquals("teh is not corrected, and nothing of tehran is replaced", "teh ran", text())
+        assertFalse(user.count("teh") > 0)
     }
 
     @Test fun mergedCursorReportsAreStillRecognisedAsOurOwn() {
