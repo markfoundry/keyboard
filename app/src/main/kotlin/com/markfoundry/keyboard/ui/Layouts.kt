@@ -167,6 +167,32 @@ object Layouts {
         add(ITEM_SETTINGS)
     }.toIntArray()
 
+    /**
+     * The item of the held emoji key's strip that letting go at once chooses, or -1 for none (the strip just closes).
+     * The globe is the quick way to change language, so it is chosen only when there is a language to change to
+     * ([manyLanguages]): with one language it would hand the phone to another keyboard. Without the globe it is the
+     * one-handed side in use, which changes nothing.
+     */
+    fun emojiStripStart(items: IntArray, hand: Int, manyLanguages: Boolean): Int = when {
+        items.isEmpty() -> -1
+        items[0] == ITEM_GLOBE -> if (manyLanguages) 0 else -1
+        else -> items.indexOf(hand)
+    }
+
+    /**
+     * The item of a strip of [n] cells under a finger at [x], [y], or -1 once the finger has left the zone
+     * ([zoneLeft]..[zoneBottom]: the strip and the key it grew from, with some slack): letting go there chooses nothing.
+     * Item 0 is the cell nearest the key, which is the last cell when the strip grows to the left ([rtl]).
+     */
+    fun stripItemAt(
+        x: Float, y: Float, left: Float, cell: Float, n: Int, rtl: Boolean,
+        zoneLeft: Float, zoneTop: Float, zoneRight: Float, zoneBottom: Float,
+    ): Int {
+        if (n <= 0 || cell <= 0f || x < zoneLeft || x > zoneRight || y < zoneTop || y > zoneBottom) return -1
+        val at = ((x - left) / cell).toInt().coerceIn(0, n - 1)
+        return if (rtl) n - 1 - at else at
+    }
+
     private val ALTS = mapOf(
         "a" to "àáâäæãåā", "e" to "èéêëēėę", "i" to "îïíīįì", "o" to "ôöòóœøōõ", "u" to "ûüùúū",
         "y" to "ÿý", "c" to "çćč", "n" to "ñń", "s" to "ßśš", "l" to "ł", "z" to "žźż", "d" to "ð",

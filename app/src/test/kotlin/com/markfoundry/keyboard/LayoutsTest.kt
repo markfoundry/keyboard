@@ -88,6 +88,32 @@ class LayoutsTest {
         assertTrue(s !in listOf(Hand.NONE, Hand.LEFT, Hand.RIGHT, Layouts.ITEM_GLOBE))
     }
 
+    /** Holding the emoji key and letting go without sliding must be safe: it never hands the phone to another keyboard. */
+    @Test fun lettingGoOfTheEmojiStripAtOnceOnlyTakesTheGlobeWhenItChangesLanguage() {
+        val withGlobe = Layouts.emojiStripItems(true, true, true)
+        assertEquals("two languages: the globe, as before", 0, Layouts.emojiStripStart(withGlobe, Hand.NONE, manyLanguages = true))
+        assertEquals("one language: the globe would be the next keyboard, so nothing", -1, Layouts.emojiStripStart(withGlobe, Hand.NONE, manyLanguages = false))
+        assertEquals(-1, Layouts.emojiStripStart(Layouts.emojiStripItems(true, false), Hand.NONE, manyLanguages = false))
+        // Without the globe: the side already in use, which changes nothing; never the clipboard or the settings.
+        val hands = Layouts.emojiStripItems(false, true, true)
+        assertEquals(Hand.RIGHT, hands[Layouts.emojiStripStart(hands, Hand.RIGHT, manyLanguages = false)])
+        assertEquals(-1, Layouts.emojiStripStart(Layouts.emojiStripItems(false, false, true), Hand.NONE, manyLanguages = false))
+    }
+
+    @Test fun aFingerThatLeavesTheEmojiStripChoosesNothing() {
+        // Five cells of 100 from x = 20; the zone is the strip and its key (y 0..300) with slack already added.
+        fun at(x: Float, y: Float, rtl: Boolean = false) = Layouts.stripItemAt(x, y, 20f, 100f, 5, rtl, 0f, 0f, 540f, 300f)
+        assertEquals(0, at(30f, 250f)) // resting on the key, under the first cell
+        assertEquals(2, at(260f, 100f))
+        assertEquals(4, at(530f, 100f)) // just past the last cell, inside the slack
+        assertEquals("far to the right", -1, at(560f, 100f))
+        assertEquals("above the strip", -1, at(260f, -1f))
+        assertEquals("below the key", -1, at(260f, 301f))
+        assertEquals("back on the strip it is chosen again", 3, at(350f, 100f))
+        assertEquals("a strip that grows to the left counts from its right end", 4, at(30f, 100f, rtl = true))
+        assertEquals(-1, Layouts.stripItemAt(30f, 100f, 20f, 100f, 0, false, 0f, 0f, 540f, 300f))
+    }
+
     @Test fun theBottomRowHasNothingBesideTheSpaceBarButItsOwnKeys() {
         // The microphone lives in the suggestion bar, away from the space bar, so a slipped thumb cannot hit it.
         for (page in listOf(Page.LETTERS, Page.NUMBERS, Page.SYMBOLS))

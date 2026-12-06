@@ -1600,8 +1600,10 @@ class KeyboardView(context: Context) : View(context) {
         p.lastY = y
         val chars = p.alt
         if (chars != null) {
-            val cell = ((x - p.altLeft) / p.altCell).toInt().coerceIn(0, chars.size - 1)
-            val idx = if (p.altRtl) chars.size - 1 - cell else cell
+            val idx = if (p.altItems != null) stripItemAt(p, chars.size, x, y) else {
+                val cell = ((x - p.altLeft) / p.altCell).toInt().coerceIn(0, chars.size - 1)
+                if (p.altRtl) chars.size - 1 - cell else cell
+            }
             if (idx != p.altIndex) { p.altIndex = idx; invalidate() }
             return
         }
@@ -1759,7 +1761,10 @@ class KeyboardView(context: Context) : View(context) {
         if (k.kind == KeyKind.SHIFT) { shiftUp(p, cancel); invalidate(); return }
         if (!cancel && !wasCursor) {
             when {
-                chars != null -> p.altItems?.let { chooseItem(it[p.altIndex]) } ?: typeText(chars[p.altIndex])
+                // The emoji key's strip may have nothing chosen (let go at once, or off the strip): it just closes.
+                chars != null -> p.altItems.let { items ->
+                    if (items == null) typeText(chars[p.altIndex]) else items.getOrNull(p.altIndex)?.let { chooseItem(it) }
+                }
                 // A held space became the trackpad and a held globe opened the keyboard list: neither acts again.
                 p.longFired && (k.kind == KeyKind.SPACE || k.kind == KeyKind.GLOBE) -> {}
                 else -> perform(k)
@@ -2005,7 +2010,8 @@ class KeyboardView(context: Context) : View(context) {
 
     /**
      * Held emoji key: the globe, then the one-handed choices (left, normal, right) where they apply. Slide to one and
-     * let go; letting go at once takes the globe, which is the quick way to change language.
+     * let go; letting go at once takes the globe when it changes language (see [Layouts.emojiStripStart]), and sliding
+     * off the strip and letting go takes nothing.
      */
     private fun openEmojiStrip(p: Ptr, k: Key, withGlobe: Boolean) {
         val items = Layouts.emojiStripItems(withGlobe, handAllowed(), clipboardOffered())
@@ -2015,8 +2021,20 @@ class KeyboardView(context: Context) : View(context) {
         p.altSmall = false
         p.altItems = items
         setupStrip(p, items.map { "" }, dp(52f))
-        val first = if (items.first() == ITEM_GLOBE) 0 else items.indexOf(hand).coerceAtLeast(0)
-        p.altIndex = if (p.altRtl) items.size - 1 - first else first
+        p.altIndex = Layouts.emojiStripStart(items, hand, manyLanguages)
+        invalidate()
+    }
+
+    /** The item of the emoji key's strip under the finger, or -1 when the finger has left the strip and the key. */
+    private fun stripItemAt(p: Ptr, n: Int, x: Float, y: Float): Int {
+        val k = p.anchor
+        val h = m.keyH * 1.15f
+        val top = Layouts.popupTop(k.y, h, dp(7f), 0f)
+        val slack = dp(STRIP_LEAVE_DP)
+        return Layouts.stripItemAt(
+            x, y, p.altLeft, p.altCell, n, p.altRtl,
+            minOf(p.altLeft, k.x) - slack, top - slack, maxOf(p.altLeft + n * p.altCell, k.x + k.w) + slack, maxOf(top + h, k.y + k.h) + slack,
+        )
     }
 
     /**
@@ -2402,6 +2420,8 @@ class KeyboardView(context: Context) : View(context) {
         const val MAX_PATH = 256
         const val TRAIL_POINTS = 60
         const val LONG_PRESS_MS = 380L
+        /** How far past the emoji key's strip (or the key) a finger may stray before nothing is chosen. */
+        const val STRIP_LEAVE_DP = 28f
         const val REPEAT_START_MS = 400L
         const val GLIDE_PROGRESS_MS = 70L
         const val WORD_DELETE_AFTER = 14
