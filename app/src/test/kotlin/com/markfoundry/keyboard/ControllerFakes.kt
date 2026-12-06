@@ -27,6 +27,8 @@ class FakeEditor : Editor {
     var reject: (Char) -> Boolean = { false }
     var maxLength = Int.MAX_VALUE
     var lineMoves = 0
+    /** Arrow key events sent sideways. At either end of a real field these can move focus to another control. */
+    var arrowKeys = 0
     var capWords = false // the field asks for a capital on every word (TYPE_TEXT_FLAG_CAP_WORDS)
 
     val updates = ArrayDeque<Pair<Int, Int>>()
@@ -68,6 +70,10 @@ class FakeEditor : Editor {
         !ready -> if (emptyWhenNotReady) "" else null
         else -> text.substring(maxOf(0, selStart - n), selStart)
     }
+    override fun textAfter(n: Int): String? = when {
+        !ready -> if (emptyWhenNotReady) "" else null
+        else -> text.substring(cursor, minOf(text.length, cursor + n))
+    }
     override fun enter() = commit("\n")
     override fun action(id: Int) { lastAction = id }
     override fun capsMode(): Int {
@@ -76,7 +82,7 @@ class FakeEditor : Editor {
         if (capWords && (before.isEmpty() || before.last().isWhitespace())) return 1
         return if (before.isEmpty() || before.endsWith(". ") || before.endsWith("? ") || before.endsWith("! ") || before.endsWith("\n")) 1 else 0
     }
-    override fun moveCursor(steps: Int) { cursor = (cursor + steps).coerceIn(0, text.length); report() }
+    override fun moveCursor(steps: Int) { arrowKeys += Math.abs(steps); cursor = (cursor + steps).coerceIn(0, text.length); report() }
     override fun moveCursorLines(lines: Int) { lineMoves += lines }
     /** Whether the field takes pictures, and how many were pasted. */
     var takesImages = false

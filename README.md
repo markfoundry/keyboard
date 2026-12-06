@@ -1,14 +1,14 @@
 # Keyboard (working name)
 
-An Android keyboard that types like the iPhone one. Small, fast, and it never uses the network (no `INTERNET` permission).
+An Android keyboard for people who want typing to stay out of the way: 16 languages, autocorrect with undo, glide typing,
+next-word suggestions and a clipboard history. Small, fast, and it never uses the network (no `INTERNET` permission).
 Design doc with mockups: [`docs/design.html`](docs/design.html).
 
 ## Build
 
-The only JDK on this machine is the one inside Android Studio:
+Needs JDK 17 or newer (the one bundled with Android Studio works) and the Android SDK:
 
 ```sh
-export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 ./gradlew :app:testDebugUnitTest      # JVM unit tests (engine, input controller, layouts, languages, clipboard, themes, set-up rules, font subset)
 ./gradlew :app:assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew :app:assembleRelease        # shrunk build, app/build/outputs/apk/release/app-release.apk
@@ -16,7 +16,7 @@ export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 ./gradlew :app:bundleRelease          # the Google Play bundle, app/build/outputs/bundle/release/app-release.aab (see docs/play/RELEASING.md)
 ```
 
-Toolchain matches the other AGP 9 project here: Gradle 9.1.0, AGP 9.0.1, Kotlin 2.3.20, minSdk 30, target 36.
+Toolchain: Gradle 9.1.0, AGP 9.0.1, Kotlin 2.3.20, minSdk 30, target 36.
 `local.properties` (not committed) needs `sdk.dir`.
 
 The release APK is about 7.1 MB, and the Play bundle about the same. It was 1.6 MB with English and Hinglish only: the
@@ -45,9 +45,7 @@ with four properties: `storeFile` (for example `storeFile=/absolute/path/to/rele
 `keyAlias` and `keyPassword`. `storeFile` may also start with `~/` or be relative to the repo root. If the file exists
 but is empty or incomplete, or the keystore is missing, the build stops with a message instead of silently falling back.
 
-A copy of the debug keystore is kept outside the repo at `~/markLab/keyboard-signing/debug.keystore` (mode 600), so the
-signing key survives a lost `~/.android`. To build with that copy, point `storeFile` at it and use the standard debug
-credentials from the Android documentation. Never commit a keystore or `keystore.properties`.
+Never commit a keystore or `keystore.properties`.
 
 Check which key signed a build:
 
@@ -148,7 +146,7 @@ typed, a field to try the keyboard, a Tips card, Languages, Look, Feel, Typing, 
 
 ## Testing
 
-- `./gradlew :app:testDebugUnitTest` runs 563 JVM tests. Three skip themselves: the two in `GlideRealSwipeBenchmark` (they need
+- `./gradlew :app:testDebugUnitTest` runs 612 JVM tests. Three skip themselves: the two in `GlideRealSwipeBenchmark` (they need
   `GLIDE_DATASET`, the second also `GLIDE_TUNE`) and `LanguageBenchmark.typoBenchmark` (opt in with `LANGUAGE_BENCH=1`). Tests
   that read the shipped dictionaries and the font run again whenever `src/main/assets` changes.
 - The JVM tests cover the engine, the typing rules in `InputController`, the key layouts of every language, the clipboard
@@ -158,8 +156,10 @@ typed, a field to try the keyboard, a Tips card, Languages, Look, Feel, Typing, 
   build adds `FieldsDebugActivity` for that.
 - The data tools have their own tests: `python3 -I -B -m unittest discover -s tools -p 'test_*.py'`.
 - Before a release, confirm the build asks for nothing but the key buzz and has the expected signer:
-  `"$ANDROID_HOME/build-tools/36.0.0/aapt2" dump permissions app/build/outputs/apk/release/app-release.apk` should print
-  the package name and `android.permission.VIBRATE`, and no `INTERNET`.
+  `tools/check-release-permissions.sh` runs `aapt2 dump permissions` on the release APK and fails unless the only permission
+  is `android.permission.VIBRATE`.
+- CI (`.github/workflows/ci.yml`) runs the unit tests, the release build and that permission check on every push and pull
+  request to `main`.
 
 ### Measuring quality
 
@@ -206,7 +206,7 @@ typed, a field to try the keyboard, a Tips card, Languages, Look, Feel, Typing, 
 - A language is data: its entry in `engine/Language.kt` plus `dict/<id>.bin` (and `<id>.next.bin`); it is offered only when the
   word list is shipped.
 - No GPL code, so it stays publishable if that ever changes.
-- No Apple assets: no SF font, icons or sounds, and the name must not mention iOS or Apple.
+- No assets from other products: no proprietary fonts, icons or sounds, and the name mentions no other company or product.
 
 ## Licences
 

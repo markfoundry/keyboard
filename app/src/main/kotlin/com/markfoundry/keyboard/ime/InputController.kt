@@ -79,6 +79,14 @@ class InputController(
     private val word = StringBuilder()
     private var prevWord: String? = null
     private var atSentenceStart = false
+    /**
+     * A letter or digit stands right after the cursor: the cursor is inside a word ("hel|lo") or at its start, and
+     * [word] is only the part before it. Replacing that part would cut the word in two, so here nothing is corrected,
+     * replaced or learned, and the bar offers no completions (it stays empty while a word part is being typed; with
+     * nothing typed the next-word guesses stay, since a tap on one only inserts). Read with the word in [resync]; our
+     * own edits never change what follows the cursor, so it holds until the cursor moves.
+     */
+    private var insideWord = false
     /** [shift] is on because auto-capital turned it on, not because the user pressed the key. */
     private var autoShift = false
     /**
@@ -101,6 +109,8 @@ class InputController(
     private var selStart = -1
     private var selActive = false
     private val expected = ArrayDeque<Int>()
+    /** The app has told us where its cursor is at least once in this field, so it will also tell us when the user moves it. */
+    private var selReported = false
     // Apps may never report an edit, or refuse it. Once typing pauses the word is checked against the field.
     private var lastEditAt = 0L
     private var lastBackspaceAt = 0L
@@ -128,6 +138,12 @@ class InputController(
     private var pendingGlide = 0
     private var glideIds = 0
     private val held = ArrayDeque<() -> Unit>()
+    /**
+     * The pending glide found no word engine (the keyboard's process was just started and the dictionary is still
+     * loading): this matches it again, and runs when the engine says it is ready. The glide stays pending meanwhile,
+     * so keys wait in [held] behind it, and it is given up at the same timeout as a worker that never answers.
+     */
+    private var glideWaiting: (() -> Unit)? = null
     private var glideFix: GlideFix? = null
 
     // The delete swipe: words (then lines) are selected back from [reachAnchor] while the finger moves, and deleted when it lifts.
@@ -169,10 +185,12 @@ class InputController(
         if (!restarting) {
             // Whatever was on its way belonged to the other field.
             pendingGlide = 0
+            glideWaiting = null
             held.clear()
             shiftHeld = false
         }
         expected.clear()
+        selReported = false
         reachOn = false
         cursor = if (selStart >= 0 && selEnd >= 0) selStart else -1
         this.selStart = minOf(selStart, selEnd)
@@ -236,11 +254,13 @@ class InputController(
      */
     fun onEngineReady() {
         lastResult = null
+        glideWaiting?.let { glideWaiting = null; it() }
         updateSuggestions()
     }
 
     /** The app told us where the cursor is. */
     fun onUpdateSelection(newStart: Int, newEnd: Int) {
+        selReported = true
         if (newStart == newEnd && expected.isNotEmpty() && expected.contains(newStart)) {
             while (expected.isNotEmpty()) if (expected.removeFirst() == newStart) break
             if (expected.isEmpty()) cursor = newStart
@@ -416,9 +436,41 @@ class InputController(
     }
 
     fun onCursorMove(steps: Int) {
-        if (hold { onCursorMove(steps) }) return
+        if (steps == 0 || hold { onCursorMove(steps) }) return
         cursorMoving()
-        editor.moveCursor(steps)
+        val target = cursorTarget(steps)
+        // Arrow key events only where the position cannot be worked out: at the first or last character they can
+        // leave the field for the next control, and a web page may take them for itself.
+        if (target == null) { editor.moveCursor(steps); return }
+        if (target == cursor) return // already at that end of the field
+        editor.setSelection(target, target)
+        own(target)
+        reread()
+    }
+
+    /**
+     * Where [steps] characters left (negative) or right of the cursor is, stopping at either end of the field and
+     * never inside an emoji or an accented letter; null when it cannot be known: the app never said where its cursor
+     * is, text is selected, the field could not be read, or the text there runs right to left (where left is forward).
+     * Up and down stay arrow keys, because only the app knows where its lines wrap.
+     */
+    private fun cursorTarget(steps: Int): Int? {
+        if (cursor < 0 || selActive) return null
+        // An app that never reports does not report a tap either, so what we believe may be stale: count what is there.
+        if (!selReported && (cursor > VERIFY_CURSOR_MAX || editor.textBefore(cursor + 1)?.length != cursor)) return null
+        val want = Math.abs(steps) * CLUSTER_MAX
+        val text = (if (steps < 0) readBefore(want) else editor.textAfter(want)) ?: return null
+        // Nothing after the cursor is the end of the field only if the field can be read at all.
+        if (steps > 0 && text.isEmpty() && cursor > 0 && readBefore(1) == null) return null
+        if (text.any { val d = Character.getDirectionality(it); d == Character.DIRECTIONALITY_RIGHT_TO_LEFT || d == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC }) return null
+        val breaks = java.text.BreakIterator.getCharacterInstance()
+        breaks.setText(text)
+        var i = if (steps < 0) text.length else 0
+        repeat(Math.abs(steps)) {
+            val next = if (steps < 0) breaks.preceding(i) else breaks.following(i)
+            if (next != java.text.BreakIterator.DONE) i = next
+        }
+        return if (steps < 0) cursor - (text.length - i) else cursor + i
     }
 
     /** The trackpad moved up or down; negative is up. */
@@ -453,9 +505,12 @@ class InputController(
         if (field.learn && slot == literalSlot && literalLearns && isLearnable(typed)) user.learn(lower(typed), 2)
         val text = if (typed.isEmpty()) withShift(picked) else picked
         val shown = if (slot == verbatimSlot) text else display(text)
+        // A guess tapped with no word begun follows whatever is there: after a comma, a closing quote or a pasted
+        // letter it needs its own space first, exactly as a glided word does.
+        val lead = if (typed.isEmpty() && needsSpaceBeforeWord()) " " else ""
         editor.batch {
             if (typed.isNotEmpty()) deleteBefore(typed.length)
-            commit("$shown ")
+            commit("$lead$shown ")
         }
         if (typed.isEmpty()) consumeShift()
         if (slot != verbatimSlot) notePair(text)
@@ -572,6 +627,12 @@ class InputController(
             resync()
             lastResult = null
             return finishWord(boundary, mayReread = false)
+        }
+        if (insideWord) {
+            // Only the first part of a word is before the cursor: it is left exactly as it stands.
+            undo = null
+            if (boundary.isNotEmpty()) commit(boundary)
+            return typed
         }
         // A trailing apostrophe closes a quote ('yo'): look the word up without it and keep it after the word.
         val core = typed.trimEnd('\'')
@@ -777,10 +838,18 @@ class InputController(
         word.clear()
         prevWord = null
         atSentenceStart = false
+        insideWord = trackWord && wordFollows()
         if (selActive || !trackWord) return
         val before = readBefore(60)
         // Nothing could be read: only the very start of the field is known to begin a sentence.
         if (before == null) atSentenceStart = cursor == 0 else applyRead(before)
+    }
+
+    /** Whether the cursor has a letter or digit right after it, or an apostrophe inside a word (don|'t). Unknown counts as no. */
+    private fun wordFollows(): Boolean {
+        val after = editor.textAfter(2) ?: return false
+        if (after.isEmpty()) return false
+        return after[0].isLetterOrDigit() || (SmartPunctuation.isApostrophe(after[0]) && after.length > 1 && after[1].isLetterOrDigit())
     }
 
     private fun applyRead(before: String) {
@@ -871,7 +940,9 @@ class InputController(
         val hadWord = word.toString()
         val hadPrev = prevWord
         val hadStart = atSentenceStart
+        val wasInside = insideWord
         applyRead(before)
+        insideWord = wordFollows()
         if (word.toString() != hadWord) {
             autoCapital = false
             undo = null
@@ -879,7 +950,7 @@ class InputController(
             lastResult = null
             refreshShift()
             updateSuggestions()
-        } else if (prevWord != hadPrev || atSentenceStart != hadStart) {
+        } else if (prevWord != hadPrev || atSentenceStart != hadStart || insideWord != wasInside) {
             updateSuggestions()
         }
     }
@@ -928,6 +999,8 @@ class InputController(
         val typed = word.toString()
         // A number or a bare symbol is not a word: there is nothing to suggest, and no reason to show it back in quotes.
         if (typed.isNotEmpty() && typed.none { it.isLetter() }) { clearBar(); return }
+        // Inside a word the bar would complete only the part before the cursor, and a tap would split the word.
+        if (typed.isNotEmpty() && insideWord) { clearBar(); return }
         val prev = prevWord
         val start = atSentenceStart || (autoCapital && typed.isNotEmpty())
         scheduler.background {
@@ -1141,17 +1214,37 @@ class InputController(
         pendingGlide = id
         // A word still being typed is finished first, so it is what the glided word follows.
         val prev = if (word.isNotEmpty()) lower(word.toString()) else prevWord
+        matchGlide(id, px, py, g, prev)
+        // Keys are waiting on this. If the worker never answers, or the engine never loads, let them through without the word.
+        scheduler.mainDelayed(GLIDE_TIMEOUT_MS) { glideDone(id, emptyList()) }
+    }
+
+    private fun matchGlide(id: Int, px: FloatArray, py: FloatArray, g: GlideGeometry, prev: String?) {
         scheduler.background {
-            val r = try { glide()?.match(px, py, px.size, g, prev) } catch (e: Exception) { null } ?: emptyList()
+            val r = try {
+                val matcher = glide()
+                if (matcher == null) {
+                    scheduler.main { waitForGlideEngine(id) { matchGlide(id, px, py, g, prev) } }
+                    return@background
+                }
+                matcher.match(px, py, px.size, g, prev)
+            } catch (e: Exception) { null } ?: emptyList()
             scheduler.main { glideDone(id, r) }
         }
-        // Keys are waiting on this. If the worker never answers, let them through without the word.
-        scheduler.mainDelayed(GLIDE_TIMEOUT_MS) { glideDone(id, emptyList()) }
+    }
+
+    /** The pending glide [id] found no engine: [retry] runs when one is ready. */
+    private fun waitForGlideEngine(id: Int, retry: () -> Unit) {
+        if (id != pendingGlide) return
+        // The engine may have arrived between the worker's look and now, and its ready call is already past.
+        val arrived = try { glide() != null } catch (e: Exception) { false }
+        if (arrived) retry() else glideWaiting = retry
     }
 
     private fun glideDone(id: Int, results: List<String>) {
         if (id != pendingGlide) return
         pendingGlide = 0
+        glideWaiting = null
         commitGlide(results)
         while (held.isNotEmpty() && pendingGlide == 0) held.removeFirst()()
     }
@@ -1168,7 +1261,7 @@ class InputController(
         if (word.isNotEmpty()) boundary(" ")
         // After a comma, a full stop or an emoji there is no space yet, and a glided word must not stick to them.
         val spaces = field.glideSpaces
-        val lead = if (spaces && needsSpaceBeforeGlide()) " " else ""
+        val lead = if (spaces && needsSpaceBeforeWord()) " " else ""
         val tail = if (spaces) " " else ""
         val text = withShift(results[0])
         val alts = results.drop(1).take(2).map { withShift(it) }
@@ -1210,7 +1303,8 @@ class InputController(
         updateSuggestions()
     }
 
-    private fun needsSpaceBeforeGlide(): Boolean {
+    /** A whole word about to be typed (a glide, a tapped guess) would stick to what stands before the cursor. */
+    private fun needsSpaceBeforeWord(): Boolean {
         val c = before(1)
         return c.isNotEmpty() && !c[0].isWhitespace() && c[0] !in NO_SPACE_BEFORE
     }
@@ -1276,9 +1370,13 @@ class InputController(
         const val STARTUP_RECHECK_MS = 150L
         const val RECONCILE_MS = 400L
         const val KEY_EVENT_SETTLE_MS = 100L
-        const val GLIDE_TIMEOUT_MS = 1500L
+        const val GLIDE_TIMEOUT_MS = 2000L
         const val MAX_EXPECTED = 32
         const val MAX_HELD = 64
+        /** Characters read per cursor step, enough for the longest emoji sequence. */
+        const val CLUSTER_MAX = 16
+        /** The furthest cursor position that is checked by reading everything before it. */
+        const val VERIFY_CURSOR_MAX = 4000
         const val CLIP_LABEL_MAX = 60
         /** Matches the emoji search keeps; the bar scrolls through them. */
         const val SEARCH_RESULTS = 40

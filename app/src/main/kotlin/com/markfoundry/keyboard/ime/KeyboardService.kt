@@ -518,6 +518,7 @@ class KeyboardService : InputMethodService() {
         override fun deleteBefore(n: Int) { ic?.deleteSurroundingText(n, 0) }
         override fun backspace() = sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
         override fun textBefore(n: Int): String? = ic?.getTextBeforeCursor(n, 0)?.toString()
+        override fun textAfter(n: Int): String? = ic?.getTextAfterCursor(n, 0)?.toString()
         override fun enter() = sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
         override fun action(id: Int) { ic?.performEditorAction(id) }
         override fun capsMode(): Int {

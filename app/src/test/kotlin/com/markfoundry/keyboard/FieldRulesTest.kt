@@ -126,7 +126,7 @@ class FieldRulesTest {
         for (type in listOf(
             addressBar, urlBox, webEmailBox, noSuggestionsInput,
             TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_URI, TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
-            TYPE_CLASS_TEXT or TYPE_TEXT_FLAG_NO_SUGGESTIONS, TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_FILTER, 0,
+            TYPE_CLASS_TEXT or TYPE_TEXT_FLAG_NO_SUGGESTIONS, TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_FILTER,
         )) assertTrue("glide in 0x${type.toString(16)}", config(type).glide)
         for (type in listOf(
             TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_PASSWORD, TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
@@ -135,6 +135,16 @@ class FieldRulesTest {
         assertFalse("the setting still wins", config(addressBar, p = TypingPrefs(glide = false)).glide)
         assertFalse("number pads have no letters", config(TYPE_CLASS_NUMBER).glide)
         assertFalse("phone pads have no letters", config(TYPE_CLASS_PHONE).glide)
+    }
+
+    /** A field with no text class takes keys, not words: a terminal or a game (TYPE_NULL), numbers, phone numbers, dates. */
+    @Test fun slideToTypeIsOnlyForTextFields() {
+        for (type in listOf(
+            0, TYPE_TEXT_FLAG_NO_SUGGESTIONS, TYPE_TEXT_FLAG_MULTI_LINE, // TYPE_NULL, bare and with text flags left on it
+            TYPE_CLASS_NUMBER, TYPE_CLASS_NUMBER or TYPE_NUMBER_FLAG_DECIMAL, TYPE_CLASS_PHONE, TYPE_CLASS_DATETIME,
+        )) assertFalse("no glide in 0x${type.toString(16)}", config(type).glide)
+        assertTrue(config(TYPE_CLASS_TEXT).glide)
+        assertTrue(config(TYPE_CLASS_TEXT or TYPE_TEXT_FLAG_MULTI_LINE).glide)
     }
 
     @Test fun aGlidedWordIsFollowedByASpaceExceptInEmailFields() {

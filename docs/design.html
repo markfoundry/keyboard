@@ -48,14 +48,14 @@
 <div class="wrap">
 
 <h1>Keyboard<span class="pill">working name</span></h1>
-<p class="lede">An Android keyboard that types like the iOS one: the same layout, the same key pop, the same gestures, and none of the clutter. Small download, fast on every frame, and it never touches the network.</p>
-<p class="meta">Design doc, draft for review. 2026-12-05. Personal project in <code>~/markLab/keyboard</code>. Free, no ads. Open or closed source still undecided.</p>
+<p class="lede">An Android keyboard with a calm layout, a clear pop on every key and a small set of gestures, and none of the clutter. Small download, fast on every frame, and it never touches the network.</p>
+<p class="meta">Design doc, draft for review. 2026-12-05. Personal project. Free, no ads. Open or closed source still undecided.</p>
 
 <h2>1. What we are building</h2>
 <div class="grid g3">
-  <div class="card"><h3>The promise</h3><p>Open any app, switch to this keyboard, and the typing feels the way an iPhone does: clean keys, a bubble on every press, quiet and accurate autocorrect.</p></div>
+  <div class="card"><h3>The promise</h3><p>Open any app, switch to this keyboard, and typing feels calm and exact: clean keys, a bubble on every press, quiet and accurate autocorrect.</p></div>
   <div class="card"><h3>The constraints</h3><p>Under about 5 MB to download. A keypress shows on screen inside one frame. No <code>INTERNET</code> permission in v1, so no typed text can leave the phone.</p></div>
-  <div class="card"><h3>The honest limit</h3><p>Layout, motion and gestures can be a near copy. Haptics depend on each phone's motor, prediction will start behind Apple's, and glide typing can only be tuned on real fingers. Real-device testing decides the rest.</p></div>
+  <div class="card"><h3>The honest limit</h3><p>Layout, motion and gestures can be settled at a desk. Haptics depend on each phone's motor, prediction will start behind the keyboards that ship with phones, and glide typing can only be tuned on real fingers. Real-device testing decides the rest.</p></div>
 </div>
 
 <h2>2. How it looks</h2>
@@ -74,7 +74,7 @@
   <tr><td>Special key</td><td><span class="sw" style="background:#ACB1BA"></span>#ACB1BA</td><td><span class="sw" style="background:#48484A"></span>#48484A</td></tr>
   <tr><td>Accent (return, selection)</td><td><span class="sw" style="background:#007AFF"></span>#007AFF</td><td><span class="sw" style="background:#0A84FF"></span>#0A84FF</td></tr>
 </table>
-<p style="font-size:14px;color:var(--mute)">Follows the system light and dark setting. Type is the system font (Roboto or Google Sans), not Apple's SF, because SF cannot be redistributed and a bundled font costs download size. Icons (shift, delete, globe) are drawn in code, so they cost no assets.</p>
+<p style="font-size:14px;color:var(--mute)">Follows the system light and dark setting. Type is the system font (Roboto or Google Sans), because a bundled font costs download size. Icons (shift, delete, globe) are drawn in code, so they cost no assets.</p>
 </div>
 
 <h2>3. How it feels</h2>
@@ -82,7 +82,7 @@
 <div class="card">
 <table>
   <tr><th>Gesture</th><th>What happens</th></tr>
-  <tr><td>Press a letter</td><td>A bubble with the big letter pops above the key, and the phone ticks (haptic). The letter is typed when you lift, not when you touch, like iOS.</td></tr>
+  <tr><td>Press a letter</td><td>A bubble with the big letter pops above the key, and the phone ticks (haptic). The letter is typed when you lift, not when you touch.</td></tr>
   <tr><td>Glide typing</td><td>Put your finger down and slide across the letters of a word without lifting. A trail follows your finger and the best word shows in the bar. Lifting types it plus a space. A short wiggle inside one key is still a normal tap, so nothing changes for people who do not glide.</td></tr>
   <tr><td>Emoji key</td><td>A smiley next to 123. Tap it for the emoji page: search at the top, categories along the bottom, a Frequently Used tab, and a long-press for skin tones. The globe sits beside it only when you have another keyboard installed.</td></tr>
   <tr><td>Next word</td><td>After a space the bar guesses what comes next from the word before it. Type "I " and it offers am, think, have. Tap one to insert it with a space.</td></tr>
@@ -181,11 +181,11 @@
 <div class="card">
 <ul>
   <li><b>Feel is unproven.</b> Nothing has run on a phone yet. The first real test is you typing on your own device.</li>
-  <li><b>Autocorrect and next-word will start rough.</b> The corrector is simple, and the next-word table is built from short everyday sentences, so it is thinner than what Apple or Google ship. Expect misses until it is tuned on real typing.</li>
+  <li><b>Autocorrect and next-word will start rough.</b> The corrector is simple, and the next-word table is built from short everyday sentences, so it is thinner than what the large keyboards ship. Expect misses until it is tuned on real typing.</li>
   <li><b>Glide typing is the biggest and riskiest piece.</b> No usable open-source library exists (the one in other open keyboards is closed). I write a path matcher myself and test it on synthetic paths, but accuracy with real thumbs is unknown until you try it, and tuning takes iterations.</li>
   <li><b>Emoji differ per Android version.</b> Pictures come from the phone's own font. New emoji show as empty boxes on old phones, so the page checks each one against the font and hides the ones it cannot draw.</li>
   <li><b>This is a bigger build than the first plan.</b> Adding next-word, emoji and glide roughly doubles the work. The order below keeps a usable keyboard at every step.</li>
-  <li><b>Apple look and trademarks.</b> We copy the layout and behaviour, not Apple's font, icons or sounds, and the name will not mention iOS or Apple.</li>
+  <li><b>Trademarks.</b> The app uses no other company's fonts, icons, sounds or names. Its look, name and listing are its own.</li>
   <li><b>Word list license.</b> I checked it: Apache 2.0 through the Android project. A popular alternative (Norvig's counts) only licenses its code, so I dropped it.</li>
 </ul>
 <p><b>Does this match what you pictured?</b> The things most worth your eye are the key bubble, the dark theme and the return key. Tell me what to change and I will resume the build.</p>
