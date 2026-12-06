@@ -461,9 +461,12 @@ class InputController(
         if (field.learn && slot == literalSlot && literalLearns && isLearnable(typed)) user.learn(lower(typed), 2)
         val text = if (typed.isEmpty()) withShift(picked) else picked
         val shown = if (slot == verbatimSlot) text else display(text)
+        // A guess tapped with no word begun follows whatever is there: after a comma, a closing quote or a pasted
+        // letter it needs its own space first, exactly as a glided word does.
+        val lead = if (typed.isEmpty() && needsSpaceBeforeWord()) " " else ""
         editor.batch {
             if (typed.isNotEmpty()) deleteBefore(typed.length)
-            commit("$shown ")
+            commit("$lead$shown ")
         }
         if (typed.isEmpty()) consumeShift()
         if (slot != verbatimSlot) notePair(text)
@@ -1194,7 +1197,7 @@ class InputController(
         if (word.isNotEmpty()) boundary(" ")
         // After a comma, a full stop or an emoji there is no space yet, and a glided word must not stick to them.
         val spaces = field.glideSpaces
-        val lead = if (spaces && needsSpaceBeforeGlide()) " " else ""
+        val lead = if (spaces && needsSpaceBeforeWord()) " " else ""
         val tail = if (spaces) " " else ""
         val text = withShift(results[0])
         val alts = results.drop(1).take(2).map { withShift(it) }
@@ -1236,7 +1239,8 @@ class InputController(
         updateSuggestions()
     }
 
-    private fun needsSpaceBeforeGlide(): Boolean {
+    /** A whole word about to be typed (a glide, a tapped guess) would stick to what stands before the cursor. */
+    private fun needsSpaceBeforeWord(): Boolean {
         val c = before(1)
         return c.isNotEmpty() && !c[0].isWhitespace() && c[0] !in NO_SPACE_BEFORE
     }
