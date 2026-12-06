@@ -1,0 +1,3 @@
+# False positives: a list of constant names in a test, not a key.
+3c28a33195237d4c9c09840c30135436377f4709:app/src/test/kotlin/com/markfoundry/keyboard/KeyA11yTest.kt:generic-api-key:30
+b8ebca3ab6e4916a0cbf7bf9f3458dc9d81dc7c5:app/src/test/kotlin/com/markfoundry/keyboard/KeyA11yTest.kt:generic-api-key:30
