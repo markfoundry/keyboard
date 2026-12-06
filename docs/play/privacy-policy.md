@@ -1,11 +1,9 @@
 # Privacy policy
 
-DRAFT for the owner to review before it is published. Items in square brackets are for the owner to fill in or confirm.
-
-**App:** [app name] (Android package `com.markfoundry.keyboard`)
+**App:** Keyboard (Android, package `com.markfoundry.keyboard`)
 **Developer:** Priyanshu Garg
-**Effective date:** [date of first release]
-**Contact:** open an issue at <https://github.com/markfoundry/keyboard/issues>, or write to [contact email]
+**Last updated:** 6 December 2026
+**Contact:** open an issue at <https://github.com/markfoundry/keyboard/issues>
 
 ## The short version
 
@@ -68,13 +66,13 @@ Everything is on your phone, and you control it there:
 - **Settings > Clear clipboard history** removes every clip and every pin, and deletes the pins file.
 - Switching **Clipboard History** off removes the unpinned clips from memory at once.
 - Text shortcuts are removed one by one with the Remove button next to each.
-- The recent emoji and the settings have no delete button of their own. To remove them, and everything above in one step, use Android **Settings > Apps > [app name] > Storage > Clear storage**, or uninstall the app. Uninstalling removes all of the app's files.
+- The recent emoji and the settings have no delete button of their own. To remove them, and everything above in one step, use Android **Settings > Apps > Keyboard > Storage > Clear storage**, or uninstall the app. Uninstalling removes all of the app's files.
 
 Because the developer never receives any of this data, there is nothing the developer holds that could be accessed, corrected or deleted on request. The steps above are how you do it.
 
 ## Children
 
-The keyboard is a general-purpose tool and is not directed at children under 13 [owner to confirm the target audience chosen in Play Console]. It collects no personal information from anyone.
+The keyboard is a general-purpose tool and is not directed at children under 13. It collects no personal information from anyone.
 
 ## Third parties and licences
 
@@ -86,4 +84,4 @@ If the app ever changes what it stores, or asks for a permission, this policy wi
 
 ## Contact
 
-Questions or concerns: open an issue at <https://github.com/markfoundry/keyboard/issues> or write to [contact email].
+Questions or concerns: open an issue at <https://github.com/markfoundry/keyboard/issues>.
