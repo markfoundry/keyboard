@@ -402,7 +402,7 @@ class ControllerRaceTest {
         val picked = ui.bar[1]!!
         assertTrue("the bar is about help, not p: $picked", picked.startsWith("help"))
         controller.onSuggestion(1)
-        assertEquals("the space that was there is used, not doubled", "$picked ld", text())
+        assertEquals("the pick types its own space before the one that was there: a known limit", "$picked  ld", text())
     }
 
     @Test fun aRefusedCharacterDoesNotLeaveTheWordOneAhead() {
@@ -436,7 +436,7 @@ class ControllerRaceTest {
         val picked = ui.bar[1]!!
         assertNotEquals("the word under the cursor is he", "hello", picked)
         controller.onSuggestion(1)
-        assertEquals("the space that was there is used, not doubled", "$picked hello", text())
+        assertEquals("the pick types its own space before the one that was there: a known limit", "$picked  hello", text())
     }
 
     /** The same late move, into the middle of a word: the bar is about nothing, and the word is left as it stands. */

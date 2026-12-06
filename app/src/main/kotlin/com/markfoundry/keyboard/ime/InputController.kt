@@ -473,14 +473,6 @@ class InputController(
         return if (steps < 0) cursor - (text.length - i) else cursor + i
     }
 
-    /** Puts the cursor after the space that follows it. Where the position cannot be trusted, a space is typed instead. */
-    private fun stepOverSpace() {
-        val target = cursorTarget(1)
-        if (target == null || target != cursor + 1) { commit(" "); return }
-        editor.setSelection(target, target)
-        own(target)
-    }
-
     /** The trackpad moved up or down; negative is up. */
     fun onCursorMoveLines(lines: Int) {
         if (lines == 0 || hold { onCursorMoveLines(lines) }) return
@@ -516,13 +508,9 @@ class InputController(
         // A guess tapped with no word begun follows whatever is there: after a comma, a closing quote or a pasted
         // letter it needs its own space first, exactly as a glided word does.
         val lead = if (typed.isEmpty() && needsSpaceBeforeWord()) " " else ""
-        // Picked in the middle of a line, where a space already follows: the cursor moves past that space instead of
-        // a second one going in.
-        val spaceFollows = editor.textAfter(1) == " "
         editor.batch {
             if (typed.isNotEmpty()) deleteBefore(typed.length)
-            commit(if (spaceFollows) "$lead$shown" else "$lead$shown ")
-            if (spaceFollows) stepOverSpace()
+            commit("$lead$shown ")
         }
         if (typed.isEmpty()) consumeShift()
         if (slot != verbatimSlot) notePair(text)
