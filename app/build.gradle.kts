@@ -9,13 +9,16 @@ plugins {
 // Release signing. Two paths, chosen by whether keystore.properties exists in the repo root (gitignored, see RELEASING.md):
 //  - present: the release build, APK and bundle, is signed with that upload key. This is the only path for Google Play.
 //  - absent: the release build is signed with the debug key, so it installs over the debug-signed copy on the author's phone.
-//    That is for local builds only: Play refuses it, and the build prints a warning when it happens.
+//    That is for local builds only: Play refuses it, and the build prints a warning when it happens (also when
+//    keystore.properties points at a copy of the debug key, which has the alias androiddebugkey).
 // A file that exists but is empty or incomplete stops the build, it never falls back silently.
 val keystorePropsFile = rootProject.file("keystore.properties")
 val keystoreProps = Properties().apply {
     if (keystorePropsFile.isFile) keystorePropsFile.inputStream().use { load(it) }
 }
 val hasReleaseKey = keystorePropsFile.isFile
+// The debug key can also arrive through keystore.properties (the README describes keeping a copy of it); its alias gives it away.
+val signedWithDebugKey = !hasReleaseKey || keystoreProps.getProperty("keyAlias") == "androiddebugkey"
 
 // -PlauncherIcon=false builds the app without an app-list icon (the manifest default of the LauncherAlias, which the
 // "Show in Apps" switch then turns on). It is for the author's own phone and is never set in gradle.properties; every
@@ -91,13 +94,15 @@ android {
     }
 }
 
-// A release build without keystore.properties is signed with the debug key. Say so, loudly, at the end of the build that
-// makes the APK or the Play bundle (the last thing on screen), so it is never uploaded by mistake. Other builds stay quiet.
-if (!hasReleaseKey) {
+// A release build signed with the debug key (no keystore.properties, or one that names the debug key). Say so, loudly, at
+// the end of the build that makes the APK or the Play bundle (the last thing on screen), so it is never uploaded by mistake.
+// Other builds stay quiet.
+if (signedWithDebugKey) {
+    val why = if (hasReleaseKey) "keystore.properties names the debug key" else "no keystore.properties"
     val warning = """
         |
-        |*** WARNING: no keystore.properties, so this release build is signed with the DEBUG key. ***
-        |*** Local use only. Google Play rejects it. For Play, create keystore.properties first (see RELEASING.md). ***
+        |*** WARNING: $why, so this release build is signed with the DEBUG key. ***
+        |*** Local use only. Google Play rejects it. For Play, use the upload key in keystore.properties (see docs/play/RELEASING.md). ***
         |""".trimMargin()
     tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }.configureEach {
         doLast { logger.warn(warning) }

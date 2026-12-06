@@ -19,7 +19,7 @@ export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 Toolchain matches the other AGP 9 project here: Gradle 9.1.0, AGP 9.0.1, Kotlin 2.3.20, minSdk 30, target 36.
 `local.properties` (not committed) needs `sdk.dir`.
 
-The release APK is about 7.1 MB (7,074,506 bytes with the default icon flag), the Play bundle 7.1 MB too. It was 1.6 MB with English and Hinglish only: the
+The release APK is about 7.1 MB, and the Play bundle about the same. It was 1.6 MB with English and Hinglish only: the
 14 other languages add a word list and a next-word table each.
 
 ### App-list icon
@@ -37,7 +37,8 @@ The release build, APK and Play bundle, is signed with the **debug key** unless 
 `assembleRelease` and `bundleRelease` end with a loud warning. Keep it that way for local builds: the copy installed on the phone
 is signed with the debug key, and Android refuses to update an app to a build signed with a different key, so switching means
 uninstalling first, which wipes the learned words and settings. Google Play rejects a debug-signed bundle, so the Play build is
-always made with `keystore.properties` present: see [`docs/play/RELEASING.md`](docs/play/RELEASING.md).
+always made with `keystore.properties` present and pointing at the upload key: see [`docs/play/RELEASING.md`](docs/play/RELEASING.md).
+The warning also appears when `keystore.properties` names the debug key (a `keyAlias` of `androiddebugkey`), as it does when the copy of the debug keystore below is used.
 
 To sign with another key, create `keystore.properties` in the repo root (gitignored, as are `*.keystore` and `*.jks`)
 with four properties: `storeFile` (for example `storeFile=/absolute/path/to/release.keystore`), `storePassword`,
