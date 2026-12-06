@@ -10,5 +10,8 @@ tmp/
 captures/
 .DS_Store
 
-# Optional release signing settings (see README)
+# Release signing (see README and docs/play/RELEASING.md): never commit a key, its passwords, or Play's key export
 keystore.properties
+*.p12
+*.pfx
+*.pepk
