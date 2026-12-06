@@ -967,7 +967,7 @@ $('#dec').innerHTML = [
   ['Clipboard history stays in memory', 'Only pins ever reach disk, so a restart forgets the rest. That is a limit and a privacy choice, and the page is hidden while the phone is locked or a password field is open.'],
 ].map(d => `<div class="card"><h3>${d[0]}</h3><p style="margin:0">${d[1]}</p></div>`).join('');
 
-const NUMS = [[10166, 'lines of app code (Kotlin)'], [7961, 'lines of tests'], [641, 'unit tests (3 opt-in benchmarks skip)'], [7.1, 'MB release app'], [5, 'height steps'], [16, 'languages'], [0, 'internet permissions'], [173, 'KB font subset']];
+const NUMS = [[10166, 'lines of app code (Kotlin)'], [7961, 'lines of tests'], [642, 'unit tests (3 opt-in benchmarks skip)'], [7.1, 'MB release app'], [5, 'height steps'], [16, 'languages'], [0, 'internet permissions'], [173, 'KB font subset']];
 $('#nums').innerHTML = NUMS.map((n, i) => `<div class="num"><b data-to="${n[0]}">0</b><span>${n[1]}</span></div>`).join('');
 const io = new IntersectionObserver(es => es.forEach(en => { if (!en.isIntersecting) return; io.unobserve(en.target); const b = en.target, to = +b.dataset.to, dec = to % 1 ? 1 : 0, t0 = performance.now();
   (function f(t) { const k = clamp((t - t0) / 900, 0, 1), v = to * (1 - Math.pow(1 - k, 3)); b.textContent = (dec ? v.toFixed(1) : Math.round(v).toLocaleString()); if (k < 1) requestAnimationFrame(f); })(t0); }), { threshold: .4 });
