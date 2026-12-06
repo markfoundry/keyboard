@@ -52,7 +52,7 @@ data class FieldConfig(
     val action: Int,
     /** The field asks for a capital at the start of each sentence. Used when the app's own cap-mode answer is missing. */
     val capSentences: Boolean = autoCap,
-    /** Slide to type. On in every field with letter keys except passwords, whatever the field says about suggestions. */
+    /** Slide to type. On in every text field except passwords, whatever the field says about suggestions. */
     val glide: Boolean = true,
     /** A glided word is followed by a space. Off in email fields, where no space is ever valid. */
     val glideSpaces: Boolean = true,

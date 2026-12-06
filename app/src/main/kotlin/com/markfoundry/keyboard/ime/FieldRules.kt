@@ -27,7 +27,6 @@ object FieldRules {
         val isText = cls == InputType.TYPE_CLASS_TEXT
         val password = (isText && variation in PASSWORD_VARIATIONS) ||
             (cls == InputType.TYPE_CLASS_NUMBER && variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
-        val pad = cls == InputType.TYPE_CLASS_NUMBER || cls == InputType.TYPE_CLASS_PHONE // digits only, no letter keys to slide over
         val plainEntry = isText && variation in PLAIN_ENTRY_VARIATIONS
         val noSuggestions = (inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
         val smart = isText && !password && !plainEntry && !noSuggestions
@@ -59,9 +58,10 @@ object FieldRules {
             doubleSpace = prefs.doubleSpace && isText && !password && !plainEntry,
             action = action,
             capSentences = autoCap && (inputType and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) != 0,
-            // Slide to type needs only letter keys to slide over. Browsers ask for "no suggestions" or a URL or email type
-            // on the address bar and on most search and login boxes, and none of that says the user may not glide.
-            glide = prefs.glide && !password && !pad,
+            // Slide to type is for text fields only. Browsers ask for "no suggestions" or a URL or email type on the
+            // address bar and on most search and login boxes, and none of that says the user may not glide. A field
+            // with no text class (a terminal, a game, a number, phone or date field) wants keys, not whole words.
+            glide = prefs.glide && isText && !password,
             glideSpaces = !(isText && variation in EMAIL_VARIATIONS),
             attachAfterGlide = isText && variation == InputType.TYPE_TEXT_VARIATION_URI,
             smartPunct = prefs.smartPunct && smart,
