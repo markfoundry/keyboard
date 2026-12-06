@@ -40,23 +40,42 @@ class StripTest {
         assertEquals(Strip.Bottom.NONE, Strip.bottom(0, 0, 0, 3f))
     }
 
-    @Test fun aWindowReadingThatArrivedEmptyIsReplacedByTheDisplaysOwn() {
-        val display = Strip.Bottom(84, false)
-        assertEquals(display, Strip.settle(window = Strip.Bottom.NONE, display = display))
-        assertEquals("a smaller window reading has not caught up", display, Strip.settle(Strip.Bottom(39, false), display))
-        assertEquals("the button bar of the display is kept", Strip.Bottom(126, true), Strip.settle(Strip.Bottom(63, false), Strip.Bottom(126, true)))
+    @Test fun aWindowReadingThatArrivedEmptyIsReplacedByTheDisplaysOwn() {        val display = Strip.Bottom(84, false)
+        for (sdk in listOf(35, 36, 37)) {
+            assertEquals("sdk $sdk", display, Strip.settle(Strip.Bottom.NONE, sdk) { display })
+            assertEquals("the button bar of the display is kept", Strip.Bottom(126, true), Strip.settle(Strip.Bottom.NONE, sdk) { Strip.Bottom(126, true) })
+            assertEquals("two empty readings stay empty", Strip.Bottom.NONE, Strip.settle(Strip.Bottom.NONE, sdk) { Strip.Bottom.NONE })
+        }
     }
 
-    @Test fun aLargerWindowReadingIsKeptAndTwoEmptyReadingsStayEmpty() {
-        val window = Strip.Bottom(126, true)
-        assertEquals(window, Strip.settle(window, Strip.Bottom(84, false)))
-        assertEquals(window, Strip.settle(window, window))
-        assertEquals(Strip.Bottom.NONE, Strip.settle(Strip.Bottom.NONE, Strip.Bottom.NONE))
+    /**
+     * The display's reading describes a full-screen app, so on a tablet it includes the whole taskbar, which is tucked
+     * away while a keyboard is up: taking it over the window's own would leave a blank band under the keys.
+     */
+    @Test fun aWindowReadingAboveZeroWinsEvenWhenTheDisplaysIsLarger() {
+        val taskbar = Strip.Bottom(120, true)
+        for (sdk in listOf(30, 34, 35, 36)) {
+            assertEquals("sdk $sdk", Strip.Bottom(48, false), Strip.settle(Strip.Bottom(48, false), sdk) { taskbar })
+            assertEquals("sdk $sdk", Strip.Bottom(39, false), Strip.settle(Strip.Bottom(39, false), sdk) { Strip.Bottom(84, false) })
+            assertEquals("sdk $sdk", Strip.Bottom(126, true), Strip.settle(Strip.Bottom(126, true), sdk) { Strip.Bottom(84, false) })
+        }
     }
 
-    @Test fun theDisplaysReadingIsOnlyUsedFromAndroid15() {
-        for (sdk in listOf(30, 33, 34)) assertFalse("sdk $sdk", Strip.usesDisplayReading(sdk))
-        for (sdk in listOf(35, 36, 37)) assertTrue("sdk $sdk", Strip.usesDisplayReading(sdk))
+    /** Before Android 15 the system lifts the keyboard above the bar itself: a window reading of 0 is right there. */
+    @Test fun beforeAndroid15AnEmptyWindowReadingStaysEmpty() {
+        for (sdk in listOf(30, 33, 34)) {
+            assertEquals("sdk $sdk", Strip.Bottom.NONE, Strip.settle(Strip.Bottom.NONE, sdk) { Strip.Bottom(84, false) })
+        }
+    }
+
+    @Test fun theDisplayIsOnlyAskedWhenItsReadingIsUsed() {
+        var asked = 0
+        val display = { asked++; Strip.Bottom(84, false) }
+        Strip.settle(Strip.Bottom(39, false), 35, display)
+        Strip.settle(Strip.Bottom.NONE, 34, display)
+        assertEquals(0, asked)
+        Strip.settle(Strip.Bottom.NONE, 35, display)
+        assertEquals(1, asked)
     }
 
     @Test fun touchesBelowTheKeysAreHeldBackThenIgnored() {

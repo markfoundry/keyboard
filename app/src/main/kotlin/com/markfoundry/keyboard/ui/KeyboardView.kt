@@ -310,18 +310,17 @@ class KeyboardView(context: Context) : View(context) {
     )
 
     /** The system's own answer for the display, which does not depend on when this window's insets arrive. */
-    private fun displayBottom(): Strip.Bottom = if (!Strip.usesDisplayReading(Build.VERSION.SDK_INT)) Strip.Bottom.NONE else try {
+    private fun displayBottom(): Strip.Bottom = try {
         bottomOf(context.getSystemService(WindowManager::class.java).maximumWindowMetrics.windowInsets)
     } catch (e: Exception) {
         Strip.Bottom.NONE
     }
 
-    /** Sizes the strip from the window's reading and the display's, whichever is larger. Numbers only are logged. */
+    /** Sizes the strip from the window's reading, or the display's when the window has none. Numbers only are logged. */
     private fun applyBottom() {
-        val display = displayBottom()
-        val now = Strip.settle(windowBottom, display)
+        val now = Strip.settle(windowBottom, Build.VERSION.SDK_INT, ::displayBottom)
         if (now.strip == navInset && now.buttons == navButtons) return
-        Log.i(TAG, "bottom strip $navInset -> ${now.strip} px (window ${windowBottom.strip}, display ${display.strip})")
+        Log.i(TAG, "bottom strip $navInset -> ${now.strip} px (window ${windowBottom.strip})")
         navInset = now.strip
         navButtons = now.buttons
         layoutKeys(width)

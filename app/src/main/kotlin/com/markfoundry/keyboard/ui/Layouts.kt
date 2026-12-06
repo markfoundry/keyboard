@@ -123,20 +123,20 @@ object Strip {
     }
 
     /**
-     * Two readings of the same bar: what the keyboard's own window was handed, and what the system says for the display.
-     * The window's reading can arrive late or empty, and is not asked for again until the keyboard is closed and opened
-     * once more, which left the bottom row under the home bar. A phone's bar is never really missing, so when the two
-     * differ the larger one is right and the smaller has not caught up.
-     */
-    fun settle(window: Bottom, display: Bottom): Bottom = if (display.strip > window.strip) display else window
-
-    /**
+     * Two readings of the same bar: what the keyboard's own window was handed, and what the system says for the display
+     * ([display], only asked for when it is needed). The window's reading can arrive empty, and is not asked for again
+     * until the keyboard is closed and opened once more, which left the bottom row under the home bar. So the display's
+     * reading stands in for a window reading of 0, and for nothing else: whatever the window was handed is its own
+     * truth, while the display's describes a full-screen app and can be larger (a tablet's taskbar, which is tucked
+     * away while a keyboard is up), which would leave a blank band under the keys.
+     *
      * The display's reading is only used from Android 15, where the keyboard window is drawn under the system bars and
      * its own reading is the one that can go missing (seen on a Galaxy S24 and on the API 35 emulator). Before that the
      * system may already lift the window above the bar, so the window's reading of 0 is right and adding the display's
      * would leave a second blank strip.
      */
-    fun usesDisplayReading(sdk: Int): Boolean = sdk >= DISPLAY_READING_FROM_SDK
+    fun settle(window: Bottom, sdk: Int, display: () -> Bottom): Bottom =
+        if (window.strip > 0 || sdk < DISPLAY_READING_FROM_SDK) window else display()
     private const val DISPLAY_READING_FROM_SDK = 35
 
     /** Where a touch at [y] falls against the bottom of the keys ([keysBottom], the keyboard's height without the strip). */
