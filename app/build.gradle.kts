@@ -117,9 +117,11 @@ if (signedWithDebugKey) {
 //  - -PlauncherIcon=false is set: that is for the author's own APK (assembleRelease), and the public build always
 //    shows the app-list icon.
 fun isReleaseBundleTask(name: String) = name == "bundleRelease" || name.endsWith("ReleaseBundle")
+// Android Studio's "Generate Signed App Bundle" hands its own key to the build, in place of the one configured here.
+val keyInjectedByStudio = providers.gradleProperty("android.injected.signing.store.file").isPresent
 gradle.taskGraph.whenReady {
     val bundle = allTasks.firstOrNull { it.project == project && isReleaseBundleTask(it.name) } ?: return@whenReady
-    if (signedWithDebugKey) {
+    if (signedWithDebugKey && !keyInjectedByStudio) {
         throw GradleException(
             "${bundle.name} makes the Google Play bundle, and $debugKeyWhy, so it would be signed with the DEBUG key. " +
                 "Put the upload key in keystore.properties (see docs/play/RELEASING.md). For a local build use assembleRelease."
