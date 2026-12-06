@@ -43,7 +43,7 @@ All of the following is in the app's private storage. Other apps cannot read it,
 
 ## What the keyboard never does
 
-- It never uses the network, an account, an advertising ID or any device identifier. It does not read your contacts, location, photos, files or messages, and it has no microphone permission.
+- It never uses the network, an account, an advertising ID or any device identifier. It does not read your contacts, location, photos, files or the messages stored on your phone, and it has no microphone permission.
 - The microphone key does not record anything. It hands over to the voice typing keyboard that is already turned on in your phone, if there is one. That other keyboard, and whatever it sends, is covered by its own privacy policy, not this one. The key is hidden in password and incognito fields, and you can turn it off in Settings.
 - To place that key it checks which other keyboards your phone has turned on. It does not store or send that list.
 - It does not read the screen or other apps. It does not use an accessibility service.
@@ -51,7 +51,7 @@ All of the following is in the app's private storage. Other apps cannot read it,
 
 ## Diagnostic log lines
 
-The keyboard writes a few short lines to the Android system log (the log developers read with debugging tools; ordinary apps cannot read it). Every log call in the source code is limited to technical facts, never what you typed or copied: pixel sizes of the strip under the keys, language identifiers, the names of errors, and short messages about the app's own files (for example that a word list could not be read). Developer builds log a few more numbers, such as the field's input type, and the Play build does not.
+The keyboard writes a few short lines to the Android system log (the log developers read with debugging tools; ordinary apps cannot read it). Every log call in the source code is limited to technical facts, never what you typed or copied: pixel sizes of the strip under the keys, language identifiers, the names of errors, and short error messages from Android or about the app's own files (for example that a word list could not be read or that voice typing could not start). Developer builds log a few more numbers, such as the field's input type, and the Play build does not.
 
 Google may collect crash and ANR (app not responding) reports itself if you chose to share usage and diagnostics data on your phone. That is Google's collection, under Google's policy, and not something this app sends. The developer sees only anonymous crash reports and totals in Google Play Console.
 
