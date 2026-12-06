@@ -136,6 +136,12 @@ class InputController(
     private var pendingGlide = 0
     private var glideIds = 0
     private val held = ArrayDeque<() -> Unit>()
+    /**
+     * The pending glide found no word engine (the keyboard's process was just started and the dictionary is still
+     * loading): this matches it again, and runs when the engine says it is ready. The glide stays pending meanwhile,
+     * so keys wait in [held] behind it, and it is given up at the same timeout as a worker that never answers.
+     */
+    private var glideWaiting: (() -> Unit)? = null
     private var glideFix: GlideFix? = null
 
     // The delete swipe: words (then lines) are selected back from [reachAnchor] while the finger moves, and deleted when it lifts.
@@ -177,6 +183,7 @@ class InputController(
         if (!restarting) {
             // Whatever was on its way belonged to the other field.
             pendingGlide = 0
+            glideWaiting = null
             held.clear()
             shiftHeld = false
         }
@@ -244,6 +251,7 @@ class InputController(
      */
     fun onEngineReady() {
         lastResult = null
+        glideWaiting?.let { glideWaiting = null; it() }
         updateSuggestions()
     }
 
@@ -1170,17 +1178,37 @@ class InputController(
         pendingGlide = id
         // A word still being typed is finished first, so it is what the glided word follows.
         val prev = if (word.isNotEmpty()) lower(word.toString()) else prevWord
+        matchGlide(id, px, py, g, prev)
+        // Keys are waiting on this. If the worker never answers, or the engine never loads, let them through without the word.
+        scheduler.mainDelayed(GLIDE_TIMEOUT_MS) { glideDone(id, emptyList()) }
+    }
+
+    private fun matchGlide(id: Int, px: FloatArray, py: FloatArray, g: GlideGeometry, prev: String?) {
         scheduler.background {
-            val r = try { glide()?.match(px, py, px.size, g, prev) } catch (e: Exception) { null } ?: emptyList()
+            val r = try {
+                val matcher = glide()
+                if (matcher == null) {
+                    scheduler.main { waitForGlideEngine(id) { matchGlide(id, px, py, g, prev) } }
+                    return@background
+                }
+                matcher.match(px, py, px.size, g, prev)
+            } catch (e: Exception) { null } ?: emptyList()
             scheduler.main { glideDone(id, r) }
         }
-        // Keys are waiting on this. If the worker never answers, let them through without the word.
-        scheduler.mainDelayed(GLIDE_TIMEOUT_MS) { glideDone(id, emptyList()) }
+    }
+
+    /** The pending glide [id] found no engine: [retry] runs when one is ready. */
+    private fun waitForGlideEngine(id: Int, retry: () -> Unit) {
+        if (id != pendingGlide) return
+        // The engine may have arrived between the worker's look and now, and its ready call is already past.
+        val arrived = try { glide() != null } catch (e: Exception) { false }
+        if (arrived) retry() else glideWaiting = retry
     }
 
     private fun glideDone(id: Int, results: List<String>) {
         if (id != pendingGlide) return
         pendingGlide = 0
+        glideWaiting = null
         commitGlide(results)
         while (held.isNotEmpty() && pendingGlide == 0) held.removeFirst()()
     }
@@ -1306,7 +1334,7 @@ class InputController(
         const val STARTUP_RECHECK_MS = 150L
         const val RECONCILE_MS = 400L
         const val KEY_EVENT_SETTLE_MS = 100L
-        const val GLIDE_TIMEOUT_MS = 1500L
+        const val GLIDE_TIMEOUT_MS = 2000L
         const val MAX_EXPECTED = 32
         const val MAX_HELD = 64
         const val CLIP_LABEL_MAX = 60
