@@ -6,13 +6,16 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// Optional release signing: keystore.properties in the repo root (gitignored, see README). Without it the release
-// build is signed with the debug key, which is what the installed app uses, so it must stay the default.
+// Release signing. Two paths, chosen by whether keystore.properties exists in the repo root (gitignored, see RELEASING.md):
+//  - present: the release build, APK and bundle, is signed with that upload key. This is the only path for Google Play.
+//  - absent: the release build is signed with the debug key, so it installs over the debug-signed copy on the author's phone.
+//    That is for local builds only: Play refuses it, and the build prints a warning when it happens.
+// A file that exists but is empty or incomplete stops the build, it never falls back silently.
+val keystorePropsFile = rootProject.file("keystore.properties")
 val keystoreProps = Properties().apply {
-    val f = rootProject.file("keystore.properties")
-    if (f.isFile) f.inputStream().use { load(it) }
+    if (keystorePropsFile.isFile) keystorePropsFile.inputStream().use { load(it) }
 }
-val hasReleaseKey = !keystoreProps.isEmpty
+val hasReleaseKey = keystorePropsFile.isFile
 
 // -PlauncherIcon=false builds the app without an app-list icon (the manifest default of the LauncherAlias, which the
 // "Show in Apps" switch then turns on). It is for the author's own phone and is never set in gradle.properties; every
@@ -55,8 +58,8 @@ android {
 
     buildTypes {
         release {
-            // No keystore is committed. keystore.properties picks the release key; without it the debug key signs the
-            // build, so it installs over the existing app.
+            // No keystore is committed. keystore.properties picks the upload key; without it the debug key signs the
+            // build (see the top of this file), so it installs over the existing app.
             signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
             isMinifyEnabled = true
             isShrinkResources = true
@@ -85,6 +88,27 @@ android {
         unitTests.all { it.inputs.file("src/main/AndroidManifest.xml").withPropertyName("manifest") }
         // ...and the root gradle.properties, to check the personal icon flag is never committed there.
         unitTests.all { it.inputs.file(rootProject.file("gradle.properties")).withPropertyName("gradleProperties") }
+    }
+}
+
+// A release build without keystore.properties is signed with the debug key. Say so, loudly, at the end of the build that
+// makes the APK or the Play bundle (the last thing on screen), so it is never uploaded by mistake. Other builds stay quiet.
+if (!hasReleaseKey) {
+    val warning = """
+        |
+        |*** WARNING: no keystore.properties, so this release build is signed with the DEBUG key. ***
+        |*** Local use only. Google Play rejects it. For Play, create keystore.properties first (see RELEASING.md). ***
+        |""".trimMargin()
+    tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }.configureEach {
+        doLast { logger.warn(warning) }
+    }
+}
+
+// The Play bundle is the public build, so it always shows the app-list icon. -PlauncherIcon=false is for the author's own
+// APK (assembleRelease); asking for it on the bundle stops the build instead of producing an app with no icon.
+gradle.taskGraph.whenReady {
+    if (launcherIcon != "true" && allTasks.any { it.project == project && it.name == "bundleRelease" }) {
+        throw GradleException("bundleRelease is the Google Play build and must show the app-list icon: drop -PlauncherIcon=false.")
     }
 }
 
