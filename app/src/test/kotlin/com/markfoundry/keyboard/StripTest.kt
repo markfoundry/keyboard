@@ -34,6 +34,26 @@ class StripTest {
         assertTrue(Strip.buttonBar(144, 3f))
     }
 
+    @Test fun theBottomIsTheLargerOfTheBarItsGestureZoneAndTheButtons() {
+        assertEquals(Strip.Bottom(84, false), Strip.bottom(nav = 39, gesture = 84, tappable = 0, density = 2.8125f)) // Galaxy S24
+        assertEquals(Strip.Bottom(126, true), Strip.bottom(nav = 63, gesture = 126, tappable = 126, density = 2.625f)) // emulator
+        assertEquals(Strip.Bottom.NONE, Strip.bottom(0, 0, 0, 3f))
+    }
+
+    @Test fun aWindowReadingThatArrivedEmptyIsReplacedByTheDisplaysOwn() {
+        val display = Strip.Bottom(84, false)
+        assertEquals(display, Strip.settle(window = Strip.Bottom.NONE, display = display))
+        assertEquals("a smaller window reading has not caught up", display, Strip.settle(Strip.Bottom(39, false), display))
+        assertEquals("the button bar of the display is kept", Strip.Bottom(126, true), Strip.settle(Strip.Bottom(63, false), Strip.Bottom(126, true)))
+    }
+
+    @Test fun aLargerWindowReadingIsKeptAndTwoEmptyReadingsStayEmpty() {
+        val window = Strip.Bottom(126, true)
+        assertEquals(window, Strip.settle(window, Strip.Bottom(84, false)))
+        assertEquals(window, Strip.settle(window, window))
+        assertEquals(Strip.Bottom.NONE, Strip.settle(Strip.Bottom.NONE, Strip.Bottom.NONE))
+    }
+
     @Test fun touchesBelowTheKeysAreHeldBackThenIgnored() {
         val d = 3f
         val m = Metrics.portrait(d)

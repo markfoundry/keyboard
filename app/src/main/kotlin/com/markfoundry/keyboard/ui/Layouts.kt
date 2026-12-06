@@ -111,6 +111,25 @@ object Strip {
     /** True when the system's buttons take the bottom [tappableBottom] pixels, so the globe needs a band above them. */
     fun buttonBar(tappableBottom: Int, density: Float): Boolean = tappableBottom >= BUTTON_BAR_MIN_DP * density
 
+    /** What the system keeps at the bottom of the screen: the strip's height in px, and whether it is a bar of buttons. */
+    data class Bottom(val strip: Int, val buttons: Boolean) {
+        companion object { val NONE = Bottom(0, false) }
+    }
+
+    /** The bottom from the system's three bottom insets (px): the bar or its gesture zone, whichever is larger, or the full button bar. */
+    fun bottom(nav: Int, gesture: Int, tappable: Int, density: Float): Bottom {
+        val buttons = buttonBar(tappable, density)
+        return Bottom(maxOf(nav, gesture, if (buttons) tappable else 0), buttons)
+    }
+
+    /**
+     * Two readings of the same bar: what the keyboard's own window was handed, and what the system says for the display.
+     * The window's reading can arrive late or empty, and is not asked for again until the keyboard is closed and opened
+     * once more, which left the bottom row under the home bar. A phone's bar is never really missing, so when the two
+     * differ the larger one is right and the smaller has not caught up.
+     */
+    fun settle(window: Bottom, display: Bottom): Bottom = if (display.strip > window.strip) display else window
+
     /** Where a touch at [y] falls against the bottom of the keys ([keysBottom], the keyboard's height without the strip). */
     fun zone(y: Float, keysBottom: Float, slop: Float): Zone = when {
         y < keysBottom -> Zone.KEYS

@@ -21,6 +21,7 @@ import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowInsets
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
@@ -290,22 +291,54 @@ class KeyboardView(context: Context) : View(context) {
             // Gesture navigation can report its bar as hidden, and getInsets() then says 0 while the home bar and the
             // system's hide-keyboard arrow are still drawn over the bottom row. Ignore visibility, and also keep
             // clear of the gesture zone itself.
-            val nav = insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom
-            val gesture = insets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom
-            val tappable = insets.getInsets(WindowInsets.Type.tappableElement()).bottom
-            val buttons = Strip.buttonBar(tappable, density)
-            val bottom = maxOf(nav, gesture, if (buttons) tappable else 0)
-            if (debug) Log.d(TAG, "insets: nav=$nav (visible ${insets.getInsets(WindowInsets.Type.navigationBars()).bottom}) gesture=$gesture tappable=$tappable buttons=$buttons density=$density")
-            if (bottom != navInset || buttons != navButtons) {
-                navInset = bottom
-                navButtons = buttons
-                layoutKeys(width)
-                layerDirty = true
-                requestLayout()
-                invalidate()
-            }
+            windowBottom = bottomOf(insets)
+            if (debug) Log.d(TAG, "insets: nav=${insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom} (visible ${insets.getInsets(WindowInsets.Type.navigationBars()).bottom}) gesture=${insets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom} tappable=${insets.getInsets(WindowInsets.Type.tappableElement()).bottom} strip=${windowBottom.strip} buttons=${windowBottom.buttons} density=$density")
+            applyBottom()
             insets
         }
+    }
+
+    /** What the window last dispatched to this view for the bottom of the screen. */
+    private var windowBottom = Strip.Bottom.NONE
+
+    private fun bottomOf(insets: WindowInsets) = Strip.bottom(
+        nav = insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom,
+        gesture = insets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom,
+        tappable = insets.getInsets(WindowInsets.Type.tappableElement()).bottom,
+        density = density,
+    )
+
+    /** The system's own answer for the display, which does not depend on when this window's insets arrive. */
+    private fun displayBottom(): Strip.Bottom = try {
+        bottomOf(context.getSystemService(WindowManager::class.java).maximumWindowMetrics.windowInsets)
+    } catch (e: Exception) {
+        Strip.Bottom.NONE
+    }
+
+    /** Sizes the strip from the window's reading and the display's, whichever is larger. Numbers only are logged. */
+    private fun applyBottom() {
+        val display = displayBottom()
+        val now = Strip.settle(windowBottom, display)
+        if (now.strip == navInset && now.buttons == navButtons) return
+        Log.i(TAG, "bottom strip $navInset -> ${now.strip} px (window ${windowBottom.strip}, display ${display.strip})")
+        navInset = now.strip
+        navButtons = now.buttons
+        layoutKeys(width)
+        layerDirty = true
+        requestLayout()
+        invalidate()
+    }
+
+    /** Called whenever the keyboard is shown: asks again, now and once more after the window has settled. */
+    fun refreshInsets() {
+        applyBottom()
+        requestApplyInsets()
+        postDelayed({ applyBottom() }, INSET_RECHECK_MS)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        applyBottom()
     }
 
     // ------------------------------------------------------------------ public state setters
@@ -529,7 +562,7 @@ class KeyboardView(context: Context) : View(context) {
     /** A hidden keyboard must never go on deleting, even if the touch that held the key is never ended for us. */
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
-        if (visibility != VISIBLE) { closeClipboard(); dropTouches(); invalidate() }
+        if (visibility != VISIBLE) { closeClipboard(); dropTouches(); invalidate() } else refreshInsets()
     }
 
     /** The phone's country, which decides the endings offered on the dot of a web address. */
@@ -2363,6 +2396,8 @@ class KeyboardView(context: Context) : View(context) {
         /** The space bar's own label; anything else passed to [setSpaceLabel] is a language name shown for a moment. */
         const val SPACE = "space"
         const val TAG = "KB"
+        /** How long after the keyboard is shown the strip is measured once more, in case the window had not settled. */
+        const val INSET_RECHECK_MS = 300L
         const val MAX_POINTERS = 10
         const val MAX_PATH = 256
         const val TRAIL_POINTS = 60

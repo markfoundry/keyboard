@@ -457,6 +457,7 @@ class KeyboardService : InputMethodService() {
             if (!restarting) v.setPage(if (FieldRules.startsOnNumbers(info.inputType)) Page.NUMBERS else Page.LETTERS)
             if (!clips.available()) v.closeClipboard() // a password field, or a phone that locked while the page was open
             v.setReturn(FieldRules.returnLabel(config.action), FieldRules.returnAccent(config.action))
+            v.refreshInsets() // the first show after the process restarted can be handed no bottom inset at all
         }
         applyNavBar()
         if (debuggable) {
@@ -464,6 +465,11 @@ class KeyboardService : InputMethodService() {
                 "initialSel=${info.initialSelStart},${info.initialSelEnd} ic=${currentInputConnection != null} " +
                 "autoCap=${config.autoCap} capSentences=${config.capSentences} shift=${controller.shift}")
         }
+    }
+
+    override fun onWindowShown() {
+        super.onWindowShown()
+        view?.refreshInsets()
     }
 
     override fun onFinishInput() {
