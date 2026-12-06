@@ -192,7 +192,7 @@ ma'am
 o'clock
 ain't
 # names
-Priyanshu
+Nikhil
 Aarav
 Ishaan
 Kavya
@@ -368,7 +368,7 @@ Amazon's
 Netflix's
 Spotify's
 GitHub's
-Priyanshu's
+Nikhil's
 Aarav's
 Siobhan's
 Joaquin's

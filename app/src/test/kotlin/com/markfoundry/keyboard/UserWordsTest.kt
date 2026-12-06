@@ -19,39 +19,39 @@ class UserWordsTest {
     @Test fun aFileThatCannotBeWrittenOrReadIsNotACrash() {
         val nowhere = File(System.getProperty("java.io.tmpdir"), "kb-missing-${System.nanoTime()}/user_words.txt")
         val words = UserWords(nowhere)
-        words.learn("priyanshu", 2)
+        words.learn("nikhil", 2)
         words.save()
         words.clear()
         val dir = File(System.getProperty("java.io.tmpdir"), "kb-dir-${System.nanoTime()}").apply { mkdirs(); deleteOnExit() }
         UserWords(dir).load() // a directory where the file should be
-        assertTrue(UserWords(nowhere).apply { load() }.count("priyanshu") == 0)
+        assertTrue(UserWords(nowhere).apply { load() }.count("nikhil") == 0)
     }
 
     @Test fun wordsAndPairsSurviveASaveAndLoad() {
         val f = tempFile()
         val a = UserWords(f)
-        a.learn("priyanshu", 2)
+        a.learn("nikhil", 2)
         a.learn("zorblax")
-        repeat(3) { a.noteNext("hello", "priyanshu") }
+        repeat(3) { a.noteNext("hello", "nikhil") }
         a.noteNext("see", "you")
         a.save()
         val b = UserWords(f).apply { load() }
-        assertEquals(5, b.count("priyanshu")) // learned twice, then committed three times as a known word
+        assertEquals(5, b.count("nikhil")) // learned twice, then committed three times as a known word
         assertEquals(1, b.count("zorblax"))
-        assertTrue(b.isKnown("priyanshu"))
+        assertTrue(b.isKnown("nikhil"))
         assertFalse(b.isKnown("zorblax"))
-        assertEquals(3, b.pairCount("hello", "priyanshu"))
-        assertEquals(listOf("priyanshu"), b.followers("hello"))
+        assertEquals(3, b.pairCount("hello", "nikhil"))
+        assertEquals(listOf("nikhil"), b.followers("hello"))
         assertEquals(emptyList<String>(), b.followers("see")) // seen once: not yet a pair
-        assertFalse(b.isKnown("hello priyanshu")) // a pair is never a word
-        assertEquals(listOf("priyanshu" to 5), b.withPrefix("pri", 3))
+        assertFalse(b.isKnown("hello nikhil")) // a pair is never a word
+        assertEquals(listOf("nikhil" to 5), b.withPrefix("nik", 3))
     }
 
     @Test fun aFirstVersionFileStillLoads() {
         val f = tempFile()
-        f.writeText("priyanshu\t5\nzorblax\t1\nbad line\nhalf\t\n\tnokey\n")
+        f.writeText("nikhil\t5\nzorblax\t1\nbad line\nhalf\t\n\tnokey\n")
         val w = UserWords(f).apply { load() }
-        assertEquals(5, w.count("priyanshu"))
+        assertEquals(5, w.count("nikhil"))
         assertEquals(1, w.count("zorblax"))
         assertEquals(0, w.count("bad line"))
         assertEquals(1, w.known().size)
@@ -73,13 +73,13 @@ class UserWordsTest {
     @Test fun unusedWordsDecayAndAreForgotten() {
         val w = UserWords(null)
         w.learn("teh", 2)
-        w.learn("priyanshu", 8)
+        w.learn("nikhil", 8)
         w.noteNext("hi", "there"); w.noteNext("hi", "there")
-        fun session(used: Boolean) { if (used) w.noteNext("hi", "priyanshu"); w.noteNext("x", "y"); w.save() }
+        fun session(used: Boolean) { if (used) w.noteNext("hi", "nikhil"); w.noteNext("x", "y"); w.save() }
         repeat(UserWords.DECAY_EVERY) { session(false) }
         assertFalse("one period without use: no longer a word", w.isKnown("teh"))
         assertEquals(1, w.count("teh"))
-        assertEquals(4, w.count("priyanshu"))
+        assertEquals(4, w.count("nikhil"))
         assertEquals(1, w.pairCount("hi", "there"))
         repeat(UserWords.DECAY_EVERY) { session(false) }
         assertEquals(0, w.count("teh"))
@@ -87,7 +87,7 @@ class UserWordsTest {
         assertEquals(0, w.pairCount("hi", "there"))
         // A word in use keeps its count.
         repeat(3 * UserWords.DECAY_EVERY) { session(it % 50 == 0) }
-        assertTrue(w.isKnown("priyanshu"))
+        assertTrue(w.isKnown("nikhil"))
     }
 
     /** The keyboard stops calling learn() once a word is known; committing it is what keeps it alive. */
