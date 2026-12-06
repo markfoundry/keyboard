@@ -273,7 +273,9 @@ pre { margin: 6px 0 0; padding: 12px 14px; overflow-x: auto; border-radius: 12px
     @keyframes sheet-in { from { transform: translate3d(0, 56px, 0) scale(0.955); } }
   }
 }
+html:not(.js) .stage-ctl { display: none; }
 @media (prefers-reduced-motion: reduce) {
+  .stage-ctl { display: none; }
   .demo[data-s] .caret { animation: none; }
   .rail { cursor: auto; }
 }
