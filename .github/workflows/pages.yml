@@ -1,0 +1,52 @@
+name: Pages
+
+# Publishes site/ to GitHub Pages. Runs when the site changes on main, or by hand.
+# Build and deploy are separate jobs: deploying in the same job as the upload can look for the artifact before
+# GitHub lists it ("Found 0 artifact(s)").
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Package the site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/configure-pages@v6.0.0
+      # Pages lets browsers cache every file for 10 minutes. Without a new URL per deploy, a visitor can get the new
+      # page with the old style.css. The placeholder stays "dev" in the repo so a local preview still works.
+      - name: Version the CSS and JS URLs
+        run: |
+          sed "s/?v=dev/?v=${GITHUB_SHA::7}/g" site/index.html > site/index.html.new
+          mv site/index.html.new site/index.html
+          grep -c "?v=${GITHUB_SHA::7}" site/index.html
+      - uses: actions/upload-pages-artifact@v5.0.0
+        with:
+          path: site
+
+  deploy:
+    name: Deploy the site
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5.0.1
