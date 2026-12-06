@@ -104,7 +104,8 @@ class KeyboardService : InputMethodService() {
     private fun runOn(executor: java.util.concurrent.Executor, block: () -> Unit) {
         try {
             executor.execute {
-                try { block() } catch (e: Throwable) { Log.w(TAG, "runOn: ${Thread.currentThread().name}: $e") }
+                // Only the exception's class is logged: its message could quote what was typed.
+                try { block() } catch (e: Throwable) { Log.w(TAG, "runOn: ${Thread.currentThread().name}: ${e.javaClass.simpleName}") }
             }
         } catch (_: RejectedExecutionException) { /* service is shutting down */ }
     }
