@@ -13,33 +13,36 @@ export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 ./gradlew :app:assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew :app:assembleRelease        # shrunk build, app/build/outputs/apk/release/app-release.apk
 ./gradlew :app:assembleRelease -PlauncherIcon=false   # the same, without an app-list icon (see below)
+./gradlew :app:bundleRelease          # the Google Play bundle, app/build/outputs/bundle/release/app-release.aab (see docs/play/RELEASING.md)
 ```
 
 Toolchain matches the other AGP 9 project here: Gradle 9.1.0, AGP 9.0.1, Kotlin 2.3.20, minSdk 30, target 36.
 `local.properties` (not committed) needs `sdk.dir`.
 
-The release APK is about 7.1 MB (7,072,102 bytes with the default icon flag). It was 1.6 MB with English and Hinglish only: the
+The release APK is about 7.1 MB (7,074,506 bytes with the default icon flag), the Play bundle 7.1 MB too. It was 1.6 MB with English and Hinglish only: the
 14 other languages add a word list and a next-word table each.
 
 ### App-list icon
 
 The icon is on by default, so a new user can find the app. `-PlauncherIcon=false` builds without it: the Gradle property sets the
 manifest default of `LauncherAlias`, and Settings then offers a "Show in Apps" switch (it is not offered when the icon is on by
-default). Only `true` and `false` are accepted; anything else stops the build. The flag is for the author's own phone and must not
+default). Only `true` and `false` are accepted; anything else stops the build. `bundleRelease` (the Play build) refuses `false`. The flag is for the author's own phone and must not
 go in `gradle.properties` (`ReleaseHygieneTest` fails if it does). Hiding only works as "never on by default": since Android 10 an
 app that asks for a permission and has a launcher entry that is on by default keeps a plain App Info icon even after the entry is
 switched off at run time.
 
 ### Signing
 
-The release build is signed with the **debug key** unless a `keystore.properties` exists. Keep it that way for now: the
-copy installed on the phone is signed with the debug key, and Android refuses to update an app to a build signed with a
-different key, so switching means uninstalling first, which wipes the learned words and settings.
+The release build, APK and Play bundle, is signed with the **debug key** unless a `keystore.properties` exists, and then
+`assembleRelease` and `bundleRelease` end with a loud warning. Keep it that way for local builds: the copy installed on the phone
+is signed with the debug key, and Android refuses to update an app to a build signed with a different key, so switching means
+uninstalling first, which wipes the learned words and settings. Google Play rejects a debug-signed bundle, so the Play build is
+always made with `keystore.properties` present: see [`docs/play/RELEASING.md`](docs/play/RELEASING.md).
 
 To sign with another key, create `keystore.properties` in the repo root (gitignored, as are `*.keystore` and `*.jks`)
 with four properties: `storeFile` (for example `storeFile=/absolute/path/to/release.keystore`), `storePassword`,
 `keyAlias` and `keyPassword`. `storeFile` may also start with `~/` or be relative to the repo root. If the file exists
-but is incomplete, or the keystore is missing, the build stops with a message instead of silently falling back.
+but is empty or incomplete, or the keystore is missing, the build stops with a message instead of silently falling back.
 
 A copy of the debug keystore is kept outside the repo at `~/markLab/keyboard-signing/debug.keystore` (mode 600), so the
 signing key survives a lost `~/.android`. To build with that copy, point `storeFile` at it and use the standard debug
@@ -144,7 +147,7 @@ typed, a field to try the keyboard, a Tips card, Languages, Look, Feel, Typing, 
 
 ## Testing
 
-- `./gradlew :app:testDebugUnitTest` runs 541 JVM tests. Three skip themselves: the two in `GlideRealSwipeBenchmark` (they need
+- `./gradlew :app:testDebugUnitTest` runs 563 JVM tests. Three skip themselves: the two in `GlideRealSwipeBenchmark` (they need
   `GLIDE_DATASET`, the second also `GLIDE_TUNE`) and `LanguageBenchmark.typoBenchmark` (opt in with `LANGUAGE_BENCH=1`). Tests
   that read the shipped dictionaries and the font run again whenever `src/main/assets` changes.
 - The JVM tests cover the engine, the typing rules in `InputController`, the key layouts of every language, the clipboard
