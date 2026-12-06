@@ -1,0 +1,17 @@
+.top-nav a.gh { display: inline-flex; }
+.doc { max-width: 720px; margin: 8px auto 40px; padding: clamp(20px, 4vw, 40px); background: var(--surface); border-radius: 22px; box-shadow: 0 1px 0 var(--outline), 0 10px 30px -18px var(--shadow); color: var(--ink2); line-height: 1.65; }
+.doc { overflow-wrap: anywhere; }
+.doc h1 { font-weight: 700; font-size: clamp(28px, 5vw, 40px); line-height: 1.1; letter-spacing: -0.02em; color: var(--ink); margin-bottom: 14px; }
+.doc h2 { font-weight: 700; margin-top: 32px; margin-bottom: 8px; font-size: 21px; line-height: 1.25; color: var(--ink); letter-spacing: -0.01em; }
+.doc h3 { font-weight: 700; margin-top: 20px; margin-bottom: 6px; font-size: 17px; color: var(--ink); }
+.doc p { margin-top: 10px; }
+.doc ul, .doc ol { margin: 10px 0 0 1.2em; padding: 0; }
+.doc ul { list-style: disc; }
+.doc ol { list-style: decimal; }
+.doc li { margin-top: 6px; padding-left: 2px; }
+.doc strong { color: var(--ink); }
+.doc code { background: var(--surface2); padding: 1px 6px; border-radius: 6px; }
+.doc table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14.5px; }
+.doc th, .doc td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--outline); vertical-align: top; }
+.doc th { color: var(--ink); }
+body.policy-page { padding-bottom: 0; }
