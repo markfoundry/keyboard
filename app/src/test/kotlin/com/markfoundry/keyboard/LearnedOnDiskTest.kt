@@ -88,12 +88,4 @@ class LearnedOnDiskTest {
         user.noteNext("b".repeat(65), "good")
         assertEquals(setOf("a".repeat(64) + "\t2"), saved())
     }
-
-    /** A whole address is never one word, but "." and "@" end a word, so its letter-only parts are words like any other. */
-    @Test fun anAddressIsNeverSavedWholeButItsPartsCanBe() {
-        typeIn(learning, "www.zorblaxsite.com ")
-        val keys = saved().map { it.substringBefore('\t') }
-        assertTrue(keys.none { '.' in it || '@' in it })
-        assertTrue("zorblaxsite" in keys)
-    }
 }

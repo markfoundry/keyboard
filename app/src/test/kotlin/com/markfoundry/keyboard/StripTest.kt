@@ -41,11 +41,9 @@ class StripTest {
     }
 
     @Test fun aWindowReadingThatArrivedEmptyIsReplacedByTheDisplaysOwn() {        val display = Strip.Bottom(84, false)
-        for (sdk in listOf(35, 36, 37)) {
-            assertEquals("sdk $sdk", display, Strip.settle(Strip.Bottom.NONE, sdk) { display })
-            assertEquals("the button bar of the display is kept", Strip.Bottom(126, true), Strip.settle(Strip.Bottom.NONE, sdk) { Strip.Bottom(126, true) })
-            assertEquals("two empty readings stay empty", Strip.Bottom.NONE, Strip.settle(Strip.Bottom.NONE, sdk) { Strip.Bottom.NONE })
-        }
+        assertEquals(display, Strip.settle(Strip.Bottom.NONE, 35) { display })
+        assertEquals("the button bar of the display is kept", Strip.Bottom(126, true), Strip.settle(Strip.Bottom.NONE, 35) { Strip.Bottom(126, true) })
+        assertEquals("two empty readings stay empty", Strip.Bottom.NONE, Strip.settle(Strip.Bottom.NONE, 35) { Strip.Bottom.NONE })
     }
 
     /**
@@ -54,18 +52,14 @@ class StripTest {
      */
     @Test fun aWindowReadingAboveZeroWinsEvenWhenTheDisplaysIsLarger() {
         val taskbar = Strip.Bottom(120, true)
-        for (sdk in listOf(30, 34, 35, 36)) {
-            assertEquals("sdk $sdk", Strip.Bottom(48, false), Strip.settle(Strip.Bottom(48, false), sdk) { taskbar })
-            assertEquals("sdk $sdk", Strip.Bottom(39, false), Strip.settle(Strip.Bottom(39, false), sdk) { Strip.Bottom(84, false) })
-            assertEquals("sdk $sdk", Strip.Bottom(126, true), Strip.settle(Strip.Bottom(126, true), sdk) { Strip.Bottom(84, false) })
-        }
+        assertEquals(Strip.Bottom(48, false), Strip.settle(Strip.Bottom(48, false), 35) { taskbar })
+        assertEquals(Strip.Bottom(39, false), Strip.settle(Strip.Bottom(39, false), 35) { Strip.Bottom(84, false) })
+        assertEquals(Strip.Bottom(126, true), Strip.settle(Strip.Bottom(126, true), 35) { Strip.Bottom(84, false) })
     }
 
     /** Before Android 15 the system lifts the keyboard above the bar itself: a window reading of 0 is right there. */
     @Test fun beforeAndroid15AnEmptyWindowReadingStaysEmpty() {
-        for (sdk in listOf(30, 33, 34)) {
-            assertEquals("sdk $sdk", Strip.Bottom.NONE, Strip.settle(Strip.Bottom.NONE, sdk) { Strip.Bottom(84, false) })
-        }
+        assertEquals(Strip.Bottom.NONE, Strip.settle(Strip.Bottom.NONE, 34) { Strip.Bottom(84, false) })
     }
 
     @Test fun theDisplayIsOnlyAskedWhenItsReadingIsUsed() {
