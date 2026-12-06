@@ -68,6 +68,10 @@ class FakeEditor : Editor {
         !ready -> if (emptyWhenNotReady) "" else null
         else -> text.substring(maxOf(0, selStart - n), selStart)
     }
+    override fun textAfter(n: Int): String? = when {
+        !ready -> if (emptyWhenNotReady) "" else null
+        else -> text.substring(cursor, minOf(text.length, cursor + n))
+    }
     override fun enter() = commit("\n")
     override fun action(id: Int) { lastAction = id }
     override fun capsMode(): Int {

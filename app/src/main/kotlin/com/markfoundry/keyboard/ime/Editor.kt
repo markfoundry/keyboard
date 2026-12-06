@@ -8,6 +8,8 @@ interface Editor {
     fun backspace()
     /** Up to [n] characters before the cursor, or null when the field could not be read (no connection, or it timed out). */
     fun textBefore(n: Int): String?
+    /** Up to [n] characters after the cursor (after the selection, when there is one), or null when the field could not be read. */
+    fun textAfter(n: Int): String?
     fun enter()
     fun action(id: Int)
     /** Android cap mode flags at the cursor (non-zero means "capitalise the next letter"). */

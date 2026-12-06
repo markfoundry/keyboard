@@ -79,6 +79,14 @@ class InputController(
     private val word = StringBuilder()
     private var prevWord: String? = null
     private var atSentenceStart = false
+    /**
+     * A letter or digit stands right after the cursor: the cursor is inside a word ("hel|lo") or at its start, and
+     * [word] is only the part before it. Replacing that part would cut the word in two, so here nothing is corrected,
+     * replaced or learned, and the bar offers no completions (it stays empty while a word part is being typed; with
+     * nothing typed the next-word guesses stay, since a tap on one only inserts). Read with the word in [resync]; our
+     * own edits never change what follows the cursor, so it holds until the cursor moves.
+     */
+    private var insideWord = false
     /** [shift] is on because auto-capital turned it on, not because the user pressed the key. */
     private var autoShift = false
     /**
@@ -573,6 +581,12 @@ class InputController(
             lastResult = null
             return finishWord(boundary, mayReread = false)
         }
+        if (insideWord) {
+            // Only the first part of a word is before the cursor: it is left exactly as it stands.
+            undo = null
+            if (boundary.isNotEmpty()) commit(boundary)
+            return typed
+        }
         // A trailing apostrophe closes a quote ('yo'): look the word up without it and keep it after the word.
         val core = typed.trimEnd('\'')
         val tail = typed.substring(core.length)
@@ -777,10 +791,18 @@ class InputController(
         word.clear()
         prevWord = null
         atSentenceStart = false
+        insideWord = trackWord && wordFollows()
         if (selActive || !trackWord) return
         val before = readBefore(60)
         // Nothing could be read: only the very start of the field is known to begin a sentence.
         if (before == null) atSentenceStart = cursor == 0 else applyRead(before)
+    }
+
+    /** Whether the cursor has a letter or digit right after it, or an apostrophe inside a word (don|'t). Unknown counts as no. */
+    private fun wordFollows(): Boolean {
+        val after = editor.textAfter(2) ?: return false
+        if (after.isEmpty()) return false
+        return after[0].isLetterOrDigit() || (SmartPunctuation.isApostrophe(after[0]) && after.length > 1 && after[1].isLetterOrDigit())
     }
 
     private fun applyRead(before: String) {
@@ -871,7 +893,9 @@ class InputController(
         val hadWord = word.toString()
         val hadPrev = prevWord
         val hadStart = atSentenceStart
+        val wasInside = insideWord
         applyRead(before)
+        insideWord = wordFollows()
         if (word.toString() != hadWord) {
             autoCapital = false
             undo = null
@@ -879,7 +903,7 @@ class InputController(
             lastResult = null
             refreshShift()
             updateSuggestions()
-        } else if (prevWord != hadPrev || atSentenceStart != hadStart) {
+        } else if (prevWord != hadPrev || atSentenceStart != hadStart || insideWord != wasInside) {
             updateSuggestions()
         }
     }
@@ -928,6 +952,8 @@ class InputController(
         val typed = word.toString()
         // A number or a bare symbol is not a word: there is nothing to suggest, and no reason to show it back in quotes.
         if (typed.isNotEmpty() && typed.none { it.isLetter() }) { clearBar(); return }
+        // Inside a word the bar would complete only the part before the cursor, and a tap would split the word.
+        if (typed.isNotEmpty() && insideWord) { clearBar(); return }
         val prev = prevWord
         val start = atSentenceStart || (autoCapital && typed.isNotEmpty())
         scheduler.background {

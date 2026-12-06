@@ -392,17 +392,17 @@ class ControllerRaceTest {
     }
 
     @Test fun typingOverASelectionRereadsTheWord() {
-        open(plain, "hello world")
+        open(plain, "hello wor ld")
         editor.select(3, 9)
         controller.onUpdateSelection(3, 9)
         sched.settle()
         controller.onText("p")
         echo()
-        assertEquals("helpld", text())
+        assertEquals("help ld", text())
         val picked = ui.bar[1]!!
         assertTrue("the bar is about help, not p: $picked", picked.startsWith("help"))
         controller.onSuggestion(1)
-        assertEquals("$picked ld", text())
+        assertEquals("$picked  ld", text())
     }
 
     @Test fun aRefusedCharacterDoesNotLeaveTheWordOneAhead() {
@@ -425,7 +425,7 @@ class ControllerRaceTest {
     }
 
     @Test fun cursorReportsThatNeverComeDoNotHideALaterCursorMove() {
-        burst("hello")
+        burst("he hello")
         editor.dropUpdates()
         sched.settle()
         now += 1_000
@@ -436,7 +436,7 @@ class ControllerRaceTest {
         val picked = ui.bar[1]!!
         assertNotEquals("the word under the cursor is he", "hello", picked)
         controller.onSuggestion(1)
-        assertEquals("$picked llo", text())
+        assertEquals("$picked  hello", text())
     }
 
     @Test fun mergedCursorReportsAreStillRecognisedAsOurOwn() {
