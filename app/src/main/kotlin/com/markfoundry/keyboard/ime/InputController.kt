@@ -307,9 +307,12 @@ class InputController(
         updateSuggestions()
     }
 
-    /** The app, not a key of ours, emptied the field: the cursor was past the start and is now at it with nothing around it (a sent message). */
+    /**
+     * The app, not a key of ours, emptied the field: the cursor was past the start and is now at it with nothing around
+     * it (a sent message). Reads only where words are tracked, like [resync]; a password field is never looked into.
+     */
     private fun clearedByApp(start: Int, end: Int) =
-        start == 0 && end == 0 && editor.textBefore(1) == "" && editor.textAfter(1) == ""
+        trackWord && start == 0 && end == 0 && editor.textBefore(1) == "" && editor.textAfter(1) == ""
 
     // ------------------------------------------------------------------ keys
 

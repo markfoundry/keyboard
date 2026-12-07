@@ -131,6 +131,37 @@ class LettersAfterSendTest {
         assertEquals(0, ui.lettersAgainCount)
     }
 
+    @Test fun aPasswordFieldIsNeverReadForIt() {
+        open(FieldConfig.PLAIN)
+        type("5")
+        val before = editor.reads
+        appEmptiesField()
+        assertEquals(before, editor.reads)
+        assertEquals(0, ui.lettersAgainCount)
+    }
+
+    @Test fun holdingDeleteDownToNothingKeepsThePage() {
+        for (merged in listOf(false, true)) {
+            open(chat)
+            type("12 34 5")
+            repeat(5) { controller.onDelete(true) } // word mode, as after a long hold
+            assertEquals("", editor.text.toString())
+            if (merged) editor.deliverLast(controller::onUpdateSelection) else editor.deliver(controller::onUpdateSelection)
+        }
+        assertEquals(0, ui.lettersAgainCount)
+    }
+
+    @Test fun aDeleteSwipeThatTakesEverythingKeepsThePage() {
+        open(chat)
+        type("12 34 5")
+        controller.onDeleteReach(3, 0)
+        editor.deliver(controller::onUpdateSelection) // the selection preview
+        controller.onDeleteReachEnd(true)
+        assertEquals("", editor.text.toString())
+        editor.deliver(controller::onUpdateSelection)
+        assertEquals(0, ui.lettersAgainCount)
+    }
+
     @Test fun aNewFieldIsNeverASend() {
         open(chat)
         type("5")
