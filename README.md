@@ -63,7 +63,8 @@ A build signed with the debug key shows `CN=Android Debug`.
 Typing: the language's own letter layout (QWERTY unless a language needs another), numbers, symbols, accents on long-press,
 key preview bubble, shift and caps lock, space-bar trackpad, held delete (by character, then by word), auto-capital,
 double-space full stop, one-handed mode (hold the emoji key). On the numbers and symbols pages a punctuation mark followed by
-space puts the letters back, as on an iPhone; digits and marks like `-`, `/`, `@` and `$` do not.
+space puts the letters back, as on an iPhone; digits and marks like `-`, `/`, `@` and `$` do not. Sending also does it: the send key, or an app that empties the field after
+its own send button.
 Smart text: autocorrect with undo, distance-2 corrections ranked by key proximity, words run together are split,
 next-word suggestions, smart punctuation, text replacement shortcuts, learned words. Smart punctuation turns `--` into an
 em dash and `...` into an ellipsis in every language; the quotes follow the language: curly for English and Hinglish, „German“

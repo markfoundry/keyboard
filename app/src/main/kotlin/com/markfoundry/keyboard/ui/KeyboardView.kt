@@ -355,6 +355,11 @@ class KeyboardView(context: Context) : View(context) {
         rebuild()
     }
 
+    /** The numbers and symbols pages hand the letters back; any other page stays. */
+    fun backToLetters() {
+        if (page == Page.NUMBERS || page == Page.SYMBOLS) setPage(Page.LETTERS)
+    }
+
     fun setKeyConfig(emoji: Boolean, globe: Boolean, mic: Boolean = false) {
         if (mic != showMic) { // only the bar changes, not the keys
             showMic = mic
@@ -1787,7 +1792,7 @@ class KeyboardView(context: Context) : View(context) {
         when (k.kind) {
             KeyKind.CHAR -> typeText(k.label)
             KeyKind.SHIFT -> callbacks?.onShift()
-            KeyKind.SPACE -> { callbacks?.onSpace(); if (letters) setPage(Page.LETTERS) }
+            KeyKind.SPACE -> { callbacks?.onSpace(); if (letters) backToLetters() }
             KeyKind.RETURN -> callbacks?.onReturn()
             KeyKind.GLOBE -> callbacks?.onGlobe()
             KeyKind.EMOJI -> if (searchMode) callbacks?.onEmojiSearch(false) else setPage(Page.EMOJI)

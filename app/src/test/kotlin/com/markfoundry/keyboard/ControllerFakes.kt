@@ -126,6 +126,9 @@ class FakeUi : KeyboardUi {
     var clipIsImage = false
     override fun setClip(label: String?, image: Boolean) { clipShown = label; clipIsImage = image }
 
+    var lettersAgainCount = 0
+    override fun lettersAgain() { lettersAgainCount++ }
+
     var searching = false
     var query = ""
     var matches: List<String> = emptyList()
