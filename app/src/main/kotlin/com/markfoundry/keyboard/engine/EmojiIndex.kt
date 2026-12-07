@@ -17,6 +17,7 @@ class Emoji(
 /** The emoji page's data: eight groups in keyboard order, plus search by name and keyword. */
 class EmojiIndex(val groups: List<List<Emoji>>) {
     private val all = groups.flatten()
+    private val byName: Map<String, Emoji> = HashMap<String, Emoji>().also { m -> for (e in all) m.putIfAbsent(e.nameLower(), e) }
     private val suggestions: Map<String, Emoji> = buildSuggestions()
 
     /**
@@ -34,8 +35,6 @@ class EmojiIndex(val groups: List<List<Emoji>>) {
 
     private fun buildSuggestions(): Map<String, Emoji> {
         val map = HashMap<String, Emoji>()
-        val byName = HashMap<String, Emoji>()
-        for (e in all) byName.putIfAbsent(e.nameLower(), e)
         for ((word, name) in EmojiWords.CURATED) byName[name]?.let { map[word] = it }
         fun plain(w: String) = w.length >= 3 && w.all { it in 'a'..'z' } && w !in EmojiWords.STOP
         // A bare name first ("pizza"), so "dog" is the dog and only then the dog's face; flags come last.
@@ -66,6 +65,25 @@ class EmojiIndex(val groups: List<List<Emoji>>) {
         val singular = q.split(' ').filter { it.isNotEmpty() }.joinToString(" ") { if (it.length > 3 && it.endsWith("s")) it.dropLast(1) else it }
         return if (singular != q) rank(singular, limit) else found
     }
+
+    /** The emoji a finished shortcode ("fire", "thumbs_up", "lol") names exactly: a chat alias or a whole emoji name. */
+    fun exact(raw: String): Emoji? {
+        val q = shortcodeText(raw)
+        return EmojiAliases.NAMES[q]?.let(byName::get) ?: byName[q]
+    }
+
+    /** What a shortcode still being typed (":smi") offers: its exact emoji first, then the usual best matches. */
+    fun shortcode(raw: String, limit: Int): List<Emoji> {
+        val q = shortcodeText(raw)
+        if (q.isEmpty()) return emptyList()
+        val out = ArrayList<Emoji>()
+        exact(q)?.let { out += it }
+        for (e in search(q, limit)) if (out.size < limit && e !in out) out += e
+        return out
+    }
+
+    /** "_" stands for a space in a shortcode (":thumbs_up"). */
+    private fun shortcodeText(raw: String) = raw.lowercase().replace('_', ' ').trim()
 
     private fun rank(q: String, limit: Int): List<Emoji> {
         val tokens = q.split(' ').filter { it.isNotEmpty() }
