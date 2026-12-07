@@ -89,10 +89,13 @@ class EmojiShortcodeTest {
 
     private fun text() = editor.text.toString()
 
+    /** Every slot is a word or empty: no emoji in the bar. */
+    private fun noEmoji() = ui.bar.all { it == null || it.any(Char::isLetter) }
+
     @Test fun theBarShowsTheBestMatchInTheMiddleOnceTwoLettersFollowTheColon() {
         open()
         type(":e")
-        assertTrue("one letter is not a shortcode yet: ${ui.bar.toList()}", ui.bar.none { it == "👀" })
+        assertTrue("one letter is not a shortcode yet: ${ui.bar.toList()}", noEmoji())
         type("yes")
         assertEquals("👀", ui.bar[1])
         assertEquals(":eyes", text())
@@ -255,6 +258,13 @@ class EmojiShortcodeTest {
         assertEquals("👀", ui.bar[1])
         controller.onSuggestion(1)
         assertEquals("👀 ", text())
+    }
+
+    @Test fun aColonAlreadyInTheFieldOpensItWhenTheFieldIsOpened() {
+        editor.text.setLength(0); editor.text.append("so :ey"); editor.cursor = 6
+        controller.startInput(on, 6, 6)
+        type("es")
+        assertEquals("👀", ui.bar[1])
     }
 
     @Test fun theNextShortcodeStartsFresh() {
