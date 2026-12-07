@@ -1,5 +1,7 @@
 package com.markfoundry.keyboard
 
+import com.markfoundry.keyboard.Contrast.over
+import com.markfoundry.keyboard.Contrast.ratio
 import com.markfoundry.keyboard.ui.Theme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -8,14 +10,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ThemeTest {
-    private fun channel(v: Int): Double = (v / 255.0).let { if (it <= 0.03928) it / 12.92 else Math.pow((it + 0.055) / 1.055, 2.4) }
-    private fun luminance(c: Int) = 0.2126 * channel(c shr 16 and 255) + 0.7152 * channel(c shr 8 and 255) + 0.0722 * channel(c and 255)
-    private fun ratio(a: Int, b: Int) = (maxOf(luminance(a), luminance(b)) + 0.05) / (minOf(luminance(a), luminance(b)) + 0.05)
-    /** [fg] drawn at [alpha] over a solid [bg]. */
-    private fun over(fg: Int, alpha: Int, bg: Int): Int = listOf(16, 8, 0).fold(0) { acc, s ->
-        acc or (Math.round((fg shr s and 255) * alpha / 255.0 + (bg shr s and 255) * (1 - alpha / 255.0)).toInt() shl s)
-    }
-
     /** Each look as it shows on a phone in the given mode; Midnight and Paper are tried on the phone mode that disagrees with them. */
     private class Case(val name: String, val preset: Int, val mode: Int, val phoneDark: Boolean) {
         val highContrast get() = preset == Theme.HIGH_CONTRAST

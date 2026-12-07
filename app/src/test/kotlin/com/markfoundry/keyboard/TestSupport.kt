@@ -23,6 +23,17 @@ object Assets {
         ?: error("en_US.next.bin does not match en_US.bin: rerun tools/build_next.py")
 }
 
+/** WCAG 2.x contrast of ARGB colours, as the theme tests and the chip test measure it. */
+object Contrast {
+    private fun channel(v: Int): Double = (v / 255.0).let { if (it <= 0.03928) it / 12.92 else Math.pow((it + 0.055) / 1.055, 2.4) }
+    private fun luminance(c: Int) = 0.2126 * channel(c shr 16 and 255) + 0.7152 * channel(c shr 8 and 255) + 0.0722 * channel(c and 255)
+    fun ratio(a: Int, b: Int) = (maxOf(luminance(a), luminance(b)) + 0.05) / (minOf(luminance(a), luminance(b)) + 0.05)
+    /** [fg] drawn at [alpha] over a solid [bg]. */
+    fun over(fg: Int, alpha: Int, bg: Int): Int = listOf(16, 8, 0).fold(0) { acc, s ->
+        acc or (Math.round((fg shr s and 255) * alpha / 255.0 + (bg shr s and 255) * (1 - alpha / 255.0)).toInt() shl s)
+    }
+}
+
 /** A phone-sized QWERTY (390 units wide, 33 wide keys on a 39 pitch) and finger paths drawn over it. */
 object Qwerty {
     private const val PITCH = 39f
