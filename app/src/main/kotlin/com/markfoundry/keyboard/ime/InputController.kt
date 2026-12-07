@@ -1203,7 +1203,7 @@ class InputController(
      * off, the word is still short, or the field does not show a colon that opens it (10:30, http://x, a:b).
      */
     private fun shortcodeQuery(): String? {
-        if (!colonHint || !field.emojiShortcode || !trackWord || glideActive || glideFix != null || selActive) return null
+        if (!colonHint || !field.emojiShortcode || !trackWord || glideActive || glideFix != null || selActive || insideWord) return null
         val typed = word.toString()
         if (typed.length < SHORTCODE_MIN || !typed.all { it.isLetterOrDigit() || it == '_' }) return null
         val read = readBefore(typed.length + 2) ?: return null
@@ -1246,6 +1246,7 @@ class InputController(
         val code = shortcodeQuery() ?: return false
         val e = emoji()?.exact(code) ?: return false
         pickBarEmoji(e.char, colon = true)
+        ui.lettersAgain() // the colon was typed on the numbers page; the shortcode is done, so the letters come back
         return true
     }
 

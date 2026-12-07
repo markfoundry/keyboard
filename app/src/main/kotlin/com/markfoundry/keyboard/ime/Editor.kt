@@ -32,7 +32,7 @@ interface KeyboardUi {
     fun setClip(label: String?, image: Boolean = false) {}
     /** Emoji search on or off, with what has been typed so far and the matching emoji to show in the bar. */
     fun setEmojiSearch(active: Boolean, query: String, results: List<String>)
-    /** What was typed has been sent (the send key, or the app emptied the field): the numbers and symbols pages give the letters back. */
+    /** Typing is done for now (sent, or a ":fire:" shortcode closed): the numbers and symbols pages give the letters back. */
     fun lettersAgain() {}
 }
 

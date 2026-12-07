@@ -173,6 +173,19 @@ class EmojiShortcodeTest {
         open(); type(":100:"); assertEquals("💯 ", text())
     }
 
+    @Test fun aClosedShortcodeGivesTheLettersBack() {
+        open()
+        type(":fire:")
+        assertEquals("the colon is typed on the numbers page", 1, ui.lettersAgainCount)
+        open()
+        type(":fire")
+        controller.onSuggestion(1)
+        assertEquals("a tap in the bar is typed from the letters page", 1, ui.lettersAgainCount)
+        open()
+        type(":smi:")
+        assertEquals("a colon that closes nothing keeps the page", 1, ui.lettersAgainCount)
+    }
+
     @Test fun aClosingColonAfterAnInexactNameIsJustAColon() {
         open()
         type(":smi:")
@@ -265,6 +278,17 @@ class EmojiShortcodeTest {
         controller.startInput(on, 6, 6)
         type("es")
         assertEquals("👀", ui.bar[1])
+    }
+
+    @Test fun aCursorInsideTheWordMakesNoShortcode() {
+        editor.text.setLength(0); editor.text.append(":fire"); editor.cursor = 3
+        controller.startInput(on, 3, 3) // ":fi|re"
+        assertTrue("nothing offered inside a word: ${ui.bar.toList()}", noEmoji())
+        controller.onSuggestion(1)
+        assertEquals(":fire", text())
+        type(":")
+        assertEquals(":fi:re", text())
+        assertTrue(picked.isEmpty())
     }
 
     @Test fun theNextShortcodeStartsFresh() {
