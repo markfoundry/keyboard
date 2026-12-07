@@ -68,7 +68,7 @@ its own send button.
 Smart text: autocorrect with undo, distance-2 corrections ranked by key proximity, words run together are split,
 next-word suggestions, smart punctuation, text replacement shortcuts, learned words. Smart punctuation turns `--` into an
 em dash and `...` into an ellipsis in every language; the quotes follow the language: curly for English and Hinglish, „German“
-and «French», straight in the other twelve. Emoji suggestions in the bar work in English and Hinglish only.
+and «French», straight in the other twelve. Emoji suggestions in the bar work in English and Hinglish only. Emoji shortcodes work in every language: type a colon and a word (`:eyes`, `:lol`) and the bar shows the best three matches, a tap swaps them in, and `:fire:` types the emoji when the name is exact (a switch in settings).
 Also: glide typing with a live trail, emoji page with search, recents and skin tones, a clipboard history (below), autofill
 chips (below), and layouts that follow the field (email, web address, number, decimal, phone). Nothing leaves the phone.
 

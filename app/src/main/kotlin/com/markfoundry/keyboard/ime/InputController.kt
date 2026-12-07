@@ -124,6 +124,10 @@ class InputController(
     private var verbatimSlot = -1
     /** The bar slot showing an emoji for the word being typed, or -1. Tapping it swaps the word for the emoji. */
     private var emojiSlot = -1
+    /** The bar shows the matches for a shortcode (":smi"): every slot is an emoji, and a tap swaps ":smi" for it. */
+    private var shortcodeShown = false
+    /** A ":" was typed or found just before the word. Only a hint: [shortcodeQuery] looks at the field before it is used. */
+    private var colonHint = false
     private val altSlot = BooleanArray(3)
     // What was just copied, offered in the bar while no word is being typed, until [clipUntil] or until it is pasted.
     private var clip: String? = null
@@ -525,6 +529,7 @@ class InputController(
         needsStartupCheck = false
         if (altSlot[slot]) { replaceGlide(picked); return }
         glideFix = null
+        if (shortcodeShown) { pickBarEmoji(picked, colon = true); return }
         if (slot == emojiSlot) { pickBarEmoji(picked); return }
         val typed = word.toString()
         if (typed.isNotEmpty() && !wordInField(typed)) {
@@ -617,12 +622,18 @@ class InputController(
      * smart punctuation turns it into ([edit]).
      */
     private fun boundary(text: String, smartSpace: Boolean = false, edit: SmartPunctuation.Edit? = null) {
-        if (smartSpace && attachesToGlide(text) && word.isEmpty() && before(1) == " ") deleteBefore(1)
+        // A colon takes the space back from a word (Note: ...), not from an emoji: ":eyes" then ":fire" starts a second shortcode.
+        if (smartSpace && attachesToGlide(text) && word.isEmpty() && before(1) == " " &&
+            (text != ":" || !field.emojiShortcode || before(2).firstOrNull()?.isLetterOrDigit() == true)
+        ) deleteBefore(1)
         if (edit != null && edit.delete > 0) deleteBefore(edit.delete) // "--" and "..." follow no word, so none is pending
+        if (text == ":" && closeShortcode()) return
+        val opens = text == ":" && field.emojiShortcode && word.isEmpty() && colonMayOpen()
         val finished = finishWord(edit?.text ?: text)
         // Undoing an autocorrect wins; otherwise Delete takes the punctuation back to what was typed.
         if (edit != null && undo == null) undo = punctUndo(edit)
         word.clear()
+        colonHint = opens
         keepAsTyped = null
         when {
             text == " " -> if (finished.isNotEmpty()) contextAfter(finished)
@@ -662,8 +673,8 @@ class InputController(
         }
         // Asked again here: an app that puts letters after the cursor without a report (it completes the word itself)
         // is otherwise only noticed once typing pauses.
-        if (insideWord || wordFollows()) {
-            // Only the first part of a word is before the cursor: it is left exactly as it stands.
+        if (insideWord || wordFollows() || shortcodeQuery() != null) {
+            // Only the first part of a word is before the cursor, or the word is a shortcode (":smi"): left exactly as it stands.
             undo = null
             if (boundary.isNotEmpty()) commit(boundary)
             return typed
@@ -870,11 +881,12 @@ class InputController(
     private fun resync() {
         autoCapital = false
         word.clear()
+        colonHint = false
         prevWord = null
         atSentenceStart = false
         insideWord = trackWord && wordFollows()
         if (selActive || !trackWord) return
-        val before = readBefore(60)
+        val before = readBefore(READ_BACK)
         // Nothing could be read: only the very start of the field is known to begin a sentence.
         if (before == null) atSentenceStart = cursor == 0 else applyRead(before)
     }
@@ -896,6 +908,9 @@ class InputController(
         var i = before.length
         while (i > 0 && isWordChar(before, i - 1)) i--
         word.append(SmartPunctuation.straighten(before.substring(i)))
+        // A colon right before the word that opens a shortcode, as when deleting back into ":smi".
+        colonHint = i >= 1 && before[i - 1] == ':' &&
+            (if (i == 1) before.length < READ_BACK else before[i - 2].isWhitespace() || before[i - 2] in OPENERS)
         parseContext(before.substring(0, i))
     }
 
@@ -1033,6 +1048,8 @@ class InputController(
     private fun updateSuggestions() {
         val seq = ++suggestSeq // whatever is still being looked up is out of date from here on
         if (emojiSearch) return
+        val code = shortcodeQuery()
+        if (code != null) { offerShortcode(code, seq); return }
         if (!field.suggest) { clearBar(); return }
         val typed = word.toString()
         // A number or a bare symbol is not a word: there is nothing to suggest, and no reason to show it back in quotes.
@@ -1060,6 +1077,7 @@ class InputController(
         literalLearns = false
         verbatimSlot = -1
         emojiSlot = -1
+        shortcodeShown = false
     }
 
     /** A copied text for the left slot of the bar, as one short line; null when none is on offer right now. */
@@ -1180,6 +1198,57 @@ class InputController(
         ui.setSuggestions(shown(0), shown(1), shown(2), fix != null)
     }
 
+    /**
+     * What follows a colon that opens a shortcode (":smi" gives "smi"), or null when none is being typed: the switch is
+     * off, the word is still short, or the field does not show a colon that opens it (10:30, http://x, a:b).
+     */
+    private fun shortcodeQuery(): String? {
+        if (!colonHint || !field.emojiShortcode || !trackWord || glideActive || glideFix != null || selActive) return null
+        val typed = word.toString()
+        if (typed.length < SHORTCODE_MIN || !typed.all { it.isLetterOrDigit() || it == '_' }) return null
+        val read = readBefore(typed.length + 2) ?: return null
+        val opens = read.endsWith(":$typed") &&
+            (read.length == typed.length + 1 || read[0].isWhitespace() || read[0] in OPENERS)
+        if (!opens) colonHint = false
+        return typed.takeIf { opens }
+    }
+
+    /** A colon about to be typed opens a shortcode at the start of the field, after a space or after an opening bracket. */
+    private fun colonMayOpen(): Boolean {
+        val left = readBefore(1) ?: return false
+        if (left.isEmpty()) return cursor == 0
+        return left[0].isWhitespace() || left[0] in OPENERS
+    }
+
+    /** The bar shows the three best emoji for [code], the best in the middle, in place of the word guesses. */
+    private fun offerShortcode(code: String, seq: Int) {
+        val index = emoji()
+        if (index == null) { clearBar(); return }
+        scheduler.background {
+            if (seq != suggestSeq) return@background
+            val found = index.shortcode(code, SHORTCODE_MATCHES).map { it.char }
+            scheduler.main {
+                if (seq != suggestSeq || emojiSearch || word.toString() != code) return@main
+                if (found.isEmpty()) { clearBar(); return@main }
+                clearSlots()
+                shortcodeShown = true
+                slotTexts[1] = found[0]
+                slotTexts[0] = found.getOrNull(1)
+                slotTexts[2] = found.getOrNull(2)
+                ui.setClip(null)
+                ui.setSuggestions(slotTexts[0], slotTexts[1], slotTexts[2], false)
+            }
+        }
+    }
+
+    /** The closing colon of ":fire:" is typed: when it names an emoji exactly the emoji takes its place. False when not. */
+    private fun closeShortcode(): Boolean {
+        val code = shortcodeQuery() ?: return false
+        val e = emoji()?.exact(code) ?: return false
+        pickBarEmoji(e.char, colon = true)
+        return true
+    }
+
     /** The right slot shows the emoji a typed word names, never over the quoted word or the one space will commit. */
     private fun offerEmoji(typed: String, corrected: String?) {
         // Emoji are found by their English names, so only English typing gets them.
@@ -1190,17 +1259,18 @@ class InputController(
         emojiSlot = 2
     }
 
-    /** The emoji in the bar was tapped: it takes the place of the word, with a space after it. */
-    private fun pickBarEmoji(e: String) {
-        val typed = word.toString()
-        if (typed.isNotEmpty() && !wordInField(typed)) { reread(); return }
+    /** The emoji in the bar was tapped: it takes the place of the word (and the colon of a shortcode), with a space after it. */
+    private fun pickBarEmoji(e: String, colon: Boolean = false) {
+        val replaced = if (colon) ":$word" else word.toString()
+        if (replaced.isNotEmpty() && !wordInField(replaced)) { reread(); return }
         undo = null
         lastKeyWasSpace = false
         editor.batch {
-            if (typed.isNotEmpty()) deleteBefore(typed.length)
+            if (replaced.isNotEmpty()) deleteBefore(replaced.length)
             commit("$e ")
         }
         word.clear()
+        colonHint = false
         prevWord = null
         atSentenceStart = false
         spaceAfterPick = true
@@ -1421,6 +1491,11 @@ class InputController(
         /** The furthest cursor position that is checked by reading everything before it. */
         const val VERIFY_CURSOR_MAX = 4000
         const val CLIP_LABEL_MAX = 60
+        /** How far back the field is read to find the word being typed and what comes before it. */
+        const val READ_BACK = 60
+        /** Letters after a colon before the bar offers emoji for it, and how many it offers. */
+        const val SHORTCODE_MIN = 2
+        const val SHORTCODE_MATCHES = 3
         /** Matches the emoji search keeps; the bar scrolls through them. */
         const val SEARCH_RESULTS = 40
         /** How far back a delete swipe can reach, in characters. */
