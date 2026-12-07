@@ -53,6 +53,8 @@ All of the following is in the app's private storage. Other apps cannot read it,
 
 The keyboard writes a few short lines to the Android system log (the log developers read with debugging tools; ordinary apps cannot read it). Every log call in the source code is limited to technical facts, never what you typed or copied: pixel sizes of the strip under the keys, language identifiers, the names of errors, and short error messages from Android or about the app's own files (for example that a word list could not be read or that voice typing could not start). Developer builds log a few more numbers, such as the field's input type, and the Play build does not.
 
+There is also an optional Diagnostic Log, off by default. If you switch it on in Settings > Privacy, the keyboard writes short event lines to that same system log while it is on: which typing feature acted (for example that the numbers page went back to letters, or that a shortcode found three emoji), counts, lengths, cursor positions and the field's input type. It never writes a letter, a word, an emoji, copied text or the name of the app you are typing in. The lines stay on your phone, in the system log, which only someone connected with USB or wireless debugging can read, and nothing is sent anywhere.
+
 Google may collect crash and ANR (app not responding) reports itself if you chose to share usage and diagnostics data on your phone. That is Google's collection, under Google's policy, and not something this app sends. The developer sees only anonymous crash reports and totals in Google Play Console.
 
 ## Backups

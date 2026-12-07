@@ -82,6 +82,14 @@ them (once a chip is tapped its text is in the field, and is handled like any ot
 one. Settings > Typing > Autofill Suggestions turns it off. Debug builds carry `DebugAutofillService`, a stand-in service for trying
 it (see "Try it on the emulator").
 
+### Diagnostic log
+
+Settings > Privacy > Diagnostic Log (off by default) makes the keyboard write short event lines to the system log, so a change can
+be checked on a real phone: the field that opened (input type, action, which typing aids are on), the numbers page going back to
+letters and why, an app emptying the field, a shortcode's matches, and the autofill chips Android offered. A line holds counts,
+lengths and positions, never a letter, a word, an emoji, copied text or an app name (`TraceTest` scans every `Trace.event` call
+for that). Read them with `adb logcat -d -s KBEvents`. The privacy policy says the same.
+
 ### Languages
 
 16, each offered only when its word list `assets/dict/<id>.bin` is in the build: English, Hinglish (Hindi in Roman letters),
