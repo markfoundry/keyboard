@@ -41,6 +41,9 @@ CLIPBOARD
 - The latest copy can also show at the end of the suggestion bar for two minutes. Hold it to put it away.
 - Both are on by default and each has its own switch. "Clear clipboard history" removes everything, pins included.
 
+AUTOFILL
+- Where your phone's autofill service has something for a field, such as the code from a text message or a saved login, it shows above the keys. Your phone draws it and fills the field; the keyboard never sees what is in it. This needs no extra permission, and it has its own switch in Settings.
+
 LOOK AND FEEL
 - Four looks: Classic (light, dark or follows your phone), Midnight (true black), Paper and High contrast.
 - Six accent colours and five key heights.
@@ -79,6 +82,7 @@ First release.
 | Clipboard: 30 copies, 60 minutes, 20 pins, 2 minute bar | `ClipboardHistory`, `KeyboardService.CLIP_FRESH_MS` |
 | Four looks, six accents, five heights | `Theme`, `HEIGHT_NAMES` in `Prefs.kt` |
 | Emoji suggestions in English and Hinglish only | `README.md` (smart text section) |
+| Autofill chips come from the phone's autofill service; the keyboard cannot read them | `KeyboardService.onInlineSuggestionsResponse`, `res/xml/method.xml` (`supportsInlineSuggestions`) |
 | Only the vibration permission | release APK `aapt2 dump permissions` |
 | Android 11 or newer | `minSdk = 30` |
 | Public source | the repository is public |

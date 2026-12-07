@@ -32,6 +32,7 @@ If the form still shows the data types list after "No", answer **not collected**
 | Data type | Answer | Evidence |
 |---|---|---|
 | Messages (emails, SMS, other in-app messages) | Not collected | Typed text is processed in memory by `InputController`; the only things written to disk are the learned words and pairs, the user's own shortcuts and pinned clips, all in `filesDir` and never sent. |
+| Autofill suggestions (a code from a text message, a saved login) | Not collected | The keyboard only shows chips that the phone's autofill service makes: Android keeps their content from the keyboard, and the service fills the field when one is tapped. `KeyboardService.onInlineSuggestionsResponse` turns each into a view and never reads it. No SMS, notification or accessibility permission is used. |
 | Other user-generated content (what the user types) | Not collected | Same as above. |
 | App activity: app interactions, in-app search history, other user-generated content | Not collected | No logging of interactions, no analytics. |
 | Audio files, voice or sound recordings | Not collected | No `RECORD_AUDIO` permission. The mic key calls `switchInputMethod` to another keyboard's voice subtype (`KeyboardService.startVoice`). |

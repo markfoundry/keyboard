@@ -2,7 +2,7 @@
 
 **App:** Keyboard (Android, package `com.markfoundry.keyboard`)
 **Developer:** Priyanshu Garg
-**Last updated:** 6 December 2026
+**Last updated:** 7 December 2026
 **Contact:** open an issue at <https://github.com/markfoundry/keyboard/issues>
 
 ## The short version
@@ -47,6 +47,7 @@ All of the following is in the app's private storage. Other apps cannot read it,
 - To place that key it checks which other keyboards your phone has turned on. It does not store or send that list.
 - It does not read the screen or other apps, and it is not an accessibility service. It does check whether a screen reader is switched on, so it can describe its keys to it, and whether the phone is locked, so the clipboard list stays hidden then.
 - It does not put anything on the clipboard.
+- Autofill chips. If your phone's autofill service (for example one that offers the code from a text message, or a saved login) has something for the field you are in, the keyboard shows it as a chip above the keys. That service draws the chip and fills the field when you tap it. Android does not let the keyboard read what is in a chip, and the keyboard keeps nothing of it. This needs no permission: the keyboard does not read your text messages or your notifications. The "Autofill Suggestions" switch in Settings turns it off.
 
 ## Diagnostic log lines
 

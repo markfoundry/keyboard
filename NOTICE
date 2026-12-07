@@ -75,3 +75,12 @@ Each source is provided by its authors "as is", without warranties; see its lice
    Licensed under Creative Commons Attribution 2.0 France (CC BY 2.0 FR), https://creativecommons.org/licenses/by/2.0/fr/
    Changes made: only word counts and word-pair counts are kept, as compact binary tables; one sentence in twenty is
    left out of every table so that the dictionaries can be measured on it. No sentences are included in the app.
+
+9. Autofill chip style format
+   app/src/main/kotlin/com/markfoundry/keyboard/ui/ChipStyle.kt writes the nested-bundle format (keys and structure) that
+   androidx.autofill reads to style the inline suggestions an autofill service draws for a keyboard.
+   Copyright (c) The Android Open Source Project
+   Licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0, full text in
+   licenses/Apache-2.0.txt).
+   Changes made: none of the library's code is included; the format was re-implemented without the library, which the app
+   does not depend on.
