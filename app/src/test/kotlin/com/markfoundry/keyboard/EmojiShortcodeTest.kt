@@ -138,7 +138,7 @@ class EmojiShortcodeTest {
     }
 
     @Test fun aColonInsideOtherTextIsNotAShortcode() {
-        for (s in listOf("at 10:30", "a:fire", "http:fire", "Note:eyes", "12:eyes")) {
+        for (s in listOf("at 10:30", "a:fire", "http:fire", "Note:eyes", "12:eyes", "ok,:fire", "wow!:eyes", "a.b:eyes")) {
             open()
             type(s)
             assertTrue("'$s' showed ${ui.bar.toList()}", ui.bar.none { it == "🔥" || it == "👀" })
