@@ -2,6 +2,19 @@
 <!-- Debug builds only: a screen with one text field of each kind, for trying the keyboard's per-field layouts. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
+        <!-- A stand-in for the phone's autofill service, to see the keyboard's chips without a real text message. -->
+        <service
+            android:name=".DebugAutofillService"
+            android:exported="true"
+            android:label="Keyboard debug autofill"
+            android:permission="android.permission.BIND_AUTOFILL_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.autofill.AutofillService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.autofill"
+                android:resource="@xml/debug_autofill" />
+        </service>
         <activity
             android:name=".FieldsDebugActivity"
             android:exported="true"
