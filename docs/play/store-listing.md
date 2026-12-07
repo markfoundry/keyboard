@@ -42,7 +42,7 @@ CLIPBOARD
 - Both are on by default and each has its own switch. "Clear clipboard history" removes everything, pins included.
 
 AUTOFILL
-- Where your phone's autofill service has something for a field, such as the code from a text message or a saved login, it shows above the keys. Your phone draws it and fills the field; the keyboard never sees what is in it. This needs no extra permission, and it has its own switch in Settings.
+- Where your phone's autofill service has something for a field, such as the code from a text message or a saved login, it shows above the keys. Your phone draws it and fills the field; the keyboard cannot read a chip, and once you tap one its text is in the field like anything you type. This needs no extra permission, and it has its own switch in Settings.
 
 LOOK AND FEEL
 - Four looks: Classic (light, dark or follows your phone), Midnight (true black), Paper and High contrast.

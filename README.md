@@ -76,7 +76,7 @@ Where the phone's autofill service has something for the open field (the code fr
 shows it as a chip over the suggestion bar and the service fills the field when it is tapped. The keyboard asks for the chips
 through Android's inline suggestions (`supportsInlineSuggestions`, `KeyboardService.onCreateInlineSuggestionsRequest`), dressed in
 its own look (`ChipStyle`), and Android keeps their content from it, so it needs no SMS or notification permission and cannot read
-them. Whether a chip appears is up to the service: a code from a text message shows only where the phone's autofill service offers
+them (once a chip is tapped its text is in the field, and is handled like any other text there). Whether a chip appears is up to the service: a code from a text message shows only where the phone's autofill service offers
 one. Settings > Typing > Autofill Suggestions turns it off. Debug builds carry `DebugAutofillService`, a stand-in service for trying
 it (see "Try it on the emulator").
 
