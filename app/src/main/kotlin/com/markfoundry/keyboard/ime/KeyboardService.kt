@@ -8,19 +8,25 @@ import android.content.pm.ApplicationInfo
 import android.graphics.Paint
 import android.inputmethodservice.InputMethodService
 import android.net.Uri
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import android.util.Size
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsetsController
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InlineSuggestionsRequest
+import android.view.inputmethod.InlineSuggestionsResponse
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputContentInfo
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
 import android.widget.Toast
+import android.widget.inline.InlineContentView
+import android.widget.inline.InlinePresentationSpec
 import com.markfoundry.keyboard.Prefs
 import com.markfoundry.keyboard.SettingsActivity
 import com.markfoundry.keyboard.engine.ClipboardHistory
@@ -34,8 +40,12 @@ import com.markfoundry.keyboard.engine.NextWords
 import com.markfoundry.keyboard.engine.Suggester
 import com.markfoundry.keyboard.engine.UserWordStore
 import com.markfoundry.keyboard.engine.UserWords
+import com.markfoundry.keyboard.ui.ChipLook
+import com.markfoundry.keyboard.ui.ChipStyle
+import com.markfoundry.keyboard.ui.KeyboardRoot
 import com.markfoundry.keyboard.ui.KeyboardView
 import com.markfoundry.keyboard.ui.Layouts
+import com.markfoundry.keyboard.ui.Metrics
 import com.markfoundry.keyboard.ui.Page
 import com.markfoundry.keyboard.ui.Theme
 import java.io.File
@@ -57,7 +67,13 @@ class KeyboardService : InputMethodService() {
     private var replacementsVersion = -1
     private lateinit var controller: InputController
     private val editor = IcEditor()
-    private var view: KeyboardView? = null
+    private val view: KeyboardView? get() = root?.keyboard
+    /** The keyboard with the autofill chips over its bar; this is what the phone is given. */
+    private var root: KeyboardRoot? = null
+    private val chipBatches = ChipBatches<InlineContentView>()
+    private var chipBatch = 0
+    /** Gives up on the answer in flight when its chips take too long. */
+    private val expireChips = Runnable { if (chipBatches.expire(chipBatch)) dropChips() }
     @Volatile private var emojiIndex: EmojiIndex? = null
     private var whitelist: Map<String, String>? = null // loader thread only
     /** The field being typed into, as last decided, and what it said about itself, so a settings change can decide again. */
@@ -225,6 +241,7 @@ class KeyboardService : InputMethodService() {
         applyLanguages()
         consumeClipRequest()
         if (!prefs.clipboardHistory) clips.historyOff()
+        if (!prefs.autofill) dropChips()
         val v = view
         if (v != null) {
             v.setLook(prefs.themePreset, prefs.theme, prefs.accent, prefs.heightScale)
@@ -350,10 +367,12 @@ class KeyboardService : InputMethodService() {
         }
     }
 
+    private fun currentTheme() = Theme.forConfig(resources.configuration, prefs.themePreset, prefs.theme, prefs.accent)
+
     /** Light or dark buttons in the navigation bar under the keys, following the keyboard's theme, not the app's. */
     private fun applyNavBar() {
         val controller = window?.window?.insetsController ?: return
-        val dark = Theme.forConfig(resources.configuration, prefs.themePreset, prefs.theme, prefs.accent).dark
+        val dark = currentTheme().dark
         val light = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
         controller.setSystemBarsAppearance(if (dark) 0 else light, light)
     }
@@ -416,9 +435,76 @@ class KeyboardService : InputMethodService() {
         emojiIndex?.let { v.setEmojiData(it, recentEmoji()) }
         v.setLanguage(engines.language, prefs.languages.size > 1)
         v.clipboardHost = clips
-        view = v
+        val r = KeyboardRoot(this, v)
+        root = r
         controller.onNewView()
-        return v
+        return r
+    }
+
+    // ------------------------------------------------------------------ autofill chips
+
+    /**
+     * The phone's autofill service (a code from a text message, a saved login) may offer chips for the field, and the keyboard
+     * is where they show. It asks for them in this keyboard's look; the service draws them and fills the field itself when one
+     * is tapped, so the keyboard never sees what is in them. Nothing is asked for with the setting off.
+     */
+    override fun onCreateInlineSuggestionsRequest(uiExtras: Bundle): InlineSuggestionsRequest? {
+        if (!prefs.autofill) return null
+        return try {
+            val dm = resources.displayMetrics
+            val portraitBar = Metrics.portrait(dm.density).barH
+            val bar = view?.barHeightPx()?.takeIf { it > 0 }?.toFloat() ?: portraitBar
+            val style = ChipStyle.styles(ChipLook.of(currentTheme(), dm.density, ChipLook.heightFor(bar, dm.density)), this)
+            // The limits are the biggest a chip can be, not the bar's as it is now: the bar may be another size (a pad, a phone on its
+            // side) by the time the chips are made, and a size outside the limits throws. Each chip is made then, within them.
+            val spec = InlinePresentationSpec.Builder(Size(0, 0), Size(dm.widthPixels, ChipLook.heightFor(portraitBar, dm.density)))
+                .setStyle(style).build()
+            InlineSuggestionsRequest.Builder(listOf(spec)).setMaxSuggestionCount(ChipLook.MAX_CHIPS).build()
+        } catch (e: Exception) { // never at the cost of the keyboard: no chips, and typing goes on
+            Log.w(TAG, "onCreateInlineSuggestionsRequest: ${e.javaClass.simpleName}")
+            null
+        }
+    }
+
+    /**
+     * The chips the service made: each is turned into a view, and once all of this answer's are ready they replace the ones on
+     * show. An answer with no chips, or one whose chips cannot be made, takes the old ones away.
+     */
+    override fun onInlineSuggestionsResponse(response: InlineSuggestionsResponse): Boolean {
+        val root = root
+        val list = response.inlineSuggestions.take(ChipLook.MAX_CHIPS)
+        if (root == null || !prefs.autofill || list.isEmpty()) { dropChips(); return false }
+        return try {
+            val id = chipBatches.start(list.size)
+            chipBatch = id
+            val size = Size(root.chipWidth(list.size), root.chipHeight())
+            list.forEachIndexed { i, suggestion -> suggestion.inflate(this, size, mainExecutor) { chipMade(id, i, it) } }
+            mainHandler.removeCallbacks(expireChips)
+            mainHandler.postDelayed(expireChips, CHIP_INFLATE_MS)
+            true
+        } catch (e: Exception) { // an exception here would end the keyboard's process
+            Log.w(TAG, "onInlineSuggestionsResponse: ${e.javaClass.simpleName}")
+            dropChips()
+            false
+        }
+    }
+
+    /** Chip number [i] of answer [id] is made ([chip] is null when it could not be); the answer shows once all of its chips are. */
+    private fun chipMade(id: Int, i: Int, chip: InlineContentView?) {
+        try {
+            val chips = chipBatches.arrive(id, i, chip) ?: return
+            if (chips.isEmpty()) dropChips() else root?.show(chips)
+        } catch (e: Exception) {
+            Log.w(TAG, "chipMade: ${e.javaClass.simpleName}")
+            dropChips()
+        }
+    }
+
+    /** Takes the chips away and gives up on any still being made: a field was left, the setting went off, or the service has none. */
+    private fun dropChips() {
+        mainHandler.removeCallbacks(expireChips)
+        chipBatches.cancel()
+        root?.clear()
     }
 
     private fun showPicker() {
@@ -476,6 +562,7 @@ class KeyboardService : InputMethodService() {
     override fun onFinishInput() {
         super.onFinishInput()
         inputOpen = false
+        dropChips() // a restart of the same field does not come through here, so the chips stay for it
         controller.finishInput()
     }
 
@@ -495,6 +582,8 @@ class KeyboardService : InputMethodService() {
     override fun onEvaluateFullscreenMode() = false
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(expireChips)
+        chipBatches.cancel() // a chip still being made is then dropped when it arrives
         clipboard?.removePrimaryClipChangedListener(clipListener)
         prefs.stopListening(prefsListener)
         worker.shutdown()
@@ -557,6 +646,8 @@ class KeyboardService : InputMethodService() {
         const val TAG = "KB"
         const val MAX_RECENTS = 30
         const val SPACE_LABEL_MS = 1500L
+        /** How long the autofill service has to make its chips before the answer is given up. */
+        const val CHIP_INFLATE_MS = 2000L
         /** How long a copy is offered, and how far a clock that disagrees with the copy's time is forgiven. */
         const val CLIP_FRESH_MS = 2 * 60_000L
         const val CLIP_SKEW_MS = 60_000L

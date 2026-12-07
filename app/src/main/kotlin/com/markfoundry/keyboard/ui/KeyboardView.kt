@@ -160,6 +160,13 @@ class KeyboardView(context: Context) : View(context) {
     private var clipLabel: String? = null
     /** The offered copy is a picture (a screenshot), not text. */
     private var clipImage = false
+    /** The phone's autofill service has chips on offer (a code from a text message, a login); they are views laid over the bar, see [KeyboardRoot]. */
+    private var autofillOffered = false
+    /** Whether the chips covered the bar when [onBarChanged] was last told. */
+    private var autofillCover = false
+    /** Told (on the main thread) when the chips start or stop covering the bar, or the bar moves, so the chips can follow. */
+    var onBarChanged: (() -> Unit)? = null
+    private val notifyBar = Runnable { onBarChanged?.invoke() }
     private var pendingRecents: List<String>? = null
 
     // ---- metrics ----
@@ -371,6 +378,30 @@ class KeyboardView(context: Context) : View(context) {
         clipImage = image
         invalidate()
         nodesChanged()
+    }
+
+    /** Chips from the autofill service are on show (or gone): the bar gives up its words and its pill while they cover it. */
+    fun setAutofillOffered(on: Boolean) {
+        if (on == autofillOffered) return
+        autofillOffered = on
+        invalidate()
+    }
+
+    /** Whether the chips lie over the bar right now: they are on offer and the bar can hold them. */
+    val autofillCovers get() = autofillOffered && barCanChips
+
+    /** The bar, in this view's pixels: where the chips go, which on a pad is the part left of the return key. */
+    fun barLeftPx() = kbLeft.toInt()
+    fun chipsWidthPx() = if (keySet.pad) barReturnLeft().toInt().coerceAtLeast(0) else kbW.toInt()
+    fun barHeightPx() = m.barH.toInt()
+
+    /** Every change of page, field or size ends in a draw, so the chips are told there when they start or stop covering the bar. */
+    private fun syncAutofillCover() {
+        val covers = autofillCovers
+        if (covers == autofillCover) return
+        autofillCover = covers
+        nodesChanged()
+        post(notifyBar)
     }
 
     /** The keys this field gets: email and web addresses change the bottom row, numbers and phones get a pad. */
@@ -636,15 +667,19 @@ class KeyboardView(context: Context) : View(context) {
         grid.layout(kbW, gridTop, gridBottom)
         clipPage.layout(kbW, m.barH, gridBottom)
         clipPainter.forget()
+        if (autofillOffered) post(notifyBar) // one-handed, a new size: the chips follow the bar
     }
 
     /**
      * The key nearest to the touch in the row it is in. Gaps and screen edges belong to the closest key, but the
      * system's zone under the bottom row does not: a home swipe starting there must not press anything.
      */
+    /** On a pad the bar holds the return key at its right end: where its touch zone begins. */
+    private fun barReturnLeft() = barReturn.x - m.hGap
+
     private fun keyAt(x: Float, y: Float): Key? {
         if (rows.isEmpty()) return null
-        if (keySet.pad && y < m.barH) return if (x >= barReturn.x - m.hGap) barReturn else null
+        if (keySet.pad && y < m.barH) return if (x >= barReturnLeft()) barReturn else null
         if (Strip.zone(y, m.totalHeight, dp(Strip.SLOP_DP)) == Strip.Zone.OUTSIDE) return null
         return Layouts.hitKey(rows, m, x, y, keySet.pad || page == Page.CLIPBOARD) // the gap between ABC and delete is no key
     }
@@ -726,6 +761,8 @@ class KeyboardView(context: Context) : View(context) {
     // ---- bar ----
 
     private fun drawBar(c: Canvas) {
+        syncAutofillCover()
+        if (autofillCovers) return // the chips are views over the bar, which is left bare for them
         when {
             searchMode -> drawSearchBar(c)
             keySet.pad -> {}
@@ -793,8 +830,8 @@ class KeyboardView(context: Context) : View(context) {
      * (or a picture glyph for a screenshot) and the first line of the text.
      */
     private fun drawClipPill(c: Canvas, label: String, slotW: Float) {
-        rect.set(slotW * 2 + dp(4f), dp(7f), slotW * 3 - dp(4f), m.barH - dp(7f))
-        fill.color = pillFill(170, barPressed == BAR_CLIP)
+        rect.set(slotW * 2 + dp(4f), dp(ChipLook.PILL_MARGIN_DP), slotW * 3 - dp(4f), m.barH - dp(ChipLook.PILL_MARGIN_DP))
+        fill.color = pillFill(ChipLook.FILL_ALPHA, barPressed == BAR_CLIP)
         c.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, fill)
         val gx = rect.left + dp(16f)
         val cy = m.barH / 2f
@@ -911,6 +948,7 @@ class KeyboardView(context: Context) : View(context) {
     private fun maxSearchScroll() = (searchResults.size * searchCell() - (kbW - resultsLeft() - dp(4f))).coerceAtLeast(0f)
 
     private fun barTargetAt(x: Float): Int = when {
+        autofillCovers -> -1
         searchMode -> {
             val right = searchPillRight()
             val rx = resultsLeft()
@@ -2202,7 +2240,12 @@ class KeyboardView(context: Context) : View(context) {
         return super.performAccessibilityAction(action, args)
     }
 
-    private val barShowsSuggestions get() = !searchMode && !keySet.pad && !scrollPage && !languagePill
+    /** The bar is where word suggestions go: not on a pad, the emoji or clipboard page, in a search, or under the language pill. */
+    private val barCanSuggest get() = barCanChips && !keySet.pad
+    /** Autofill chips may sit on the bar there and also on a pad (a code is nearly always typed on one), beside the return key. */
+    private val barCanChips get() = !searchMode && !scrollPage && !languagePill
+    /** ... and nothing lies over it: while autofill chips are on offer the bar offers no words, draws none and touches none. */
+    private val barShowsSuggestions get() = barCanSuggest && !autofillOffered
 
     /** The node at (x, y) in the keys' frame, or [View.NO_ID]. */
     private fun nodeAt(x: Float, y: Float): Int {
