@@ -595,7 +595,7 @@ class KeyboardService : InputMethodService() {
     private fun typingPrefs() = TypingPrefs(
         suggestions = prefs.suggestions, autocorrect = prefs.autocorrect, autoCap = prefs.autoCap, doubleSpace = prefs.doubleSpace,
         smartPunct = prefs.smartPunct, capsLock = prefs.capsLock, glide = prefs.glide, glideDeleteByWord = prefs.glideDeleteByWord,
-        emojiSuggest = prefs.emojiSuggest,
+        emojiSuggest = prefs.emojiSuggest, emojiShortcode = prefs.emojiShortcode,
     )
 
     // ------------------------------------------------------------------ the text field

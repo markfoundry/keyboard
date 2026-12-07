@@ -32,7 +32,7 @@ interface KeyboardUi {
     fun setClip(label: String?, image: Boolean = false) {}
     /** Emoji search on or off, with what has been typed so far and the matching emoji to show in the bar. */
     fun setEmojiSearch(active: Boolean, query: String, results: List<String>)
-    /** What was typed has been sent (the send key, or the app emptied the field): the numbers and symbols pages give the letters back. */
+    /** Typing is done for now (sent, or a ":fire:" shortcode closed): the numbers and symbols pages give the letters back. */
     fun lettersAgain() {}
 }
 
@@ -74,6 +74,8 @@ data class FieldConfig(
     val clipboard: Boolean = false,
     /** The bar offers an emoji for the word being typed ("pizza", "love"). */
     val emojiSuggest: Boolean = false,
+    /** ":" and a word (":fire") shows matching emoji in the bar, and ":fire:" types the emoji. */
+    val emojiShortcode: Boolean = false,
     /** A password field: the clipboard history is not offered here. */
     val password: Boolean = false,
 ) {
