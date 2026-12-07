@@ -118,6 +118,11 @@ class SettingsActivity : Activity() {
                 prefs.autofill,
             ) { prefs.autofill = it },
             toggle("Emoji Suggestions", "Offer an emoji for the word you are typing, like pizza or love.", prefs.emojiSuggest) { prefs.emojiSuggest = it },
+            toggle(
+                "Emoji Shortcodes",
+                "Type a colon and a word, like :fire or :lol, to find an emoji above the keys. :fire: types it. Works while Predictive or Auto-Correction is on.",
+                prefs.emojiShortcode,
+            ) { prefs.emojiShortcode = it },
             toggle("Smart Punctuation", "Curly quotes, -- to a long dash and ... to an ellipsis.", prefs.smartPunct) { prefs.smartPunct = it },
             toggle("Enable Caps Lock", "Double-tap shift to type in capitals.", prefs.capsLock) { prefs.capsLock = it },
             toggle("Slide to Type", "Slide from letter to letter to type a word.", prefs.glide) { prefs.glide = it },

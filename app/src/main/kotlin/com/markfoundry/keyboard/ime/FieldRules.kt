@@ -16,6 +16,7 @@ class TypingPrefs(
     val glide: Boolean = true,
     val glideDeleteByWord: Boolean = true,
     val emojiSuggest: Boolean = true,
+    val emojiShortcode: Boolean = true,
     val clipboard: Boolean = true,
 )
 
@@ -70,6 +71,8 @@ object FieldRules {
             textReplace = smart,
             remember = !password && !noLearning,
             emojiSuggest = prefs.emojiSuggest && prefs.suggestions && smart && !noLearning,
+            // Typing ":" is a request, so a field that only says "no suggestions" (a chat box) still gets it.
+            emojiShortcode = prefs.emojiShortcode && isText && !password && !plainEntry,
             clipboard = prefs.clipboard && !password,
             password = password,
         )

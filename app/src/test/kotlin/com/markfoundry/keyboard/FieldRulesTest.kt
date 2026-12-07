@@ -172,6 +172,21 @@ class FieldRulesTest {
         }
     }
 
+    @Test fun emojiShortcodesWorkInTextFieldsEvenWhenTheyAskForNoSuggestions() {
+        for (type in listOf(TYPE_CLASS_TEXT, noSuggestionsInput, instagramMessage, TYPE_CLASS_TEXT or TYPE_TEXT_FLAG_MULTI_LINE)) {
+            assertTrue("shortcodes in 0x${type.toString(16)}", config(type).emojiShortcode)
+        }
+        assertFalse("the setting wins", config(TYPE_CLASS_TEXT, p = TypingPrefs(emojiShortcode = false)).emojiShortcode)
+    }
+
+    @Test fun emojiShortcodesAreNeverOfferedWhereTheTextIsNotProse() {
+        for (type in listOf(
+            TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_PASSWORD, TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            TYPE_CLASS_NUMBER or TYPE_NUMBER_VARIATION_PASSWORD, addressBar, urlBox, TYPE_CLASS_NUMBER, TYPE_CLASS_PHONE,
+            TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+        )) assertFalse("no shortcodes in 0x${type.toString(16)}", config(type).emojiShortcode)
+    }
+
     @Test fun noBarWhereTheTypedTextIsNotWords() {
         for (type in listOf(webEmailBox, TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_EMAIL_ADDRESS, 0xe1, 0x81, 0x91, TYPE_CLASS_NUMBER, TYPE_CLASS_PHONE, 0)) {
             assertFalse("no bar in 0x${type.toString(16)}", config(type).suggest)

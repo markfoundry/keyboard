@@ -68,6 +68,10 @@ class Prefs(context: Context) {
     var emojiSuggest: Boolean
         get() = sp.getBoolean(EMOJI_SUGGEST, true)
         set(v) = sp.edit().putBoolean(EMOJI_SUGGEST, v).apply()
+    /** ":" and a word (":fire") shows matching emoji in the bar. */
+    var emojiShortcode: Boolean
+        get() = sp.getBoolean(EMOJI_SHORTCODE, true)
+        set(v) = sp.edit().putBoolean(EMOJI_SHORTCODE, v).apply()
     /** A copied text shows in the bar for a short while, ready to paste. */
     var clipboard: Boolean
         get() = sp.getBoolean(CLIPBOARD, true)
@@ -224,6 +228,7 @@ class Prefs(context: Context) {
         const val GLIDE_DELETE_WORD = "glide_delete_word"
         const val PREVIEW = "preview"
         const val EMOJI_SUGGEST = "emoji_suggest"
+        const val EMOJI_SHORTCODE = "emoji_shortcode"
         const val CLIPBOARD = "clipboard"
         const val CLIPBOARD_HISTORY = "clipboard_history"
         const val CLEAR_CLIPBOARD = "clear_clipboard"
