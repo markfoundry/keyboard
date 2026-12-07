@@ -142,6 +142,7 @@ class KeyboardService : InputMethodService() {
             view?.setEmojiSearch(active, query, results)
         }
         override fun setClip(label: String?, image: Boolean) { view?.setClip(label, image) }
+        override fun lettersAgain() { view?.backToLetters() }
     }
 
     override fun onCreate() {

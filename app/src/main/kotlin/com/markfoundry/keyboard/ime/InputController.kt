@@ -194,6 +194,7 @@ class InputController(
         expected.clear()
         selReported = false
         reachOn = false
+        val hadText = restarting && cursor > 0
         cursor = if (selStart >= 0 && selEnd >= 0) selStart else -1
         this.selStart = minOf(selStart, selEnd)
         selActive = selStart >= 0 && selEnd >= 0 && selStart != selEnd
@@ -205,6 +206,7 @@ class InputController(
         if (!(restarting && (shift == Shift.LOCK || shiftHeld)) && !tapped) setShift(Shift.OFF)
         tappedShiftKept = tapped
         resync()
+        if (hadText && clearedByApp(selStart, selEnd)) ui.lettersAgain()
         if (!tapped) refreshShift()
         updateSuggestions()
         // The app's text connection may not be ready yet when a field opens (seen on Samsung / Android 17), in which
@@ -291,6 +293,7 @@ class InputController(
         }
         needsStartupCheck = false
         expected.clear()
+        val hadText = cursor > 0
         cursor = newStart
         selStart = minOf(newStart, newEnd)
         selActive = newStart != newEnd
@@ -299,9 +302,17 @@ class InputController(
         lastKeyWasSpace = false
         spaceAfterPick = false
         resync()
+        if (hadText && clearedByApp(newStart, newEnd)) ui.lettersAgain()
         refreshShift()
         updateSuggestions()
     }
+
+    /**
+     * The app, not a key of ours, emptied the field: the cursor was past the start and is now at it with nothing around
+     * it (a sent message). Reads only where words are tracked, like [resync]; a password field is never looked into.
+     */
+    private fun clearedByApp(start: Int, end: Int) =
+        trackWord && start == 0 && end == 0 && editor.textBefore(1) == "" && editor.textAfter(1) == ""
 
     // ------------------------------------------------------------------ keys
 
@@ -383,8 +394,10 @@ class InputController(
         finishWord("")
         undo = null
         word.clear()
-        if (field.action != 0) editor.action(field.action)
-        else {
+        if (field.action != 0) {
+            editor.action(field.action)
+            ui.lettersAgain()
+        } else {
             editor.enter()
             if (cursor >= 0) own((if (selActive) selStart else cursor) + 1)
         }

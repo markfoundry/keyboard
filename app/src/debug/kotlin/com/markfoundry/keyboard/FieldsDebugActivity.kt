@@ -1,5 +1,6 @@
 package com.markfoundry.keyboard
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
@@ -7,6 +8,7 @@ import android.text.InputType
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -39,6 +41,7 @@ class FieldsDebugActivity : Activity() {
     private val fields = HashMap<String, EditText>()
     private var pending: EditText? = null
 
+    @SuppressLint("SetTextI18n") // debug screen, English only
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val d = resources.displayMetrics.density
@@ -46,6 +49,11 @@ class FieldsDebugActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding((16 * d).toInt(), (16 * d).toInt(), (16 * d).toInt(), (16 * d).toInt())
         }
+        root.addView(Button(this).apply {
+            isFocusable = false
+            text = "send (empties the text field)"
+            setOnClickListener { fields["text"]?.setText("") }
+        })
         for (s in specs) {
             root.addView(TextView(this).apply { text = s.name })
             val field = EditText(this).apply {

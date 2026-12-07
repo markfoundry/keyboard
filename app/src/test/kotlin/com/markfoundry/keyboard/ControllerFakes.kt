@@ -66,13 +66,21 @@ class FakeEditor : Editor {
         else if (cursor > 0) { text.deleteCharAt(cursor - 1); cursor--; report() }
     }
 
-    override fun textBefore(n: Int): String? = when {
-        !ready -> if (emptyWhenNotReady) "" else null
-        else -> text.substring(maxOf(0, selStart - n), selStart)
+    /** How many times the controller read the field. */
+    var reads = 0
+    override fun textBefore(n: Int): String? {
+        reads++
+        return when {
+            !ready -> if (emptyWhenNotReady) "" else null
+            else -> text.substring(maxOf(0, selStart - n), selStart)
+        }
     }
-    override fun textAfter(n: Int): String? = when {
-        !ready -> if (emptyWhenNotReady) "" else null
-        else -> text.substring(cursor, minOf(text.length, cursor + n))
+    override fun textAfter(n: Int): String? {
+        reads++
+        return when {
+            !ready -> if (emptyWhenNotReady) "" else null
+            else -> text.substring(cursor, minOf(text.length, cursor + n))
+        }
     }
     override fun enter() = commit("\n")
     override fun action(id: Int) { lastAction = id }
@@ -125,6 +133,9 @@ class FakeUi : KeyboardUi {
     var clipShown: String? = null
     var clipIsImage = false
     override fun setClip(label: String?, image: Boolean) { clipShown = label; clipIsImage = image }
+
+    var lettersAgainCount = 0
+    override fun lettersAgain() { lettersAgainCount++ }
 
     var searching = false
     var query = ""
