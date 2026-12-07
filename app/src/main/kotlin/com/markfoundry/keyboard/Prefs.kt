@@ -37,6 +37,10 @@ class Prefs(context: Context) {
     var suggestions: Boolean
         get() = sp.getBoolean(SUGGESTIONS, true)
         set(v) = sp.edit().putBoolean(SUGGESTIONS, v).apply()
+    /** Show the chips the phone's autofill service offers (a code from a text message, a login) at the top of the keyboard. */
+    var autofill: Boolean
+        get() = sp.getBoolean(AUTOFILL, true)
+        set(v) = sp.edit().putBoolean(AUTOFILL, v).apply()
     var autocorrect: Boolean
         get() = sp.getBoolean(AUTOCORRECT, true)
         set(v) = sp.edit().putBoolean(AUTOCORRECT, v).apply()
@@ -210,6 +214,7 @@ class Prefs(context: Context) {
         const val HAPTIC_LEVEL = "haptic_level"
         const val SOUND = "sound"
         const val SUGGESTIONS = "suggestions"
+        const val AUTOFILL = "autofill"
         const val AUTOCORRECT = "autocorrect"
         const val AUTOCAP = "autocap"
         const val DOUBLE_SPACE = "double_space"

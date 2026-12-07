@@ -112,6 +112,11 @@ class SettingsActivity : Activity() {
             toggle("Auto-Capitalization", "Capital letter at the start of a sentence.", prefs.autoCap) { prefs.autoCap = it },
             toggle("Auto-Correction", "Fix typos when you press space.", prefs.autocorrect) { prefs.autocorrect = it },
             toggle("Predictive", "Show words above the keys.", prefs.suggestions) { prefs.suggestions = it },
+            toggle(
+                "Autofill Suggestions",
+                "Show what your phone's autofill offers for a field, such as a code from a text message, above the keys. Your phone draws it and fills the field; this keyboard cannot read a chip. Off, your phone shows these in its own pop-up by the field.",
+                prefs.autofill,
+            ) { prefs.autofill = it },
             toggle("Emoji Suggestions", "Offer an emoji for the word you are typing, like pizza or love.", prefs.emojiSuggest) { prefs.emojiSuggest = it },
             toggle("Smart Punctuation", "Curly quotes, -- to a long dash and ... to an ellipsis.", prefs.smartPunct) { prefs.smartPunct = it },
             toggle("Enable Caps Lock", "Double-tap shift to type in capitals.", prefs.capsLock) { prefs.capsLock = it },

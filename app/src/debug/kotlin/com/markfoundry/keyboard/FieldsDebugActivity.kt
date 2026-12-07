@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.text.InputType
+import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -16,7 +17,7 @@ import android.widget.TextView
  * `am start -n com.markfoundry.keyboard/.FieldsDebugActivity --es focus url` to land in a field with the keyboard up.
  */
 class FieldsDebugActivity : Activity() {
-    private class Spec(val name: String, val type: Int, val options: Int = 0)
+    private class Spec(val name: String, val type: Int, val options: Int = 0, val hint: String? = null)
 
     private val specs = listOf(
         Spec("text", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE),
@@ -31,6 +32,9 @@ class FieldsDebugActivity : Activity() {
         Spec("search", InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_SEARCH),
         Spec("send", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, EditorInfo.IME_ACTION_SEND),
         Spec("next", InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_NEXT),
+        // With DebugAutofillService selected, these two are offered chips: a code from a text message, and two saved logins.
+        Spec("otp", InputType.TYPE_CLASS_NUMBER, EditorInfo.IME_ACTION_DONE, "smsOTPCode"),
+        Spec("login", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, EditorInfo.IME_ACTION_NEXT, View.AUTOFILL_HINT_USERNAME),
     )
     private val fields = HashMap<String, EditText>()
     private var pending: EditText? = null
@@ -49,6 +53,7 @@ class FieldsDebugActivity : Activity() {
                 imeOptions = s.options
                 hint = s.name
                 contentDescription = s.name
+                s.hint?.let { setAutofillHints(it) }
             }
             fields[s.name] = field
             root.addView(field)

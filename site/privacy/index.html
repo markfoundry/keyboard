@@ -23,7 +23,7 @@
 <h1>Privacy policy</h1>
 <p><strong>App:</strong> Keyboard (Android, package <code>com.markfoundry.keyboard</code>)<br />
 <strong>Developer:</strong> Priyanshu Garg<br />
-<strong>Last updated:</strong> 6 December 2026<br />
+<strong>Last updated:</strong> 7 December 2026<br />
 <strong>Contact:</strong> open an issue at <a href="https://github.com/markfoundry/keyboard/issues">https://github.com/markfoundry/keyboard/issues</a></p>
 <h2 id="the-short-version">The short version</h2>
 <ul>
@@ -67,6 +67,7 @@
 <li>To place that key it checks which other keyboards your phone has turned on. It does not store or send that list.</li>
 <li>It does not read the screen or other apps, and it is not an accessibility service. It does check whether a screen reader is switched on, so it can describe its keys to it, and whether the phone is locked, so the clipboard list stays hidden then.</li>
 <li>It does not put anything on the clipboard.</li>
+<li>Autofill chips. If your phone's autofill service (for example one that offers the code from a text message, or a saved login) has something for the field you are in, the keyboard shows it as a chip above the keys. That service draws the chip and fills the field when you tap it. Android does not let the keyboard read what is in a chip. Once you tap one, its text is in the field like anything you type: the keyboard keeps no copy of it, but it treats it as any other text near the cursor, so it can read the few characters around the cursor and, in a field where it learns words, a word made only of letters may be learned if you type next to it. This needs no permission: the keyboard does not read your text messages or your notifications. The "Autofill Suggestions" switch in Settings turns it off.</li>
 </ul>
 <h2 id="diagnostic-log-lines">Diagnostic log lines</h2>
 <p>The keyboard writes a few short lines to the Android system log (the log developers read with debugging tools; ordinary apps cannot read it). Every log call in the source code is limited to technical facts, never what you typed or copied: pixel sizes of the strip under the keys, language identifiers, the names of errors, and short error messages from Android or about the app's own files (for example that a word list could not be read or that voice typing could not start). Developer builds log a few more numbers, such as the field's input type, and the Play build does not.</p>

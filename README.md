@@ -67,8 +67,18 @@ Smart text: autocorrect with undo, distance-2 corrections ranked by key proximit
 next-word suggestions, smart punctuation, text replacement shortcuts, learned words. Smart punctuation turns `--` into an
 em dash and `...` into an ellipsis in every language; the quotes follow the language: curly for English and Hinglish, „German“
 and «French», straight in the other twelve. Emoji suggestions in the bar work in English and Hinglish only.
-Also: glide typing with a live trail, emoji page with search, recents and skin tones, a clipboard history (below), and layouts
-that follow the field (email, web address, number, decimal, phone). Nothing leaves the phone.
+Also: glide typing with a live trail, emoji page with search, recents and skin tones, a clipboard history (below), autofill
+chips (below), and layouts that follow the field (email, web address, number, decimal, phone). Nothing leaves the phone.
+
+### Autofill chips
+
+Where the phone's autofill service has something for the open field (the code from a text message, a saved login), the keyboard
+shows it as a chip over the suggestion bar and the service fills the field when it is tapped. The keyboard asks for the chips
+through Android's inline suggestions (`supportsInlineSuggestions`, `KeyboardService.onCreateInlineSuggestionsRequest`), dressed in
+its own look (`ChipStyle`), and Android keeps their content from it, so it needs no SMS or notification permission and cannot read
+them (once a chip is tapped its text is in the field, and is handled like any other text there). Whether a chip appears is up to the service: a code from a text message shows only where the phone's autofill service offers
+one. Settings > Typing > Autofill Suggestions turns it off. Debug builds carry `DebugAutofillService`, a stand-in service for trying
+it (see "Try it on the emulator").
 
 ### Languages
 
@@ -138,8 +148,8 @@ typed, a field to try the keyboard, a Tips card, Languages, Look, Feel, Typing, 
 
 | Path | What |
 |---|---|
-| `app/.../ui/` | `KeyboardView` (draws everything, tracks fingers), layouts, `Theme` (four looks, six accents, plain colour data) and `Swatches` (the picker's tiles), `ClipboardPage` and `ClipboardPainter`, emoji grid, fonts, key clicks and haptics |
-| `app/.../ime/` | `InputController` (all typing rules, unit-tested), `KeyboardService` (Android glue), `LanguageEngines` (one word engine per language, two held at most), `OtherWords` (the word lists of the other languages switched on), `ClipboardCoordinator` (what is recorded and shown), field rules, smart punctuation, text replacements |
+| `app/.../ui/` | `KeyboardView` (draws everything, tracks fingers), `KeyboardRoot` (lays the autofill chips over the bar) and `ChipStyle` (their look), layouts, `Theme` (four looks, six accents, plain colour data) and `Swatches` (the picker's tiles), `ClipboardPage` and `ClipboardPainter`, emoji grid, fonts, key clicks and haptics |
+| `app/.../ime/` | `InputController` (all typing rules, unit-tested), `KeyboardService` (Android glue), `LanguageEngines` (one word engine per language, two held at most), `OtherWords` (the word lists of the other languages switched on), `ClipboardCoordinator` (what is recorded and shown), `ChipBatches` (which autofill answer may reach the bar), field rules, smart punctuation, text replacements |
 | `app/.../engine/` | `Dictionary`, `Suggester` (+ `DeleteIndex`, `TypingCost`), `NextWords`, `GlideMatcher`, `EmojiIndex`, `UserWords`, `Language` (the 16 languages and the rules for choosing them), `LetterLayout` (the key layouts), `ClipboardHistory` (clips, pins, expiry) |
 | `app/.../SettingsActivity.kt`, `Prefs.kt`, `SettingsInfo.kt`, `SetupSteps.kt` | the settings screen (plain framework views), the preferences it shares with the keyboard, and the set-up, tips, About and icon-switch rules as plain functions |
 | `app/src/main/assets/` | dictionaries (`dict/<id>.bin` and `<id>.next.bin` per language), emoji names (`emoji/`), the Inter subset (`fonts/`, see its `README.txt` to regenerate) |
@@ -236,3 +246,17 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell ime enable com.markfoundry.keyboard/.ime.KeyboardService
 adb shell ime set com.markfoundry.keyboard/.ime.KeyboardService
 ```
+
+Autofill chips need an autofill service that offers something. The debug build has a stand-in, `DebugAutofillService`: it offers a
+code "From Messages" to the `otp` field of `FieldsDebugActivity` and two saved logins to its `login` field.
+
+```sh
+adb shell settings put secure autofill_service com.markfoundry.keyboard/.DebugAutofillService
+adb shell am start -n com.markfoundry.keyboard/.FieldsDebugActivity --es focus text    # opens the keyboard
+adb shell am start -n com.markfoundry.keyboard/.FieldsDebugActivity --es focus otp     # a chip on the number pad; "login" gives two
+```
+
+Open some other field first: Android asks a keyboard for chips as a field takes focus, and one that is still starting misses the
+request. Do not reinstall the app between the two steps, and do not `force-stop` it (the phone then falls back to its own
+keyboard: run `ime set` again). If chips stop appearing after the keyboard crashed, the system's chip renderer can be left stuck:
+`adb shell am force-stop com.google.android.ext.services`, wait a few seconds and try again.
