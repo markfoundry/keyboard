@@ -100,8 +100,8 @@ class TraceTest {
 
     /** Every value a trace line may show: a count, a length, a position, a flag or the name of a page. Typed text is never one. */
     private val allowed = Regex(
-        """.*\.(size|length)|chip != null|e != null|cleared|colon|end|hadText|i|id|page|prefs\.autofill|reason|restarting|selEnd|selStart|slot|""" +
-            """source|start|trackWord|config\.(action|autocorrect|emojiShortcode|emojiSuggest|glide|password|suggest)|""" +
+        """.*\.(size|length)|chip != null|e != null|cleared|colon|end|hadText|i|id|prefs\.autofill|reason|restarting|selEnd|selStart|slot|""" +
+            """source|start|trackWord|if \(page == Page\.NUMBERS\) "numbers" else "symbols"|config\.(action|autocorrect|emojiShortcode|emojiSuggest|glide|password|suggest)|""" +
             """info\.initialSel(Start|End)|Integer\.toHexString\(info\.(imeOptions|inputType)\)""",
     )
 

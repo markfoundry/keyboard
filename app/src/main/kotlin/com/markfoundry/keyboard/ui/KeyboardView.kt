@@ -366,7 +366,7 @@ class KeyboardView(context: Context) : View(context) {
     /** The numbers and symbols pages hand the letters back; any other page stays. */
     fun backToLetters() {
         if (page == Page.NUMBERS || page == Page.SYMBOLS) {
-            Trace.event { "page $page -> LETTERS" }
+            Trace.event { "page ${if (page == Page.NUMBERS) "numbers" else "symbols"} -> letters" }
             setPage(Page.LETTERS)
         }
     }
