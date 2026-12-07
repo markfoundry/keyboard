@@ -112,6 +112,7 @@ class KeyboardView(context: Context) : View(context) {
     /** The colours in use right now, after the user's theme setting and the phone's dark mode: true when dark. */
     val darkTheme: Boolean get() = theme.dark
     private var page = Page.LETTERS
+    private val pageReturn = PageReturn()
     private var showEmoji = true
     private var showGlobe = false
     private var keySet = KeySet.TEXT
@@ -347,6 +348,7 @@ class KeyboardView(context: Context) : View(context) {
         pendingRecents?.let { grid.setRecents(it); pendingRecents = null }
         if (p != Page.CLIPBOARD) forgetClips()
         page = p
+        pageReturn.reset()
         searchMode = false
         searchQuery = ""
         searchResults = emptyList()
@@ -1780,10 +1782,12 @@ class KeyboardView(context: Context) : View(context) {
 
     /** What a key does when it is let go. Delete is the exception: it acts as it goes down (see [downEffects]). */
     private fun perform(k: Key) {
+        val letters = k.kind == KeyKind.SPACE && pageReturn.space()
+        if (k.kind != KeyKind.CHAR && k.kind != KeyKind.SPACE) pageReturn.reset()
         when (k.kind) {
             KeyKind.CHAR -> typeText(k.label)
             KeyKind.SHIFT -> callbacks?.onShift()
-            KeyKind.SPACE -> callbacks?.onSpace()
+            KeyKind.SPACE -> { callbacks?.onSpace(); if (letters) setPage(Page.LETTERS) }
             KeyKind.RETURN -> callbacks?.onReturn()
             KeyKind.GLOBE -> callbacks?.onGlobe()
             KeyKind.EMOJI -> if (searchMode) callbacks?.onEmojiSearch(false) else setPage(Page.EMOJI)
@@ -1800,6 +1804,7 @@ class KeyboardView(context: Context) : View(context) {
             callbacks?.onShiftHold(true)
         }
         callbacks?.onText(s)
+        if (page == Page.NUMBERS || page == Page.SYMBOLS) pageReturn.typed(s)
     }
 
     /**
@@ -2101,7 +2106,7 @@ class KeyboardView(context: Context) : View(context) {
         if (!p.active || k.kind != KeyKind.DELETE) return
         if (!p.downDone) downEffects(p, k)
         p.deleteCount++
-        callbacks?.onDelete(p.deleteCount > WORD_DELETE_AFTER)
+        deleteKey(p.deleteCount > WORD_DELETE_AFTER)
         val delay = if (p.deleteCount > WORD_DELETE_AFTER) 120L else maxOf(35L, 70L - p.deleteCount * 2L)
         handler.postDelayed(p.repeatRun, delay)
     }
@@ -2110,7 +2115,12 @@ class KeyboardView(context: Context) : View(context) {
     private fun downEffects(p: Ptr, k: Key) {
         p.downDone = true
         feedback(k)
-        if (k.kind == KeyKind.DELETE) callbacks?.onDelete(false)
+        if (k.kind == KeyKind.DELETE) deleteKey(false)
+    }
+
+    private fun deleteKey(byWord: Boolean) {
+        pageReturn.reset()
+        callbacks?.onDelete(byWord)
     }
 
     private fun feedback(k: Key) {
@@ -2356,7 +2366,7 @@ class KeyboardView(context: Context) : View(context) {
         when {
             k != null -> {
                 feedback(k)
-                if (k.kind == KeyKind.DELETE) callbacks?.onDelete(false) else perform(k)
+                if (k.kind == KeyKind.DELETE) deleteKey(false) else perform(k)
             }
             KeyA11y.isSuggestion(id) -> {
                 val slot = id - KeyA11y.SUGGESTION0
