@@ -1,5 +1,6 @@
 package com.markfoundry.keyboard.ime
 
+import com.markfoundry.keyboard.Trace
 import com.markfoundry.keyboard.engine.EmojiIndex
 import com.markfoundry.keyboard.engine.GlideGeometry
 import com.markfoundry.keyboard.engine.GlideMatcher
@@ -210,7 +211,8 @@ class InputController(
         if (!(restarting && (shift == Shift.LOCK || shiftHeld)) && !tapped) setShift(Shift.OFF)
         tappedShiftKept = tapped
         resync()
-        if (hadText && clearedByApp(selStart, selEnd)) ui.lettersAgain()
+        Trace.event { "startInput restarting=$restarting hadText=$hadText sel=$selStart,$selEnd track=$trackWord" }
+        if (hadText && clearedByApp(selStart, selEnd, "restart")) lettersAgain("app emptied the field (restart)")
         if (!tapped) refreshShift()
         updateSuggestions()
         // The app's text connection may not be ready yet when a field opens (seen on Samsung / Android 17), in which
@@ -306,7 +308,7 @@ class InputController(
         lastKeyWasSpace = false
         spaceAfterPick = false
         resync()
-        if (hadText && clearedByApp(newStart, newEnd)) ui.lettersAgain()
+        if (hadText && clearedByApp(newStart, newEnd, "update")) lettersAgain("app emptied the field (update)")
         refreshShift()
         updateSuggestions()
     }
@@ -315,8 +317,16 @@ class InputController(
      * The app, not a key of ours, emptied the field: the cursor was past the start and is now at it with nothing around
      * it (a sent message). Reads only where words are tracked, like [resync]; a password field is never looked into.
      */
-    private fun clearedByApp(start: Int, end: Int) =
-        trackWord && start == 0 && end == 0 && editor.textBefore(1) == "" && editor.textAfter(1) == ""
+    private fun clearedByApp(start: Int, end: Int, source: String): Boolean {
+        val cleared = trackWord && start == 0 && end == 0 && editor.textBefore(1) == "" && editor.textAfter(1) == ""
+        Trace.event { "app-clear check source=$source sel=$start,$end track=$trackWord cleared=$cleared" }
+        return cleared
+    }
+
+    private fun lettersAgain(reason: String) {
+        Trace.event { "letters again: $reason" }
+        ui.lettersAgain()
+    }
 
     // ------------------------------------------------------------------ keys
 
@@ -400,7 +410,7 @@ class InputController(
         word.clear()
         if (field.action != 0) {
             editor.action(field.action)
-            ui.lettersAgain()
+            lettersAgain("action key ${field.action}")
         } else {
             editor.enter()
             if (cursor >= 0) own((if (selActive) selStart else cursor) + 1)
@@ -529,7 +539,11 @@ class InputController(
         needsStartupCheck = false
         if (altSlot[slot]) { replaceGlide(picked); return }
         glideFix = null
-        if (shortcodeShown) { pickBarEmoji(picked, colon = true); return }
+        if (shortcodeShown) {
+            Trace.event { "shortcode tap slot=$slot length=${word.length}" }
+            pickBarEmoji(picked, colon = true)
+            return
+        }
         if (slot == emojiSlot) { pickBarEmoji(picked); return }
         val typed = word.toString()
         if (typed.isNotEmpty() && !wordInField(typed)) {
@@ -1229,6 +1243,7 @@ class InputController(
             val found = index.shortcode(code, SHORTCODE_MATCHES).map { it.char }
             scheduler.main {
                 if (seq != suggestSeq || emojiSearch || word.toString() != code) return@main
+                Trace.event { "shortcode offered matches=${found.size} length=${code.length}" }
                 if (found.isEmpty()) { clearBar(); return@main }
                 clearSlots()
                 shortcodeShown = true
@@ -1244,9 +1259,11 @@ class InputController(
     /** The closing colon of ":fire:" is typed: when it names an emoji exactly the emoji takes its place. False when not. */
     private fun closeShortcode(): Boolean {
         val code = shortcodeQuery() ?: return false
-        val e = emoji()?.exact(code) ?: return false
+        val e = emoji()?.exact(code)
+        Trace.event { "shortcode closing colon length=${code.length} exact=${e != null}" }
+        if (e == null) return false
         pickBarEmoji(e.char, colon = true)
-        ui.lettersAgain() // the colon was typed on the numbers page; the shortcode is done, so the letters come back
+        lettersAgain("shortcode closed") // the colon was typed on the numbers page; the shortcode is done, so the letters come back
         return true
     }
 
@@ -1263,7 +1280,11 @@ class InputController(
     /** The emoji in the bar was tapped: it takes the place of the word (and the colon of a shortcode), with a space after it. */
     private fun pickBarEmoji(e: String, colon: Boolean = false) {
         val replaced = if (colon) ":$word" else word.toString()
-        if (replaced.isNotEmpty() && !wordInField(replaced)) { reread(); return }
+        if (replaced.isNotEmpty() && !wordInField(replaced)) {
+            Trace.event { "bar emoji tap ignored: the word is not before the cursor any more (shortcode=$colon)" }
+            reread()
+            return
+        }
         undo = null
         lastKeyWasSpace = false
         editor.batch {

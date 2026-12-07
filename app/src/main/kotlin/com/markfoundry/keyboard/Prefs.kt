@@ -68,6 +68,10 @@ class Prefs(context: Context) {
     var emojiSuggest: Boolean
         get() = sp.getBoolean(EMOJI_SUGGEST, true)
         set(v) = sp.edit().putBoolean(EMOJI_SUGGEST, v).apply()
+    /** Short event lines (which feature acted, counts, never typed text) go to the system log for a developer to read. */
+    var diagnostics: Boolean
+        get() = sp.getBoolean(DIAGNOSTICS, false)
+        set(v) = sp.edit().putBoolean(DIAGNOSTICS, v).apply()
     /** ":" and a word (":fire") shows matching emoji in the bar. */
     var emojiShortcode: Boolean
         get() = sp.getBoolean(EMOJI_SHORTCODE, true)
@@ -229,6 +233,7 @@ class Prefs(context: Context) {
         const val PREVIEW = "preview"
         const val EMOJI_SUGGEST = "emoji_suggest"
         const val EMOJI_SHORTCODE = "emoji_shortcode"
+        const val DIAGNOSTICS = "diagnostic_log"
         const val CLIPBOARD = "clipboard"
         const val CLIPBOARD_HISTORY = "clipboard_history"
         const val CLEAR_CLIPBOARD = "clear_clipboard"
