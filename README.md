@@ -106,11 +106,11 @@ Norwegian) and Spanish with ñ. Email and web address fields always get plain En
 Hold the emoji key, slide to the clipboard cell and let go. The list holds up to 30 copies for 60 minutes, newest first, with up
 to 20 pinned clips on top that do not expire. A copy of text already in the list moves it to the top (dedupe); a copy of over
 5,000 characters is not kept. Tap a row to paste it, tap its pin to pin or unpin it, or delete it with its button or a swipe to
-the left. TalkBack gets a "Clipboard" action on the emoji key. The separate "Clipboard in the Bar" pill (the latest copy, for two
-minutes) has its own switch.
+the left. TalkBack gets a "Clipboard" action on the emoji key. The separate "Clipboard in the Bar" offer (the latest copy, for two
+minutes) has its own switch. It is drawn as iOS draws a suggestion: a flat cell in the right-most slot, "From clipboard" over the text, between hairlines.
 
-On a number pad, which has no bar, an ordinary copy that is only a 4 to 8 digit code is offered beside the return key, drawn as iOS draws a code (a flat cell, "From clipboard" over the digits). A one-time code is the one sensitive copy the bar offers. When an app marks a copy sensitive (a message's "Copy code" does) and
-the whole copy is 4 to 8 digits, the bar shows a "Paste code" pill for two minutes. On the number pad it is that same flat cell beside the return key.
+On a number pad, which has no bar, an ordinary copy that is only a 4 to 8 digit code is offered over the middle key column, in that same flat cell, with the digits grouped (481 516). A one-time code is the one sensitive copy the bar offers. When an app marks a copy sensitive (a message's "Copy code" does) and
+the whole copy is 4 to 8 digits, the bar shows "Paste code" in that cell for two minutes, on the number pad too.
 The digits are never drawn, recorded or logged, and a sensitive copy that is not a code is dropped unseen. It has its own
 switch, Settings > Clipboard > Paste Code Button (with it off a sensitive copy is not looked at at all), and is not offered in
 a text password field.
