@@ -198,8 +198,8 @@ class KeyboardView(context: Context) : View(context) {
     private val bubbleText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(34f) }
     private val altText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(25f) }
     private val altSmallText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(18f) }
-    /** The pad's action word, over the third key column. */
-    private val actionText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(17.5f) }
+    /** The pad's action word, set against the right edge of the strip. */
+    private val actionText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT; textSize = dp(17.5f) }
     private val icon = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; strokeWidth = dp(1.7f); strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
     }
@@ -670,7 +670,7 @@ class KeyboardView(context: Context) : View(context) {
         if (glideGeo.layout !== layout) glideGeo = GlideGeometry(layout)
         if (page == Page.LETTERS && !keySet.pad) Layouts.fillGlideGeometry(rows, glideGeo) else glideGeo.valid = false
         if (keySet.pad) {
-            // The action is a flat word over the third key column, as the Done of an iOS toolbar is, not a slab of colour.
+            // The action is a flat word, as the Done of an iOS toolbar is, not a slab of colour; the third key column is its zone.
             val col3 = rows.firstOrNull()?.takeIf { it.size == 3 }?.get(2)
             if (col3 != null) {
                 barReturn.x = col3.x
@@ -724,7 +724,8 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     /**
-     * A pad's action (done, next, go, search, send) as a word over the third key column. Its colour says whether it
+     * A pad's action (done, next, go, search, send) as a word at the right end of the strip, as an iOS toolbar's Done is.
+     * Its touch zone is the third key column. Its colour says whether it
      * finishes ([returnAccent]) or only moves on. Pressed, it gets the bar's soft highlight, whose top-right corner
      * follows the panel's own curve.
      */
@@ -740,7 +741,7 @@ class KeyboardView(context: Context) : View(context) {
         }
         actionText.color = if (returnAccent) theme.accentInk else theme.text
         actionText.isFakeBoldText = returnAccent
-        drawCentered(c, returnLabel.replaceFirstChar { it.uppercase() }, barReturn.x + barReturn.w / 2f, m.barH / 2f, actionText)
+        drawCentered(c, returnLabel.replaceFirstChar { it.uppercase() }, kbW - dp(ACTION_INSET_DP), m.barH / 2f, actionText)
     }
 
     private fun drawStatic(c: Canvas) {
@@ -2559,6 +2560,8 @@ class KeyboardView(context: Context) : View(context) {
         const val BAR_MIC = 13
         /** The radius of the panel's two top corners. */
         const val PANEL_CORNER_DP = 20f
+        /** How far the pad's action word sits in from the right edge. */
+        const val ACTION_INSET_DP = 16f
         /** Width of the microphone's place at the right end of the suggestion bar. */
         const val MIC_BAR_DP = 48f
         const val BAR_RESULT0 = 20
