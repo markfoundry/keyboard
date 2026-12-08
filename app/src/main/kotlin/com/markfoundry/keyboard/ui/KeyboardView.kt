@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
 import android.graphics.Rect
 import android.graphics.RectF
 import android.os.Bundle
@@ -175,6 +176,8 @@ class KeyboardView(context: Context) : View(context) {
     private fun dp(v: Float) = v * density
     private var m = Metrics.portrait(density)
     private val radius = dp(5.5f)
+    private val panel = Path()
+    private val panelRadii = dp(PANEL_CORNER_DP).let { floatArrayOf(it, it, it, it, 0f, 0f, 0f, 0f) }
     private val shadowDy = dp(1.1f)
     private val gridTop get() = m.emojiTop(density)
     private val gridBottom get() = m.emojiBottom(density)
@@ -712,7 +715,12 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     private fun drawStatic(c: Canvas) {
-        c.drawColor(theme.background)
+        // The backdrop is a panel with rounded top corners; what is outside them stays clear, so the app shows through.
+        c.drawColor(0, PorterDuff.Mode.CLEAR)
+        panel.rewind()
+        panel.addRoundRect(0f, 0f, c.width.toFloat(), c.height.toFloat(), panelRadii, Path.Direction.CW)
+        fill.color = theme.background
+        c.drawPath(panel, fill)
         c.save()
         c.translate(kbLeft, 0f)
         for (row in rows) for (k in row) if (k.kind != KeyKind.SPACER) drawKey(c, k, false)
@@ -2520,6 +2528,8 @@ class KeyboardView(context: Context) : View(context) {
         const val BAR_CLOSE = 11
         const val BAR_CLIP = 12
         const val BAR_MIC = 13
+        /** The radius of the panel's two top corners. */
+        const val PANEL_CORNER_DP = 20f
         /** Width of the microphone's place at the right end of the suggestion bar. */
         const val MIC_BAR_DP = 48f
         const val BAR_RESULT0 = 20
