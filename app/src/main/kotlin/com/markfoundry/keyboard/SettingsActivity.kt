@@ -531,6 +531,11 @@ class SettingsActivity : Activity() {
     private fun clipboardSection(): View = card(
         toggle("Clipboard in the Bar", "Show what you just copied (text, or a screenshot where the app takes images) at the right end of the bar for 2 minutes. Hold it to put it away. Passwords and anything an app marks sensitive are never shown.", prefs.clipboard) { prefs.clipboard = it },
         toggle(
+            "Paste Code Button",
+            "When an app copies a one-time code and marks it sensitive, show a Paste code button in the bar for 2 minutes. The code is never shown, saved or listed in the history. It works with Clipboard in the Bar off, but not in a text password field.",
+            prefs.codeChip,
+        ) { prefs.codeChip = it },
+        toggle(
             "Clipboard History",
             "Keep what you copy for an hour, in memory only, and list it under the emoji key, where a clip can be pinned. Pinned clips are saved on this phone until you unpin them. " +
                 "Nothing is recorded while you type in a password or incognito field or when an app marks the copy sensitive, and the list stays hidden while the phone is locked.",

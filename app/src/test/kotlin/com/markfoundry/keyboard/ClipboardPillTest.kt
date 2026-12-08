@@ -23,7 +23,7 @@ class ClipboardPillTest {
     private val controller = InputController(
         editor, ui, { suggester }, { GlideMatcher(Assets.dict, Assets.next) }, { null }, user, sync, { now }, TextReplacements(null),
     )
-    private val on = FieldConfig(suggest = true, learn = true, autoCap = false, autocorrect = true, doubleSpace = true, action = 0, clipboard = true)
+    private val on = FieldConfig(suggest = true, learn = true, autoCap = false, autocorrect = true, doubleSpace = true, action = 0, clipboard = true, codeChip = true)
 
     private fun open(config: FieldConfig = on) {
         editor.text.setLength(0); editor.cursor = 0
@@ -133,6 +133,86 @@ class ClipboardPillTest {
         controller.setClip("secret", 60_000)
         assertNull(ui.clipShown)
         assertFalse(controller.onPaste())
+    }
+
+    // ---- a one-time code an app copied as sensitive: "Paste code", never the digits
+
+    @Test fun aCodeIsOfferedAsPasteCodeAndTheDigitsAreNotShown() {
+        open()
+        controller.setClip("481516", 60_000, code = true)
+        assertEquals("Paste code", ui.clipShown)
+        assertTrue(ui.clipIsCode)
+        type("a")
+        controller.onDelete(false)
+        controller.onUpdateSelection(editor.cursor, editor.cursor)
+        val everything = ui.history.flatten() + ui.clipShown
+        assertTrue("the digits stay off the bar: $everything", everything.none { it?.contains("481516") == true })
+    }
+
+    @Test fun tappingPasteCodeTypesTheDigitsAndTakesTheOfferAway() {
+        open()
+        type("code ")
+        controller.setClip("481516", 60_000, code = true)
+        assertTrue(controller.onPaste())
+        assertEquals("code 481516", editor.text.toString())
+        assertNull(ui.clipShown)
+        assertFalse(ui.clipIsCode)
+        assertFalse(controller.onPaste())
+    }
+
+    @Test fun aPastedCodeStaysExactlyAsItWas() {
+        open()
+        controller.setClip("481516", 60_000, code = true)
+        controller.onPaste()
+        type(" ")
+        assertEquals("481516 ", editor.text.toString())
+    }
+
+    @Test fun aCodeGoesWhenItsTimeIsUpOrItIsPutAway() {
+        open()
+        controller.setClip("481516", 60_000, code = true)
+        now += 61_000
+        type("a ")
+        assertNull(ui.clipShown)
+        assertFalse(controller.onPaste())
+        controller.setClip("481516", 60_000, code = true)
+        controller.dismissClip()
+        assertNull(ui.clipShown)
+        assertFalse(controller.onPaste())
+    }
+
+    @Test fun aCodeStepsAsideWhileAWordIsTypedAndComesBack() {
+        open()
+        controller.setClip("481516", 60_000, code = true)
+        type("hel")
+        assertNull(ui.clipShown)
+        type("lo ")
+        assertEquals("Paste code", ui.clipShown)
+        assertTrue(ui.clipIsCode)
+    }
+
+    @Test fun aCodeFollowsItsOwnSwitchNotTheClipboardOne() {
+        open(on.copy(clipboard = false, codeChip = true))
+        controller.setClip("481516", 60_000, code = true)
+        assertEquals("Paste code", ui.clipShown)
+        open(on.copy(clipboard = true, codeChip = false))
+        controller.setClip("481516", 60_000, code = true)
+        assertNull(ui.clipShown)
+        assertFalse(controller.onPaste())
+    }
+
+    @Test fun aTextCopyAfterACodeIsTextAgain() {
+        open()
+        controller.setClip("481516", 60_000, code = true)
+        controller.setClip("hello there", 60_000)
+        assertEquals("hello there", ui.clipShown)
+        assertFalse(ui.clipIsCode)
+    }
+
+    @Test fun aPictureIsNeverACode() {
+        open()
+        controller.setClip("Image", 60_000, image = true, code = true)
+        assertFalse(ui.clipIsCode)
     }
 
     @Test fun pastedTextIsNotCorrectedLater() {

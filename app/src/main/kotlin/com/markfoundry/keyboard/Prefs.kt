@@ -76,6 +76,11 @@ class Prefs(context: Context) {
     var clipboard: Boolean
         get() = sp.getBoolean(CLIPBOARD, true)
         set(v) = sp.edit().putBoolean(CLIPBOARD, v).apply()
+    /** A one-time code copied as sensitive is offered as a "Paste code" button (the digits are never shown). */
+    var codeChip: Boolean
+        get() = sp.getBoolean(CODE_CHIP, true)
+        set(v) = sp.edit().putBoolean(CODE_CHIP, v).apply()
+
     /** Copies are kept for an hour (in memory only) and listed under the emoji key, where they can be pinned. */
     var clipboardHistory: Boolean
         get() = sp.getBoolean(CLIPBOARD_HISTORY, true)
@@ -231,6 +236,7 @@ class Prefs(context: Context) {
         const val EMOJI_SHORTCODE = "emoji_shortcode"
         const val CLIPBOARD = "clipboard"
         const val CLIPBOARD_HISTORY = "clipboard_history"
+        const val CODE_CHIP = "code_chip"
         const val CLEAR_CLIPBOARD = "clear_clipboard"
         const val VOICE = "voice"
         const val ONE_HANDED = "one_handed"

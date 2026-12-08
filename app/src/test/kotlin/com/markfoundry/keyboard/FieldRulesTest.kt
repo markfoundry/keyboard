@@ -187,6 +187,22 @@ class FieldRulesTest {
         )) assertFalse("no shortcodes in 0x${type.toString(16)}", config(type).emojiShortcode)
     }
 
+    @Test fun theCodeButtonIsOfferedEverywhereButTextPasswordFields() {
+        for (type in listOf(TYPE_CLASS_TEXT, TYPE_CLASS_NUMBER, TYPE_CLASS_NUMBER or TYPE_NUMBER_VARIATION_PASSWORD, TYPE_CLASS_PHONE, noSuggestionsInput, addressBar)) {
+            assertTrue("code button in 0x${type.toString(16)}", config(type).codeChip)
+        }
+        for (type in listOf(
+            TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_PASSWORD, TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_WEB_PASSWORD,
+        )) assertFalse("no code button in 0x${type.toString(16)}", config(type).codeChip)
+    }
+
+    @Test fun theCodeButtonHasItsOwnSwitch() {
+        assertFalse(config(TYPE_CLASS_NUMBER, p = TypingPrefs(codeChip = false)).codeChip)
+        assertTrue("clipboard off leaves it", config(TYPE_CLASS_NUMBER, p = TypingPrefs(clipboard = false)).codeChip)
+        assertTrue("and the code switch leaves the clipboard one", config(TYPE_CLASS_TEXT, p = TypingPrefs(codeChip = false)).clipboard)
+    }
+
     @Test fun noBarWhereTheTypedTextIsNotWords() {
         for (type in listOf(webEmailBox, TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_EMAIL_ADDRESS, 0xe1, 0x81, 0x91, TYPE_CLASS_NUMBER, TYPE_CLASS_PHONE, 0)) {
             assertFalse("no bar in 0x${type.toString(16)}", config(type).suggest)

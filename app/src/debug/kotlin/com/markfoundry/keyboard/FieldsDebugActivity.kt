@@ -2,8 +2,11 @@ package com.markfoundry.keyboard
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Bundle
+import android.os.PersistableBundle
 import android.text.InputType
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -54,6 +57,14 @@ class FieldsDebugActivity : Activity() {
             text = "send (empties the text field)"
             setOnClickListener { fields["text"]?.setText("") }
         })
+        // Like a messaging app's "Copy code": a number on the clipboard, marked sensitive or not.
+        for ((label, sensitive) in listOf("copy code 481516 (sensitive)" to true, "copy code 481516 (plain)" to false)) {
+            root.addView(Button(this).apply {
+                isFocusable = false
+                text = label
+                setOnClickListener { copyCode(sensitive) }
+            })
+        }
         for (s in specs) {
             root.addView(TextView(this).apply { text = s.name })
             val field = EditText(this).apply {
@@ -68,6 +79,12 @@ class FieldsDebugActivity : Activity() {
         }
         setContentView(ScrollView(this).apply { addView(root) })
         focus(intent)
+    }
+
+    private fun copyCode(sensitive: Boolean) {
+        val clip = ClipData.newPlainText("code", "481516")
+        if (sensitive) clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
     }
 
     override fun onNewIntent(intent: Intent) {
