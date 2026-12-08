@@ -195,6 +195,8 @@ class KeyboardView(context: Context) : View(context) {
         textAlign = Paint.Align.CENTER; textSize = dp(17.5f)
     }
     private val queryText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.LEFT; textSize = dp(16f) }
+    /** The small line over the words of a code offered on a pad. */
+    private val captionText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(12f) }
     private val bubbleText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(34f) }
     private val altText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(25f) }
     private val altSmallText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(18f) }
@@ -776,7 +778,7 @@ class KeyboardView(context: Context) : View(context) {
         if (autofillCovers) return // the chips are views over the bar, which is left bare for them
         when {
             searchMode -> drawSearchBar(c)
-            keySet.pad -> if (padCodePill) clipLabel?.let { drawClipPill(c, it, dp(PAD_PILL_LEFT_DP), padPillRight()) }
+            keySet.pad -> if (padCodePill) clipLabel?.let { drawPadPill(c, it) }
             page == Page.CLIPBOARD -> {} // its header is drawn with the page
             page == Page.EMOJI -> drawSearchPill(c)
             languagePill -> drawLanguagePill(c)
@@ -845,6 +847,36 @@ class KeyboardView(context: Context) : View(context) {
         rect.set(left, dp(ChipLook.PILL_MARGIN_DP), right, m.barH - dp(ChipLook.PILL_MARGIN_DP))
         fill.color = pillFill(ChipLook.FILL_ALPHA, barPressed == BAR_CLIP)
         c.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, fill)
+        drawClipContent(c, label)
+    }
+
+    /**
+     * On a pad the offer is drawn as iOS draws a code: no pill, a flat cell centred left of the return key, a small
+     * caption over the words (or the digits of a plain copy), between two hairlines.
+     */
+    private fun drawPadPill(c: Canvas, label: String) {
+        val l = padPillLeft()
+        val r = padPillRight()
+        if (barPressed == BAR_CLIP) {
+            rect.set(l, dp(4f), r, m.barH - dp(4f))
+            fill.color = theme.pressedBar
+            c.drawRoundRect(rect, dp(8f), dp(8f), fill)
+        } else {
+            fill.color = theme.divider
+            val hw = 0.35f * density
+            c.drawRect(l - hw, m.barH * 0.24f, l + hw, m.barH * 0.76f, fill)
+            c.drawRect(r - hw, m.barH * 0.24f, r + hw, m.barH * 0.76f, fill)
+        }
+        val cx = (l + r) / 2f
+        captionText.color = theme.subtleText
+        drawCentered(c, PAD_CAPTION, cx, m.barH * 0.31f, captionText)
+        barText.color = theme.text
+        val shown = TextUtils.ellipsize(label, barText, r - l - dp(24f), TextUtils.TruncateAt.END).toString()
+        drawCentered(c, shown, cx, m.barH * 0.69f, barText)
+    }
+
+    /** The words (or glyph and words) of the offer, inside [rect]. */
+    private fun drawClipContent(c: Canvas, label: String) {
         val gx = rect.left + dp(16f)
         val cy = m.barH / 2f
         if (clipCode) {
@@ -2279,8 +2311,10 @@ class KeyboardView(context: Context) : View(context) {
      */
     private val padCodePill get() = keySet.pad && clipLabel != null && !clipImage && barCanChips && !autofillOffered &&
         (clipCode || OneTimeCode.parse(clipLabel) != null)
-    private fun padPillRight() = minOf(dp(PAD_PILL_LEFT_DP) + dp(if (clipCode) 36f else 52f) + queryText.measureText(clipLabel ?: ""), barReturnLeft() - dp(8f))
-    private fun padPillHit(x: Float) = padCodePill && x >= dp(PAD_PILL_LEFT_DP) && x <= padPillRight()
+    /** The cell fills the bar from the first key column to the return key, so the whole stretch is its touch target. */
+    private fun padPillLeft() = m.margin
+    private fun padPillRight() = barReturnLeft() - dp(2f)
+    private fun padPillHit(x: Float) = padCodePill && x >= padPillLeft() && x <= padPillRight()
 
     /** The node at (x, y) in the keys' frame, or [View.NO_ID]. */
     private fun nodeAt(x: Float, y: Float): Int {
@@ -2344,7 +2378,7 @@ class KeyboardView(context: Context) : View(context) {
                 val i = id - KeyA11y.SUGGESTION0
                 Rect((l + slotW * i).toInt(), 0, (l + slotW * (i + 1)).toInt(), m.barH.toInt())
             }
-            id == KeyA11y.CLIP && keySet.pad -> Rect((l + dp(PAD_PILL_LEFT_DP)).toInt(), dp(7f).toInt(), (l + padPillRight()).toInt(), (m.barH - dp(7f)).toInt())
+            id == KeyA11y.CLIP && keySet.pad -> Rect((l + padPillLeft()).toInt(), dp(7f).toInt(), (l + padPillRight()).toInt(), (m.barH - dp(7f)).toInt())
             id == KeyA11y.CLIP -> Rect((l + barSlotW() * 2 + dp(4f)).toInt(), dp(7f).toInt(), (l + barSlotW() * 3 - dp(4f)).toInt(), (m.barH - dp(7f)).toInt())
             id == KeyA11y.BAR_MIC -> Rect((l + kbW - barMicW()).toInt(), 0, (l + kbW).toInt(), m.barH.toInt())
             id == KeyA11y.SEARCH_PILL -> Rect((l + dp(10f)).toInt(), dp(7f).toInt(), (l + kbW - dp(10f)).toInt(), (m.barH - dp(7f)).toInt())
@@ -2541,7 +2575,7 @@ class KeyboardView(context: Context) : View(context) {
         const val BAR_PILL = 10
         const val BAR_CLOSE = 11
         const val BAR_CLIP = 12
-        const val PAD_PILL_LEFT_DP = 10f
+        const val PAD_CAPTION = "From clipboard"
         const val BAR_MIC = 13
         /** Width of the microphone's place at the right end of the suggestion bar. */
         const val MIC_BAR_DP = 48f
