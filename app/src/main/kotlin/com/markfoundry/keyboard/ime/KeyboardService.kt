@@ -28,6 +28,7 @@ import android.widget.Toast
 import android.widget.inline.InlineContentView
 import android.widget.inline.InlinePresentationSpec
 import com.markfoundry.keyboard.Prefs
+import com.markfoundry.keyboard.Trace
 import com.markfoundry.keyboard.SettingsActivity
 import com.markfoundry.keyboard.engine.ClipboardHistory
 import com.markfoundry.keyboard.engine.Dictionary
@@ -148,6 +149,7 @@ class KeyboardService : InputMethodService() {
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this)
+        Trace.on = prefs.diagnostics
         prefs.listen(prefsListener)
         words = UserWordStore(filesDir)
         replacements = TextReplacements(File(filesDir, TextReplacements.FILE_NAME))
@@ -238,6 +240,7 @@ class KeyboardService : InputMethodService() {
      * here does nothing when its own setting is unchanged, so the whole lot is applied to the keyboard that is open.
      */
     private fun applyPrefs() {
+        Trace.on = prefs.diagnostics
         if (prefs.clearWordsRequested) { prefs.clearWordsRequested = false; forgetWords() }
         applyLanguages()
         consumeClipRequest()
@@ -450,6 +453,7 @@ class KeyboardService : InputMethodService() {
      * is tapped, so the keyboard never sees what is in them. Nothing is asked for with the setting off.
      */
     override fun onCreateInlineSuggestionsRequest(uiExtras: Bundle): InlineSuggestionsRequest? {
+        Trace.event { "chips request autofill=${prefs.autofill}" }
         if (!prefs.autofill) return null
         return try {
             val dm = resources.displayMetrics
@@ -474,6 +478,7 @@ class KeyboardService : InputMethodService() {
     override fun onInlineSuggestionsResponse(response: InlineSuggestionsResponse): Boolean {
         val root = root
         val list = response.inlineSuggestions.take(ChipLook.MAX_CHIPS)
+        Trace.event { "chips response total=${response.inlineSuggestions.size} used=${list.size} autofill=${prefs.autofill}" }
         if (root == null || !prefs.autofill || list.isEmpty()) { dropChips(); return false }
         return try {
             val id = chipBatches.start(list.size)
@@ -493,7 +498,9 @@ class KeyboardService : InputMethodService() {
     /** Chip number [i] of answer [id] is made ([chip] is null when it could not be); the answer shows once all of its chips are. */
     private fun chipMade(id: Int, i: Int, chip: InlineContentView?) {
         try {
+            Trace.event { "chip made batch=$id index=$i ok=${chip != null}" }
             val chips = chipBatches.arrive(id, i, chip) ?: return
+            Trace.event { "chips ready n=${chips.size}" }
             if (chips.isEmpty()) dropChips() else root?.show(chips)
         } catch (e: Exception) {
             Log.w(TAG, "chipMade: ${e.javaClass.simpleName}")
@@ -548,6 +555,12 @@ class KeyboardService : InputMethodService() {
             v.refreshInsets() // the first show after the process restarted can be handed no bottom inset at all
         }
         applyNavBar()
+        Trace.event {
+            "startInput inputType=0x${Integer.toHexString(info.inputType)} imeOptions=0x${Integer.toHexString(info.imeOptions)} " +
+                "restarting=$restarting initialSel=${info.initialSelStart},${info.initialSelEnd} suggest=${config.suggest} " +
+                "autocorrect=${config.autocorrect} shortcode=${config.emojiShortcode} emojiSuggest=${config.emojiSuggest} " +
+                "glide=${config.glide} action=${config.action} password=${config.password}"
+        }
         if (debuggable) {
             Log.d(TAG, "onStartInputView: inputType=0x${Integer.toHexString(info.inputType)} restarting=$restarting " +
                 "initialSel=${info.initialSelStart},${info.initialSelEnd} ic=${currentInputConnection != null} " +

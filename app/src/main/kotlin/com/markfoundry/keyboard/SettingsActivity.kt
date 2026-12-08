@@ -142,7 +142,17 @@ class SettingsActivity : Activity() {
         root.addView(replacementsNote)
         showReplacements()
         root.addView(section("Privacy"))
-        root.addView(card(actionRow("Forget learned words") { confirmForget() }))
+        root.addView(card(
+            actionRow("Forget learned words") { confirmForget() },
+            toggle(
+                "Diagnostic Log",
+                "Write short event lines to your phone's system log, like which typing feature acted and how many matches it found. They never hold what you type. Off by default; only someone connected with USB or wireless debugging can read them.",
+                prefs.diagnostics,
+            ) {
+                prefs.diagnostics = it
+                Trace.on = it
+            },
+        ))
         root.addView(section("About"))
         root.addView(aboutSection())
 

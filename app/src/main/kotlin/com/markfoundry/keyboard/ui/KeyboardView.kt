@@ -28,6 +28,7 @@ import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeProvider
 import android.widget.OverScroller
+import com.markfoundry.keyboard.Trace
 import com.markfoundry.keyboard.engine.Clip
 import com.markfoundry.keyboard.engine.Emoji
 import com.markfoundry.keyboard.engine.EmojiIndex
@@ -364,7 +365,10 @@ class KeyboardView(context: Context) : View(context) {
 
     /** The numbers and symbols pages hand the letters back; any other page stays. */
     fun backToLetters() {
-        if (page == Page.NUMBERS || page == Page.SYMBOLS) setPage(Page.LETTERS)
+        if (page == Page.NUMBERS || page == Page.SYMBOLS) {
+            Trace.event { "page ${if (page == Page.NUMBERS) "numbers" else "symbols"} -> letters" }
+            setPage(Page.LETTERS)
+        }
     }
 
     fun setKeyConfig(emoji: Boolean, globe: Boolean, mic: Boolean = false) {
@@ -1830,7 +1834,13 @@ class KeyboardView(context: Context) : View(context) {
         when (k.kind) {
             KeyKind.CHAR -> typeText(k.label)
             KeyKind.SHIFT -> callbacks?.onShift()
-            KeyKind.SPACE -> { callbacks?.onSpace(); if (letters) backToLetters() }
+            KeyKind.SPACE -> {
+                callbacks?.onSpace()
+                if (letters) {
+                    Trace.event { "page return: punctuation then space" }
+                    backToLetters()
+                }
+            }
             KeyKind.RETURN -> callbacks?.onReturn()
             KeyKind.GLOBE -> callbacks?.onGlobe()
             KeyKind.EMOJI -> if (searchMode) callbacks?.onEmojiSearch(false) else setPage(Page.EMOJI)
