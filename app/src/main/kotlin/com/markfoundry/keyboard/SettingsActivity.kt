@@ -142,7 +142,17 @@ class SettingsActivity : Activity() {
         root.addView(replacementsNote)
         showReplacements()
         root.addView(section("Privacy"))
-        root.addView(card(actionRow("Forget learned words") { confirmForget() }))
+        root.addView(card(
+            actionRow("Forget learned words") { confirmForget() },
+            toggle(
+                "Diagnostic Log",
+                "Write short event lines to your phone's system log, like which typing feature acted and how many matches it found. They never hold what you type. Off by default; only someone connected with USB or wireless debugging can read them.",
+                prefs.diagnostics,
+            ) {
+                prefs.diagnostics = it
+                Trace.on = it
+            },
+        ))
         root.addView(section("About"))
         root.addView(aboutSection())
 
@@ -530,6 +540,11 @@ class SettingsActivity : Activity() {
     /** The copied-text pill in the bar, the history behind the emoji key, and the way to wipe it. */
     private fun clipboardSection(): View = card(
         toggle("Clipboard in the Bar", "Show what you just copied (text, or a screenshot where the app takes images) at the right end of the bar for 2 minutes. Hold it to put it away. Passwords and anything an app marks sensitive are never shown.", prefs.clipboard) { prefs.clipboard = it },
+        toggle(
+            "Paste Code Button",
+            "When an app copies a one-time code and marks it sensitive, show a Paste code button in the bar for 2 minutes. The code is never shown, saved or listed in the history. It works with Clipboard in the Bar off, but not in a text password field.",
+            prefs.codeChip,
+        ) { prefs.codeChip = it },
         toggle(
             "Clipboard History",
             "Keep what you copy for an hour, in memory only, and list it under the emoji key, where a clip can be pinned. Pinned clips are saved on this phone until you unpin them. " +

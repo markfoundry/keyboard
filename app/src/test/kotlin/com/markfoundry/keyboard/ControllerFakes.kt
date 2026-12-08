@@ -132,7 +132,8 @@ class FakeUi : KeyboardUi {
 
     var clipShown: String? = null
     var clipIsImage = false
-    override fun setClip(label: String?, image: Boolean) { clipShown = label; clipIsImage = image }
+    var clipIsCode = false
+    override fun setClip(label: String?, image: Boolean, code: Boolean) { clipShown = label; clipIsImage = image; clipIsCode = code }
 
     var lettersAgainCount = 0
     override fun lettersAgain() { lettersAgainCount++ }
