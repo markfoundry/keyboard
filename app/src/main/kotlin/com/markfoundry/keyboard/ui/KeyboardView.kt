@@ -35,6 +35,7 @@ import com.markfoundry.keyboard.engine.EmojiIndex
 import com.markfoundry.keyboard.engine.GlideGeometry
 import com.markfoundry.keyboard.engine.LanguageSpec
 import com.markfoundry.keyboard.engine.Languages
+import com.markfoundry.keyboard.engine.OneTimeCode
 
 /**
  * The whole keyboard in one view: suggestion bar, keys, key bubble, accent strip, glide trail and the emoji page. It
@@ -162,6 +163,8 @@ class KeyboardView(context: Context) : View(context) {
     private var clipLabel: String? = null
     /** The offered copy is a picture (a screenshot), not text. */
     private var clipImage = false
+    /** The offered copy is a one-time code: [clipLabel] says "Paste code" and the digits are never drawn. */
+    private var clipCode = false
     /** The phone's autofill service has chips on offer (a code from a text message, a login); they are views laid over the bar, see [KeyboardRoot]. */
     private var autofillOffered = false
     /** Whether the chips covered the bar when [onBarChanged] was last told. */
@@ -193,6 +196,8 @@ class KeyboardView(context: Context) : View(context) {
         textAlign = Paint.Align.CENTER; textSize = dp(17.5f)
     }
     private val queryText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.LEFT; textSize = dp(16f) }
+    /** The small line over the words of a code offered on a pad. */
+    private val captionText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(12f) }
     private val bubbleText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(34f) }
     private val altText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(25f) }
     private val altSmallText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(18f) }
@@ -382,11 +387,12 @@ class KeyboardView(context: Context) : View(context) {
         rebuild()
     }
 
-    /** What was just copied, for the bar to offer; null takes the offer away. */
-    fun setClip(label: String?, image: Boolean = false) {
-        if (label == clipLabel && image == clipImage) return
+    /** What was just copied, for the bar to offer; null takes the offer away. [code]: the label stands for a one-time code. */
+    fun setClip(label: String?, image: Boolean = false, code: Boolean = false) {
+        if (label == clipLabel && image == clipImage && code == clipCode) return
         clipLabel = label
         clipImage = image
+        clipCode = code
         invalidate()
         nodesChanged()
     }
@@ -776,7 +782,7 @@ class KeyboardView(context: Context) : View(context) {
         if (autofillCovers) return // the chips are views over the bar, which is left bare for them
         when {
             searchMode -> drawSearchBar(c)
-            keySet.pad -> {}
+            keySet.pad -> if (padCodePill) clipLabel?.let { drawClipCell(c, it, padCellLeft(), padCellRight(), true) }
             page == Page.CLIPBOARD -> {} // its header is drawn with the page
             page == Page.EMOJI -> drawSearchPill(c)
             languagePill -> drawLanguagePill(c)
@@ -825,9 +831,10 @@ class KeyboardView(context: Context) : View(context) {
             val hw = 0.35f * density
             for (i in 1..2) if (!(i == 2 && clipLabel != null)) c.drawRect(slotW * i - hw, m.barH * 0.24f, slotW * i + hw, m.barH * 0.76f, fill)
         }
-        clipLabel?.let { drawClipPill(c, it, slotW) }
+        clipLabel?.let { drawClipCell(c, it, slotW * 2, slotW * 3, !(suggestionBold && suggestions[1] != null && barPressed != 1)) }
         barText.color = theme.text
         for (i in 0..2) {
+            if (i == 2 && clipLabel != null) continue
             val s = suggestions[i] ?: continue
             val paint = barText
             val max = slotW - dp(16f)
@@ -837,35 +844,38 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     /**
-     * What was just copied, on a soft pill in the right-most slot so the guesses keep their places: a clipboard glyph
-     * (or a picture glyph for a screenshot) and the first line of the text.
+     * What was just copied, drawn as iOS draws a code in its suggestion bar: no pill, a flat cell with a small caption over
+     * the words, between two hairlines ([leftRule] is off when the word that space will put in sits on its own pill there).
+     * A one-time code is "Paste code" (its digits are never drawn), an ordinary one its digits, anything else its first line.
      */
-    private fun drawClipPill(c: Canvas, label: String, slotW: Float) {
-        rect.set(slotW * 2 + dp(4f), dp(ChipLook.PILL_MARGIN_DP), slotW * 3 - dp(4f), m.barH - dp(ChipLook.PILL_MARGIN_DP))
-        fill.color = pillFill(ChipLook.FILL_ALPHA, barPressed == BAR_CLIP)
-        c.drawRoundRect(rect, rect.height() / 2f, rect.height() / 2f, fill)
-        val gx = rect.left + dp(16f)
-        val cy = m.barH / 2f
-        icon.color = theme.subtleText
-        icon.strokeWidth = dp(1.4f)
-        if (clipImage) {
-            c.drawRoundRect(gx - dp(7f), cy - dp(5.5f), gx + dp(7f), cy + dp(5.5f), dp(2f), dp(2f), icon)
-            path.reset()
-            path.moveTo(gx - dp(6f), cy + dp(4f))
-            path.lineTo(gx - dp(2f), cy - dp(0.5f))
-            path.lineTo(gx + dp(1f), cy + dp(2.5f))
-            path.lineTo(gx + dp(3f), cy + dp(0.5f))
-            path.lineTo(gx + dp(6f), cy + dp(4f))
-            c.drawPath(path, icon)
+    private fun drawClipCell(c: Canvas, label: String, l: Float, r: Float, leftRule: Boolean) {
+        if (barPressed == BAR_CLIP) {
+            rect.set(l + dp(4f), dp(4f), r - dp(4f), m.barH - dp(4f))
+            fill.color = theme.pressedBar
+            c.drawRoundRect(rect, dp(8f), dp(8f), fill)
         } else {
-            drawClipboard(c, gx, cy, 1f)
+            fill.color = theme.divider
+            val hw = 0.35f * density
+            if (leftRule) c.drawRect(l - hw, m.barH * 0.24f, l + hw, m.barH * 0.76f, fill)
+            c.drawRect(r - hw, m.barH * 0.24f, r + hw, m.barH * 0.76f, fill)
         }
-        icon.strokeWidth = dp(1.7f)
-        queryText.color = theme.text
-        val x = gx + dp(10f)
-        val max = rect.right - x - dp(12f)
-        val shown = if (queryText.measureText(label) <= max) label else TextUtils.ellipsize(label, queryText, max, TextUtils.TruncateAt.END).toString()
-        c.drawText(shown, x, cy - (queryText.ascent() + queryText.descent()) / 2f, queryText)
+        val cx = (l + r) / 2f
+        captionText.color = theme.subtleText
+        drawCentered(c, CLIP_CAPTION, cx, m.barH * 0.31f, captionText)
+        barText.color = theme.text
+        val shown = TextUtils.ellipsize(groupedCode(label), barText, r - l - dp(16f), TextUtils.TruncateAt.END).toString()
+        drawCentered(c, shown, cx, m.barH * 0.69f, barText)
+    }
+
+    /** A plain code is read in groups, as a message shows it: 481 516. What is pasted stays the bare digits. */
+    private fun groupedCode(label: String): String {
+        if (clipCode) return label
+        val d = OneTimeCode.parse(label) ?: return label
+        return when (d.length) {
+            6 -> d.substring(0, 3) + " " + d.substring(3)
+            8 -> d.substring(0, 4) + " " + d.substring(4)
+            else -> d
+        }
     }
 
     /** A clipboard: a board with its clip on top, in the icon stroke as set, [s] times the size on the pill. */
@@ -960,6 +970,7 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun barTargetAt(x: Float): Int = when {
         autofillCovers -> -1
+        keySet.pad -> if (padPillHit(x)) BAR_CLIP else -1
         searchMode -> {
             val right = searchPillRight()
             val rx = resultsLeft()
@@ -1513,7 +1524,7 @@ class KeyboardView(context: Context) : View(context) {
         }
         when {
             page == Page.CLIPBOARD && y < gridBottom -> clipDown(p, x, y)
-            y < m.barH && !keySet.pad -> {
+            y < m.barH && (!keySet.pad || padPillHit(x)) -> {
                 p.barTarget = barTargetAt(x)
                 if (p.barTarget >= 0) { barPressed = p.barTarget; invalidate() }
                 if (p.barTarget == BAR_CLIP) handler.postDelayed(p.longRun, LONG_PRESS_MS)
@@ -2271,6 +2282,17 @@ class KeyboardView(context: Context) : View(context) {
     private val barCanChips get() = !searchMode && !scrollPage && !languagePill
     /** ... and nothing lies over it: while autofill chips are on offer the bar offers no words, draws none and touches none. */
     private val barShowsSuggestions get() = barCanSuggest && !autofillOffered
+    /**
+     * A one-time code on offer on a pad (where a code is nearly always typed), as a pill left of the return key until
+     * autofill chips take the bar: "Paste code" for a sensitive copy, or the digits of an ordinary copy that is only a code.
+     */
+    private val padCodePill get() = keySet.pad && clipLabel != null && !clipImage && barCanChips && !autofillOffered &&
+        (clipCode || OneTimeCode.parse(clipLabel) != null)
+    /** The cell is as wide as the middle key column, its rules in the gutters, so the words sit over the "2" as on iOS. */
+    private fun padMiddleKey(): Key? = rows.firstOrNull()?.takeIf { it.size == 3 }?.get(1)
+    private fun padCellLeft() = padMiddleKey()?.let { it.x - m.hGap / 2f } ?: m.margin
+    private fun padCellRight() = padMiddleKey()?.let { it.x + it.w + m.hGap / 2f } ?: (barReturnLeft() - dp(2f))
+    private fun padPillHit(x: Float) = padCodePill && x >= padCellLeft() && x <= padCellRight()
 
     /** The node at (x, y) in the keys' frame, or [View.NO_ID]. */
     private fun nodeAt(x: Float, y: Float): Int {
@@ -2280,6 +2302,7 @@ class KeyboardView(context: Context) : View(context) {
             val row = clipPage.rowAt(y)
             return if (row < 0) View.NO_ID else KeyA11y.clipNodeId(row, clipPage.partAt(x))
         }
+        if (y < m.barH && keySet.pad && padPillHit(x)) return KeyA11y.CLIP
         if (y < m.barH && !keySet.pad) {
             if (page == Page.EMOJI && !searchMode) return KeyA11y.SEARCH_PILL
             val slot = if (barShowsSuggestions) barTargetAt(x) else -1
@@ -2314,7 +2337,8 @@ class KeyboardView(context: Context) : View(context) {
         keyOf(id)?.let { return KeyA11y.describe(it.kind, it.label, shiftState, returnLabel, lang.label.takeIf { manyLanguages }) }
         return when {
             KeyA11y.isSuggestion(id) -> if (barShowsSuggestions) suggestions[id - KeyA11y.SUGGESTION0] else null
-            id == KeyA11y.CLIP -> if (barShowsSuggestions) clipLabel?.let { if (clipImage) "paste image" else "paste $it" } else null
+            id == KeyA11y.CLIP -> if (barShowsSuggestions || padCodePill) clipLabel?.let { if (clipImage) "paste image from clipboard" else if (clipCode) "paste one-time code from clipboard"
+            else OneTimeCode.parse(it)?.let { d -> "paste code ${d.toList().joinToString(" ")} from clipboard" } ?: "paste from clipboard: ${it.take(40)}" } else null
             id == KeyA11y.BAR_MIC -> if (barShowsSuggestions && micInBar) "voice typing" else null
             id == KeyA11y.SEARCH_PILL -> if (page == Page.EMOJI && !searchMode) "search emoji" else null
             KeyA11y.isClipNode(id) -> clipNodeText(id)
@@ -2333,6 +2357,7 @@ class KeyboardView(context: Context) : View(context) {
                 val i = id - KeyA11y.SUGGESTION0
                 Rect((l + slotW * i).toInt(), 0, (l + slotW * (i + 1)).toInt(), m.barH.toInt())
             }
+            id == KeyA11y.CLIP && keySet.pad -> Rect((l + padCellLeft()).toInt(), dp(7f).toInt(), (l + padCellRight()).toInt(), (m.barH - dp(7f)).toInt())
             id == KeyA11y.CLIP -> Rect((l + barSlotW() * 2 + dp(4f)).toInt(), dp(7f).toInt(), (l + barSlotW() * 3 - dp(4f)).toInt(), (m.barH - dp(7f)).toInt())
             id == KeyA11y.BAR_MIC -> Rect((l + kbW - barMicW()).toInt(), 0, (l + kbW).toInt(), m.barH.toInt())
             id == KeyA11y.SEARCH_PILL -> Rect((l + dp(10f)).toInt(), dp(7f).toInt(), (l + kbW - dp(10f)).toInt(), (m.barH - dp(7f)).toInt())
@@ -2383,7 +2408,7 @@ class KeyboardView(context: Context) : View(context) {
             if (clipLabel != null) add(KeyA11y.CLIP)
             if (micInBar) add(KeyA11y.BAR_MIC)
             for (i in 0..2) if (suggestions[i] != null) add(KeyA11y.SUGGESTION0 + i)
-        }
+        } else if (padCodePill) add(KeyA11y.CLIP)
         if (page == Page.EMOJI && !searchMode && !keySet.pad) add(KeyA11y.SEARCH_PILL)
         if (page == Page.CLIPBOARD) {
             add(KeyA11y.CLIP_TITLE)
@@ -2438,7 +2463,7 @@ class KeyboardView(context: Context) : View(context) {
                 callbacks?.onVoice()
             }
             id == KeyA11y.CLIP -> {
-                if (!barShowsSuggestions || clipLabel == null) return false
+                if (!(barShowsSuggestions || padCodePill) || clipLabel == null) return false
                 click(ClickSynth.LETTER)
                 callbacks?.onPaste()
             }
@@ -2529,6 +2554,7 @@ class KeyboardView(context: Context) : View(context) {
         const val BAR_PILL = 10
         const val BAR_CLOSE = 11
         const val BAR_CLIP = 12
+        const val CLIP_CAPTION = "From clipboard"
         const val BAR_MIC = 13
         /** Width of the microphone's place at the right end of the suggestion bar. */
         const val MIC_BAR_DP = 48f

@@ -38,6 +38,7 @@ import com.markfoundry.keyboard.engine.GlideMatcher
 import com.markfoundry.keyboard.engine.LanguageSpec
 import com.markfoundry.keyboard.engine.Languages
 import com.markfoundry.keyboard.engine.NextWords
+import com.markfoundry.keyboard.engine.OneTimeCode
 import com.markfoundry.keyboard.engine.Suggester
 import com.markfoundry.keyboard.engine.UserWordStore
 import com.markfoundry.keyboard.engine.UserWords
@@ -142,7 +143,7 @@ class KeyboardService : InputMethodService() {
         override fun setEmojiSearch(active: Boolean, query: String, results: List<String>) {
             view?.setEmojiSearch(active, query, results)
         }
-        override fun setClip(label: String?, image: Boolean) { view?.setClip(label, image) }
+        override fun setClip(label: String?, image: Boolean, code: Boolean) { view?.setClip(label, image, code) }
         override fun lettersAgain() { view?.backToLetters() }
     }
 
@@ -336,12 +337,14 @@ class KeyboardService : InputMethodService() {
     private fun deviceLocked() = keyguard?.let { it.isKeyguardLocked || it.isDeviceLocked } ?: true
 
     /**
-     * Offers the text just copied in the bar: only plain text, only while it is fresh, never one the app marked
-     * sensitive (a password manager's copy), and not one already pasted from the bar.
+     * Offers the text just copied in the bar: only plain text, only while it is fresh, and not one already pasted from
+     * the bar. A copy the app marked sensitive (a password manager's) is never shown; only when all of it is a short
+     * one-time code does the bar offer "Paste code", and the digits are not shown.
      */
     private fun readClip() {
         val cm = clipboard ?: return
-        if (!prefs.clipboard || !config.clipboard) { controller.setClip(null, 0); return }
+        val textOn = prefs.clipboard && config.clipboard
+        if (!textOn && !config.codeChip) { controller.setClip(null, 0); return }
         try {
             val d = cm.primaryClipDescription
             val imageType = d?.let { desc -> (0 until desc.mimeTypeCount).map(desc::getMimeType).firstOrNull { it.startsWith("image/") } }
@@ -349,7 +352,15 @@ class KeyboardService : InputMethodService() {
             val age = System.currentTimeMillis() - d.timestamp
             val sensitive = d.extras?.getBoolean(EXTRA_IS_SENSITIVE, false) == true
             if (debuggable) Log.d(TAG, "readClip: age=$age sensitive=$sensitive dismissed=${d.timestamp == dismissedClip}")
-            if (sensitive || d.timestamp == dismissedClip || age !in -CLIP_SKEW_MS..CLIP_FRESH_MS) { controller.setClip(null, 0); return }
+            if (d.timestamp == dismissedClip || age !in -CLIP_SKEW_MS..CLIP_FRESH_MS || (!sensitive && !textOn)) { controller.setClip(null, 0); return }
+            if (sensitive) { // read only to see whether all of it is a code; anything else is dropped unseen
+                val code = if (config.codeChip && d.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN)) {
+                    OneTimeCode.parse(cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString())
+                } else null
+                if (code != null) shownClip = d.timestamp
+                controller.setClip(code, CLIP_FRESH_MS - age.coerceAtLeast(0), code = true)
+                return
+            }
             val item = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)
             val text = if (d.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN)) item?.text?.toString() else null
             val ttl = CLIP_FRESH_MS - age.coerceAtLeast(0)
@@ -608,7 +619,7 @@ class KeyboardService : InputMethodService() {
     private fun typingPrefs() = TypingPrefs(
         suggestions = prefs.suggestions, autocorrect = prefs.autocorrect, autoCap = prefs.autoCap, doubleSpace = prefs.doubleSpace,
         smartPunct = prefs.smartPunct, capsLock = prefs.capsLock, glide = prefs.glide, glideDeleteByWord = prefs.glideDeleteByWord,
-        emojiSuggest = prefs.emojiSuggest, emojiShortcode = prefs.emojiShortcode,
+        emojiSuggest = prefs.emojiSuggest, emojiShortcode = prefs.emojiShortcode, codeChip = prefs.codeChip,
     )
 
     // ------------------------------------------------------------------ the text field

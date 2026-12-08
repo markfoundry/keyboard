@@ -22,7 +22,7 @@ data class ChipLook(
     val sidePx: Int,
 ) {
     companion object {
-        /** The clipboard pill's own alpha (`KeyboardView.drawClipPill` uses this too), so the two pills read as one family. */
+        /** How solid a chip's fill is. */
         const val FILL_ALPHA = 170
 
         /** How many chips show at once: more than two would not fit beside each other on a narrow phone. */

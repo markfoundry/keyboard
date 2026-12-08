@@ -133,6 +133,8 @@ class InputController(
     // What was just copied, offered in the bar while no word is being typed, until [clipUntil] or until it is pasted.
     private var clip: String? = null
     private var clipImage = false
+    /** [clip] is a one-time code: the bar says "Paste code" and never shows the digits. */
+    private var clipCode = false
     private var clipUntil = 0L
     /** Told when a bar emoji was typed, so the service can add it to the recents. */
     var emojiPicked: (String) -> Unit = {}
@@ -1097,23 +1099,30 @@ class InputController(
     /** A copied text for the left slot of the bar, as one short line; null when none is on offer right now. */
     private fun clipOffer(): String? {
         val text = clip ?: return null
-        if (!field.clipboard || clock() >= clipUntil || emojiSearch || glideFix != null || word.isNotEmpty()) return null
+        val allowed = if (clipCode) field.codeChip else field.clipboard
+        if (!allowed || clock() >= clipUntil || emojiSearch || glideFix != null || word.isNotEmpty()) return null
+        if (clipCode) return CODE_LABEL
         val line = text.trim().lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: return null
         return if (line.length > CLIP_LABEL_MAX) line.take(CLIP_LABEL_MAX) else line
     }
 
-    /** What the phone's clipboard holds now: [text] (or a picture, [image]) stays on offer for [ttlMs], or goes when null. */
-    fun setClip(text: String?, ttlMs: Long, image: Boolean = false) {
+    /**
+     * What the phone's clipboard holds now: [text] (or a picture, [image]) stays on offer for [ttlMs], or goes when null.
+     * [code]: [text] is a one-time code an app marked sensitive; the bar offers "Paste code" and the digits stay unseen.
+     */
+    fun setClip(text: String?, ttlMs: Long, image: Boolean = false, code: Boolean = false) {
         clip = text?.takeIf { it.isNotBlank() }
         clipImage = image && clip != null
+        clipCode = code && clip != null && !clipImage
         clipUntil = clock() + ttlMs
-        ui.setClip(clipOffer(), clipImage)
+        ui.setClip(clipOffer(), clipImage, clipCode)
     }
 
     /** The pill was held: stop offering this copy. */
     fun dismissClip() {
         clip = null
         clipImage = false
+        clipCode = false
         ui.setClip(null)
     }
 
@@ -1125,6 +1134,7 @@ class InputController(
             if (!editor.pasteImage()) return false
             clip = null
             clipImage = false
+            clipCode = false
             ui.setClip(null)
             return true
         }
@@ -1147,7 +1157,7 @@ class InputController(
         lastKeyWasSpace = false
         spaceAfterPick = false
         commit(text)
-        if (!clipImage && clip == text) clip = null // the pill no longer offers what was just typed
+        if (!clipImage && clip == text) { clip = null; clipCode = false } // the pill no longer offers what was just typed
         // A pasted text is whole: nothing of it is a word still being typed. The check that reads the field once typing
         // pauses would find its last word at the cursor and take it for one, so that word is left exactly as pasted.
         word.clear()
@@ -1160,7 +1170,7 @@ class InputController(
 
     private fun clearBar() {
         clearSlots()
-        ui.setClip(clipOffer(), clipImage)
+        ui.setClip(clipOffer(), clipImage, clipCode)
         ui.setSuggestions(null, null, null, false)
     }
 
@@ -1200,7 +1210,7 @@ class InputController(
             else -> { slotTexts[1] = items.getOrNull(0); slotTexts[0] = items.getOrNull(1); slotTexts[2] = items.getOrNull(2) }
         }
         offerEmoji(typed, fix?.text)
-        ui.setClip(if (typed.isEmpty()) clipOffer() else null, clipImage)
+        ui.setClip(if (typed.isEmpty()) clipOffer() else null, clipImage, clipCode)
         fun shown(i: Int): String? = slotTexts[i]?.let {
             when (i) {
                 emojiSlot -> it
@@ -1513,6 +1523,7 @@ class InputController(
         /** The furthest cursor position that is checked by reading everything before it. */
         const val VERIFY_CURSOR_MAX = 4000
         const val CLIP_LABEL_MAX = 60
+        const val CODE_LABEL = "Paste code"
         /** How far back the field is read to find the word being typed and what comes before it. */
         const val READ_BACK = 60
         /** Letters after a colon before the bar offers emoji for it, and how many it offers. */

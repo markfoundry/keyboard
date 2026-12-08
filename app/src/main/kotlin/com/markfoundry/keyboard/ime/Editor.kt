@@ -28,8 +28,8 @@ interface Editor {
 interface KeyboardUi {
     fun setShift(state: Int)
     fun setSuggestions(left: String?, center: String?, right: String?, boldCenter: Boolean)
-    /** The copied text on offer in the bar (one short line), or null when there is none. */
-    fun setClip(label: String?, image: Boolean = false) {}
+    /** The copied text on offer in the bar (one short line), or null when there is none. [code]: the label stands for a one-time code, not its text. */
+    fun setClip(label: String?, image: Boolean = false, code: Boolean = false) {}
     /** Emoji search on or off, with what has been typed so far and the matching emoji to show in the bar. */
     fun setEmojiSearch(active: Boolean, query: String, results: List<String>)
     /** Typing is done for now (sent, or a ":fire:" shortcode closed): the numbers and symbols pages give the letters back. */
@@ -76,6 +76,8 @@ data class FieldConfig(
     val emojiSuggest: Boolean = false,
     /** ":" and a word (":fire") shows matching emoji in the bar, and ":fire:" types the emoji. */
     val emojiShortcode: Boolean = false,
+    /** The bar may offer "Paste code" for a one-time code an app copied as sensitive. Off only in text password fields. */
+    val codeChip: Boolean = false,
     /** A password field: the clipboard history is not offered here. */
     val password: Boolean = false,
 ) {

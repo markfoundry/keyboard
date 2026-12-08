@@ -18,6 +18,7 @@ class TypingPrefs(
     val emojiSuggest: Boolean = true,
     val emojiShortcode: Boolean = true,
     val clipboard: Boolean = true,
+    val codeChip: Boolean = true,
 )
 
 /** Decides, from what a field says about itself, which typing rules apply. Pure: only Android constants, no calls. */
@@ -74,6 +75,8 @@ object FieldRules {
             // Typing ":" is a request, so a field that only says "no suggestions" (a chat box) still gets it.
             emojiShortcode = prefs.emojiShortcode && isText && !password && !plainEntry,
             clipboard = prefs.clipboard && !password,
+            // A numeric PIN box is where a code goes, so only a text password field keeps the button away.
+            codeChip = prefs.codeChip && !(isText && password),
             password = password,
         )
     }
