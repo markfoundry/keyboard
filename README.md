@@ -109,7 +109,8 @@ to 20 pinned clips on top that do not expire. A copy of text already in the list
 the left. TalkBack gets a "Clipboard" action on the emoji key. The separate "Clipboard in the Bar" pill (the latest copy, for two
 minutes) has its own switch.
 
-A one-time code is the one sensitive copy the bar offers. When an app marks a copy sensitive (a message's "Copy code" does) and
+On a number pad, which has no bar, an ordinary copy that is only a 4 to 8 digit code gets the same pill beside the return key,
+showing the digits. A one-time code is the one sensitive copy the bar offers. When an app marks a copy sensitive (a message's "Copy code" does) and
 the whole copy is 4 to 8 digits, the bar shows a "Paste code" pill for two minutes, on the number pad beside the return key too.
 The digits are never drawn, recorded or logged, and a sensitive copy that is not a code is dropped unseen. It has its own
 switch, Settings > Clipboard > Paste Code Button (with it off a sensitive copy is not looked at at all), and is not offered in
