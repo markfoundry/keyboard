@@ -34,6 +34,7 @@ import com.markfoundry.keyboard.engine.EmojiIndex
 import com.markfoundry.keyboard.engine.GlideGeometry
 import com.markfoundry.keyboard.engine.LanguageSpec
 import com.markfoundry.keyboard.engine.Languages
+import com.markfoundry.keyboard.engine.OneTimeCode
 
 /**
  * The whole keyboard in one view: suggestion bar, keys, key bubble, accent strip, glide trail and the emoji page. It
@@ -2272,9 +2273,13 @@ class KeyboardView(context: Context) : View(context) {
     private val barCanChips get() = !searchMode && !scrollPage && !languagePill
     /** ... and nothing lies over it: while autofill chips are on offer the bar offers no words, draws none and touches none. */
     private val barShowsSuggestions get() = barCanSuggest && !autofillOffered
-    /** A one-time code on offer on a pad, as a "Paste code" pill left of the return key, until autofill chips take the bar. */
-    private val padCodePill get() = keySet.pad && clipCode && clipLabel != null && barCanChips && !autofillOffered
-    private fun padPillRight() = minOf(dp(PAD_PILL_LEFT_DP) + dp(36f) + queryText.measureText(clipLabel ?: ""), barReturnLeft() - dp(8f))
+    /**
+     * A one-time code on offer on a pad (where a code is nearly always typed), as a pill left of the return key until
+     * autofill chips take the bar: "Paste code" for a sensitive copy, or the digits of an ordinary copy that is only a code.
+     */
+    private val padCodePill get() = keySet.pad && clipLabel != null && !clipImage && barCanChips && !autofillOffered &&
+        (clipCode || OneTimeCode.parse(clipLabel) != null)
+    private fun padPillRight() = minOf(dp(PAD_PILL_LEFT_DP) + dp(if (clipCode) 36f else 52f) + queryText.measureText(clipLabel ?: ""), barReturnLeft() - dp(8f))
     private fun padPillHit(x: Float) = padCodePill && x >= dp(PAD_PILL_LEFT_DP) && x <= padPillRight()
 
     /** The node at (x, y) in the keys' frame, or [View.NO_ID]. */
