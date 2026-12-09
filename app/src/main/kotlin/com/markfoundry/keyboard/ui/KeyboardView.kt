@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
 import android.graphics.Rect
 import android.graphics.RectF
 import android.os.Bundle
@@ -179,6 +180,8 @@ class KeyboardView(context: Context) : View(context) {
     private fun dp(v: Float) = v * density
     private var m = Metrics.portrait(density)
     private val radius = dp(5.5f)
+    private val panel = Path()
+    private val panelRadii = dp(PANEL_CORNER_DP).let { floatArrayOf(it, it, it, it, 0f, 0f, 0f, 0f) }
     private val shadowDy = dp(1.1f)
     private val gridTop get() = m.emojiTop(density)
     private val gridBottom get() = m.emojiBottom(density)
@@ -201,6 +204,8 @@ class KeyboardView(context: Context) : View(context) {
     private val bubbleText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(34f) }
     private val altText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(25f) }
     private val altSmallText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = dp(18f) }
+    /** The pad's action word, set against the right edge of the strip. */
+    private val actionText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.RIGHT; textSize = dp(17.5f) }
     private val icon = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; strokeWidth = dp(1.7f); strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
     }
@@ -298,7 +303,7 @@ class KeyboardView(context: Context) : View(context) {
 
     init {
         val fonts = Fonts.get(context)
-        for (t in listOf(letterText, upperText, labelText, queryText, bubbleText, altText, altSmallText)) t.typeface = fonts.regular
+        for (t in listOf(letterText, upperText, labelText, queryText, actionText, bubbleText, altText, altSmallText)) t.typeface = fonts.regular
         hintText.typeface = fonts.regular
         barText.typeface = fonts.light
         updateMetrics()
@@ -675,11 +680,18 @@ class KeyboardView(context: Context) : View(context) {
         if (glideGeo.layout !== layout) glideGeo = GlideGeometry(layout)
         if (page == Page.LETTERS && !keySet.pad) Layouts.fillGlideGeometry(rows, glideGeo) else glideGeo.valid = false
         if (keySet.pad) {
-            val pitch = (kbW - 2 * m.margin + m.hGap) / 10f
-            barReturn.w = barReturn.weight * pitch - m.hGap
-            barReturn.x = kbW - m.margin - barReturn.w
-            barReturn.h = m.barH - dp(12f)
-            barReturn.y = dp(6f)
+            // The action is a flat word, as the Done of an iOS toolbar is, not a slab of colour; the third key column is its zone.
+            val col3 = rows.firstOrNull()?.takeIf { it.size == 3 }?.get(2)
+            if (col3 != null) {
+                barReturn.x = col3.x
+                barReturn.w = col3.w
+            } else {
+                val pitch = (kbW - 2 * m.margin + m.hGap) / 10f
+                barReturn.w = barReturn.weight * pitch - m.hGap
+                barReturn.x = kbW - m.margin - barReturn.w
+            }
+            barReturn.y = 0f
+            barReturn.h = m.barH
         }
         grid.layout(kbW, gridTop, gridBottom)
         clipPage.layout(kbW, m.barH, gridBottom)
@@ -721,12 +733,38 @@ class KeyboardView(context: Context) : View(context) {
         }
     }
 
+    /**
+     * A pad's action (done, next, go, search, send) as a word at the right end of the strip, as an iOS toolbar's Done is.
+     * Its touch zone is the third key column. Its colour says whether it
+     * finishes ([returnAccent]) or only moves on. Pressed, it gets the bar's soft highlight, whose top-right corner
+     * follows the panel's own curve.
+     */
+    private fun drawBarAction(c: Canvas, pressed: Boolean) {
+        if (pressed) {
+            rect.set(barReturn.x - m.hGap / 2f, dp(4f), kbW - dp(4f), m.barH - dp(4f))
+            val a = dp(8f)
+            val b = (dp(PANEL_CORNER_DP) - dp(4f)).coerceAtLeast(a)
+            path.reset()
+            path.addRoundRect(rect, floatArrayOf(a, a, b, b, a, a, a, a), Path.Direction.CW)
+            fill.color = theme.pressedBar
+            c.drawPath(path, fill)
+        }
+        actionText.color = if (returnAccent) theme.accentInk else theme.text
+        actionText.isFakeBoldText = returnAccent
+        drawCentered(c, returnLabel.replaceFirstChar { it.uppercase() }, kbW - dp(ACTION_INSET_DP), m.barH / 2f, actionText)
+    }
+
     private fun drawStatic(c: Canvas) {
-        c.drawColor(theme.background)
+        // The backdrop is a panel with rounded top corners; what is outside them stays clear, so the app shows through.
+        c.drawColor(0, PorterDuff.Mode.CLEAR)
+        panel.rewind()
+        panel.addRoundRect(0f, 0f, c.width.toFloat(), c.height.toFloat(), panelRadii, Path.Direction.CW)
+        fill.color = theme.background
+        c.drawPath(panel, fill)
         c.save()
         c.translate(kbLeft, 0f)
         for (row in rows) for (k in row) if (k.kind != KeyKind.SPACER) drawKey(c, k, false)
-        if (keySet.pad) drawKey(c, barReturn, false)
+        if (keySet.pad) drawBarAction(c, false)
         c.restore()
         if (handNow != Hand.NONE) drawHandArrow(c, theme.subtleText)
     }
@@ -747,7 +785,7 @@ class KeyboardView(context: Context) : View(context) {
         }
         if (page == Page.CLIPBOARD) clipPainter.draw(c, clipPage, clips, theme, kbW, clipsClearable, radius, shadowDy)
         for (row in rows) for (k in row) if (k.pressed && k.kind != KeyKind.SPACER) drawKey(c, k, true)
-        if (barReturn.pressed) drawKey(c, barReturn, true)
+        if (barReturn.pressed) drawBarAction(c, true)
         for (p in ptrs) {
             if (!p.active || p.cursorMode) continue
             if (p.glide) { drawTrail(c, p); continue }
@@ -2556,6 +2594,10 @@ class KeyboardView(context: Context) : View(context) {
         const val BAR_CLIP = 12
         const val CLIP_CAPTION = "From clipboard"
         const val BAR_MIC = 13
+        /** The radius of the panel's two top corners. */
+        const val PANEL_CORNER_DP = 20f
+        /** How far the pad's action word sits in from the right edge. */
+        const val ACTION_INSET_DP = 16f
         /** Width of the microphone's place at the right end of the suggestion bar. */
         const val MIC_BAR_DP = 48f
         const val BAR_RESULT0 = 20
