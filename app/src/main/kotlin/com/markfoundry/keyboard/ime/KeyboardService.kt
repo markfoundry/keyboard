@@ -83,6 +83,7 @@ class KeyboardService : InputMethodService() {
     private var fieldInputType = 0
     private var fieldImeOptions = 0
     private var inputOpen = false
+    private var shownOnce = false
     private val resetSpaceLabel = Runnable { view?.setSpaceLabel("space") }
     /** The settings screen lives in this process, so a change there reaches a keyboard that is already open. SharedPreferences holds listeners weakly, hence the field. */
     private val prefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> applyPrefs() }
@@ -352,12 +353,15 @@ class KeyboardService : InputMethodService() {
             val age = System.currentTimeMillis() - d.timestamp
             val sensitive = d.extras?.getBoolean(EXTRA_IS_SENSITIVE, false) == true
             if (debuggable) Log.d(TAG, "readClip: age=$age sensitive=$sensitive dismissed=${d.timestamp == dismissedClip}")
+            // Whether an app marks what it copies as sensitive (an SMS app's "Copy code") is only visible here: the flag, never the text.
+            Trace.event { "clip read sensitive=$sensitive image=${imageType != null} ageSec=${age / 1000} dismissed=${d.timestamp == dismissedClip}" }
             if (d.timestamp == dismissedClip || age !in -CLIP_SKEW_MS..CLIP_FRESH_MS || (!sensitive && !textOn)) { controller.setClip(null, 0); return }
             if (sensitive) { // read only to see whether all of it is a code; anything else is dropped unseen
                 val code = if (config.codeChip && d.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN)) {
                     OneTimeCode.parse(cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString())
                 } else null
                 if (code != null) shownClip = d.timestamp
+                Trace.event { "clip code check isCode=${code != null}" }
                 controller.setClip(code, CLIP_FRESH_MS - age.coerceAtLeast(0), code = true)
                 return
             }
@@ -417,6 +421,7 @@ class KeyboardService : InputMethodService() {
     }
 
     override fun onCreateInputView(): View {
+        val builtAt = SystemClock.elapsedRealtime()
         val v = KeyboardView(this)
         v.debug = debuggable
         v.callbacks = object : KeyboardView.Callbacks {
@@ -453,6 +458,7 @@ class KeyboardService : InputMethodService() {
         val r = KeyboardRoot(this, v)
         root = r
         controller.onNewView()
+        Trace.event { "input view built in ${SystemClock.elapsedRealtime() - builtAt} ms" }
         return r
     }
 
@@ -535,6 +541,10 @@ class KeyboardService : InputMethodService() {
         if (prefs.clearWordsRequested) { prefs.clearWordsRequested = false; forgetWords() }
         consumeClipRequest()
         if (prefs.replacementsVersion != replacementsVersion) { replacementsVersion = prefs.replacementsVersion; replacements.load() }
+        if (!shownOnce) { // a cold start (the phone ended the process to free memory) shows up here, and on the next field it does not
+            shownOnce = true
+            Trace.event { "first input view ${SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()} ms after the process started" }
+        }
         fieldInputType = info.inputType
         fieldImeOptions = info.imeOptions
         fieldImageTypes = try { info.contentMimeTypes } catch (e: Exception) { null }
