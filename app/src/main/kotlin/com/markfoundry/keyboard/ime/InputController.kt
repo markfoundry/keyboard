@@ -584,7 +584,7 @@ class InputController(
         val spaceFollows = !selActive && editor.textAfter(1) == " "
         editor.batch {
             if (typed.isNotEmpty()) deleteBefore(typed.length)
-            commit(if (spaceFollows) "$lead$shown" else "$lead$shown ")
+            commitWord("$lead$shown", if (spaceFollows) "" else " ")
         }
         if (typed.isEmpty()) consumeShift()
         if (slot != verbatimSlot) notePair(text)
@@ -998,6 +998,15 @@ class InputController(
         edited()
     }
 
+    /**
+     * A word and the space after it go in as two commits. Chrome's address bar drops the trailing space of a single
+     * "word ", which left the next word glued on and Delete one letter short; as separate commits the space stays.
+     */
+    private fun commitWord(word: String, space: String) {
+        commit(word)
+        if (space.isNotEmpty()) commit(space)
+    }
+
     private fun deleteBefore(n: Int) {
         editor.deleteBefore(n)
         if (cursor >= 0) own(cursor - n)
@@ -1324,7 +1333,7 @@ class InputController(
         flushPhantom()
         editor.batch {
             if (replaced.isNotEmpty()) deleteBefore(replaced.length)
-            commit("$e ")
+            commitWord(e, " ")
         }
         word.clear()
         colonHint = false
@@ -1432,7 +1441,7 @@ class InputController(
         val text = withShift(results[0])
         val alts = results.drop(1).take(2).map { withShift(it) }
         lastKeyWasSpace = false
-        commit("$lead${display(text)}$tail")
+        commitWord("$lead${display(text)}", tail)
         consumeShift()
         notePair(text)
         word.clear()
@@ -1457,7 +1466,7 @@ class InputController(
         if (!fieldEndsWith("${g.lead}${g.text}${g.tail}")) { undo = null; reread(); return }
         editor.batch {
             deleteBefore(g.lead.length + g.text.length + g.tail.length)
-            commit("${g.lead}${display(alt)}${g.tail}")
+            commitWord("${g.lead}${display(alt)}", g.tail)
         }
         word.clear()
         prevWord = lower(alt)

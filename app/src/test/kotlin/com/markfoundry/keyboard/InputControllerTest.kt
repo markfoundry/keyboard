@@ -531,6 +531,19 @@ class InputControllerTest {
         assertEquals(Shift.OFF, ui.current)
     }
 
+    /** Chrome's address bar drops the trailing space of a single "word "; as its own commit the space stays. */
+    @Test fun aGlidedWordAndItsSpaceAreSeparateCommits() {
+        glide("hello")
+        assertEquals(listOf("Hello", " "), editor.commits)
+    }
+
+    @Test fun aPickedGuessAndItsSpaceAreSeparateCommits() {
+        type("so teh")
+        editor.commits.clear()
+        controller.onSuggestion(1)
+        assertEquals(listOf("the", " "), editor.commits)
+    }
+
     @Test fun deleteAfterAGlideRemovesTheWholeWord() {
         type("so ")
         glide("world")
