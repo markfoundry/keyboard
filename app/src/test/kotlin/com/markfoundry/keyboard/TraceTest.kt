@@ -102,7 +102,7 @@ class TraceTest {
     private val allowed = Regex(
         """.*\.(size|length)|chip != null|e != null|cleared|colon|end|hadText|i|id|prefs\.autofill|reason|restarting|selEnd|selStart|slot|""" +
             """source|start|trackWord|sensitive|imageType != null|code != null|age / 1000|d\.timestamp == dismissedClip|""" +
-            """SystemClock\.elapsedRealtime\(\) - (builtAt|android\.os\.Process\.getStartElapsedRealtime\(\))|if \(page == Page\.NUMBERS\) "numbers" else "symbols"|config\.(action|autocorrect|emojiShortcode|emojiSuggest|glide|password|suggest)|""" +
+            """built|SystemClock\.elapsedRealtime\(\) - (builtAt|createdAt|opened)|if \(page == Page\.NUMBERS\) "numbers" else "symbols"|config\.(action|autocorrect|emojiShortcode|emojiSuggest|glide|password|suggest)|""" +
             """info\.initialSel(Start|End)|Integer\.toHexString\(info\.(imeOptions|inputType)\)""",
     )
 

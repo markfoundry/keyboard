@@ -16,6 +16,7 @@ import android.util.Log
 import android.util.Size
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewTreeObserver
 import android.view.WindowInsetsController
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InlineSuggestionsRequest
@@ -83,7 +84,9 @@ class KeyboardService : InputMethodService() {
     private var fieldInputType = 0
     private var fieldImeOptions = 0
     private var inputOpen = false
-    private var shownOnce = false
+    private var createdAt = 0L
+    private var engineTraced = false
+    private var builtOnThisShow = false
     private val resetSpaceLabel = Runnable { view?.setSpaceLabel("space") }
     /** The settings screen lives in this process, so a change there reaches a keyboard that is already open. SharedPreferences holds listeners weakly, hence the field. */
     private val prefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> applyPrefs() }
@@ -132,7 +135,7 @@ class KeyboardService : InputMethodService() {
     private val engines = LanguageEngines(
         build = ::buildEngine,
         runBuild = { runOn(loader, it) },
-        onActive = { mainHandler.post { controller.onEngineReady() } },
+        onActive = { mainHandler.post { traceEngineReady(); controller.onEngineReady() } },
         onFailure = { lang, e -> Log.w(TAG, "loadEngine: ${lang.id} failed: ${e.message}") },
     )
 
@@ -150,6 +153,7 @@ class KeyboardService : InputMethodService() {
 
     override fun onCreate() {
         super.onCreate()
+        createdAt = SystemClock.elapsedRealtime()
         prefs = Prefs(this)
         Trace.on = prefs.diagnostics
         prefs.listen(prefsListener)
@@ -227,6 +231,34 @@ class KeyboardService : InputMethodService() {
         view?.announceLanguage()
         mainHandler.removeCallbacks(resetSpaceLabel)
         mainHandler.postDelayed(resetSpaceLabel, SPACE_LABEL_MS)
+    }
+
+    /** Once per process: how long the dictionary took, since typing before it is ready has no bar. Only while the log is on. */
+    private fun traceEngineReady() {
+        if (engineTraced) return
+        engineTraced = true
+        Trace.event { "engine ready ${SystemClock.elapsedRealtime() - createdAt} ms after the service started" }
+    }
+
+    /** How long after a field opens the keyboard first draws, and whether this show had to build the view. Only while the log is on. */
+    private fun traceFirstFrame(restarting: Boolean) {
+        val built = builtOnThisShow
+        builtOnThisShow = false
+        val v = view
+        if (!Trace.on || restarting || v == null) return
+        val opened = SystemClock.elapsedRealtime()
+        v.viewTreeObserver.addOnDrawListener(object : ViewTreeObserver.OnDrawListener {
+            private var done = false
+            override fun onDraw() {
+                if (done) return
+                done = true
+                // A draw long after the field opened is something else (a key press): not the first frame of this show.
+                if (SystemClock.elapsedRealtime() - opened < FIRST_FRAME_MAX_MS) {
+                    Trace.event { "first frame ${SystemClock.elapsedRealtime() - opened} ms after the field opened, view built on this show=$built" }
+                }
+                v.post { v.viewTreeObserver.removeOnDrawListener(this) }
+            }
+        })
     }
 
     /** "Forget learned words" in settings, in every language. The files are rewritten off the main thread, then the bar is looked up afresh. */
@@ -458,6 +490,7 @@ class KeyboardService : InputMethodService() {
         val r = KeyboardRoot(this, v)
         root = r
         controller.onNewView()
+        builtOnThisShow = true
         Trace.event { "input view built in ${SystemClock.elapsedRealtime() - builtAt} ms" }
         return r
     }
@@ -541,10 +574,7 @@ class KeyboardService : InputMethodService() {
         if (prefs.clearWordsRequested) { prefs.clearWordsRequested = false; forgetWords() }
         consumeClipRequest()
         if (prefs.replacementsVersion != replacementsVersion) { replacementsVersion = prefs.replacementsVersion; replacements.load() }
-        if (!shownOnce) { // a cold start (the phone ended the process to free memory) shows up here, and on the next field it does not
-            shownOnce = true
-            Trace.event { "first input view ${SystemClock.elapsedRealtime() - android.os.Process.getStartElapsedRealtime()} ms after the process started" }
-        }
+        traceFirstFrame(restarting)
         fieldInputType = info.inputType
         fieldImeOptions = info.imeOptions
         fieldImageTypes = try { info.contentMimeTypes } catch (e: Exception) { null }
@@ -687,6 +717,7 @@ class KeyboardService : InputMethodService() {
         const val CLIP_FRESH_MS = 2 * 60_000L
         const val CLIP_SKEW_MS = 60_000L
         /** The extra apps put on a copy that must not be shown (a password); the constant is API 33, the key is older. */
+        const val FIRST_FRAME_MAX_MS = 3000L
         const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
     }
 }
