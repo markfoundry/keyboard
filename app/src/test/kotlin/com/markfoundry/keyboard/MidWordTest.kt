@@ -119,27 +119,32 @@ class MidWordTest {
     }
 
     /**
-     * A guess picked where a space already follows types its own space, as everywhere else. The two spaces are a known
-     * limit: the cursor stays behind a space, so the next word is corrected, offered and learned as usual.
+     * A guess picked where a space already follows uses that space: none is typed, and the cursor stays against the
+     * picked word, where a comma or full stop attaches as usual.
      */
-    @Test fun aGuessPickedRightBeforeASpaceTypesItsOwnSpace() {
+    @Test fun aGuessPickedRightBeforeASpaceUsesThatSpace() {
         open("so teh world", 6)
         assertEquals("the", ui.bar[1])
         controller.onSuggestion(1)
         controller.onUpdateSelection(editor.cursor, editor.cursor)
-        assertEquals("so the  world", editor.text.toString())
-        assertEquals(7, editor.cursor)
-        // A comma takes back the space the pick typed, and only that one.
+        assertEquals("so the world", editor.text.toString())
+        assertEquals(6, editor.cursor)
         type(",")
         assertEquals("so the, world", editor.text.toString())
     }
 
-    @Test fun aNextWordGuessPickedRightBeforeASpaceTypesItsOwnSpace() {
+    @Test fun aNextWordGuessPickedRightBeforeASpaceUsesThatSpace() {
         open("I, like", 2)
         val guess = ui.bar[1]
         assertNotNull(guess)
         controller.onSuggestion(1)
-        assertEquals("I, $guess  like", editor.text.toString()) // two spaces: the known limit
+        assertEquals("I, $guess like", editor.text.toString())
+    }
+
+    @Test fun aGuessPickedAtTheEndOfTheLineStillTypesItsOwnSpace() {
+        open("so teh", 6)
+        controller.onSuggestion(1)
+        assertEquals("so the ", editor.text.toString())
     }
 
     /** The word typed after a pick in the middle of a line is a word like any other: offered, and corrected on space. */
@@ -150,13 +155,53 @@ class MidWordTest {
         if (pause) { now += 1_000; sync.runDelayed() }
         type("teh")
         assertEquals("the", ui.bar[1])
+        assertEquals("the space the pick left out goes in before the next word", "so the teh world", editor.text.toString())
         type(" ")
-        assertEquals("so the the  world", editor.text.toString()) // the two spaces before world: the known limit
+        assertEquals("the space typed is a space: the one after the cursor was there already", "so the the  world", editor.text.toString())
     }
 
     @Test fun theWordTypedAfterAPickInTheMiddleOfALineIsStillCorrected() = typoAfterAPickInTheMiddleOfALine(pause = false)
 
     @Test fun theWordTypedAPauseAfterAPickInTheMiddleOfALineIsStillCorrected() = typoAfterAPickInTheMiddleOfALine(pause = true)
+
+    /** The B1 failure of the earlier step-over: words typed after a mid-line pick were never learned. */
+    @Test fun aWordTypedAfterAPickInTheMiddleOfALineIsLearned() {
+        open("so teh world", 6)
+        controller.onSuggestion(1)
+        controller.onUpdateSelection(editor.cursor, editor.cursor)
+        type("zorblax ")
+        assertEquals(1, user.count("zorblax"))
+    }
+
+    @Test fun deleteRightAfterAMidLinePickTakesTheLastLetterAndTypesNoSpace() {
+        open("so teh world", 6)
+        controller.onSuggestion(1)
+        controller.onUpdateSelection(editor.cursor, editor.cursor)
+        controller.onDelete(false)
+        assertEquals("so th world", editor.text.toString())
+        type("e")
+        assertEquals("so the world", editor.text.toString())
+    }
+
+    @Test fun movingTheCursorAfterAMidLinePickLeavesNoStraySpace() {
+        open("so teh world", 6)
+        controller.onSuggestion(1)
+        controller.onUpdateSelection(editor.cursor, editor.cursor)
+        controller.onCursorMove(-1)
+        controller.onUpdateSelection(editor.cursor, editor.cursor)
+        type("x")
+        assertEquals("so thxe world", editor.text.toString())
+    }
+
+    @Test fun twoPicksInARowBeforeASpaceShareThatSpace() {
+        open("so teh world", 6)
+        controller.onSuggestion(1)
+        controller.onUpdateSelection(editor.cursor, editor.cursor)
+        val next = ui.bar[1]
+        assertNotNull(next)
+        controller.onSuggestion(1)
+        assertEquals("so the $next world", editor.text.toString())
+    }
 
     /** A field that takes less than was sent: the cursor is never moved on the keyboard's own count, so it stays out of the next word. */
     @Test fun aPickInAFieldThatIsNearlyFullLeavesTheCursorWhereTheTextEnded() {
