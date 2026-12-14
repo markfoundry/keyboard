@@ -86,7 +86,8 @@ it (see "Try it on the emulator").
 
 Settings > Privacy > Diagnostic Log (off by default) makes the keyboard write short event lines to the system log, so a change can
 be checked on a real phone: the field that opened (input type, action, which typing aids are on), the numbers page going back to
-letters and why, an app emptying the field, a shortcode's matches, and the autofill chips Android offered. A line holds counts,
+letters and why, an app emptying the field, a shortcode's matches, the autofill chips Android offered, whether a fresh copy is
+marked sensitive (a yes or no), how long the dictionary and the first frame took to come up. A line holds counts,
 lengths and positions, never a letter, a word, an emoji, copied text or an app name (`TraceTest` scans every `Trace.event` call
 for that). Read them with `adb logcat -d -s KBEvents`. The privacy policy says the same.
 

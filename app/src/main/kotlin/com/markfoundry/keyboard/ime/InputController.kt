@@ -104,6 +104,15 @@ class InputController(
     private var lastKeyWasSpace = false
     private var lastShiftTapAt = 0L
     private var spaceAfterPick = false
+        set(value) { field = value; if (!value) phantomSpace = false } // whatever ends the pick ends its pending space too
+
+    /**
+     * A guess picked in the middle of a line found a space already after the cursor, so it typed none. The cursor sits
+     * against the picked word; the space is typed first by whatever goes in next (a letter, a glide, another pick) and
+     * is simply not typed by a comma or a full stop, which attach to the word. Reads of the text before the cursor
+     * count it as there, so the picked word is never taken for one still being typed.
+     */
+    private var phantomSpace = false
     private var needsStartupCheck = false
 
     // Where we believe the cursor is. Updates from the app that match an edit we just made are ours; anything else
@@ -344,6 +353,7 @@ class InputController(
         needsStartupCheck = false
         if (emojiSearch) { searchType(raw); return }
         glideFix = null
+        if (raw.isEmpty() || raw[0] !in SMART_SPACE_CHARS) flushPhantom() // a comma or full stop attaches to the picked word
         val smart = spaceAfterPick
         spaceAfterPick = false
         val text = if ((shift != Shift.OFF || shiftHeld) && raw.length == 1) lang().upper(raw) else raw // ".com" stays as it is
@@ -535,6 +545,13 @@ class InputController(
         spaceAfterPick = false
     }
 
+    /** The space a mid-line pick left out goes in now: something is about to be typed against the picked word. */
+    private fun flushPhantom() {
+        if (!phantomSpace) return
+        phantomSpace = false
+        commit(" ")
+    }
+
     fun onSuggestion(slot: Int) {
         if (pendingGlide != 0) return // the bar is about to change under the finger
         val picked = slotTexts.getOrNull(slot) ?: return
@@ -560,16 +577,21 @@ class InputController(
         val shown = if (slot == verbatimSlot) text else display(text)
         // A guess tapped with no word begun follows whatever is there: after a comma, a closing quote or a pasted
         // letter it needs its own space first, exactly as a glided word does.
+        flushPhantom()
         val lead = if (typed.isEmpty() && needsSpaceBeforeWord()) " " else ""
+        // Picked in the middle of a line, where a space already follows: that is the space after the word, so none is
+        // typed (a second one would show). Nothing here depends on where the cursor is, only on what the field says.
+        val spaceFollows = !selActive && editor.textAfter(1) == " "
         editor.batch {
             if (typed.isNotEmpty()) deleteBefore(typed.length)
-            commit("$lead$shown ")
+            commitWord("$lead$shown", if (spaceFollows) "" else " ")
         }
         if (typed.isEmpty()) consumeShift()
         if (slot != verbatimSlot) notePair(text)
         word.clear()
         contextAfter(text)
-        spaceAfterPick = true
+        spaceAfterPick = !spaceFollows
+        phantomSpace = spaceFollows
         refreshShift()
         updateSuggestions()
     }
@@ -917,7 +939,8 @@ class InputController(
         return isTokenChar(after[0]) || (SmartPunctuation.isApostrophe(after[0]) && after.length > 1 && isTokenChar(after[1]))
     }
 
-    private fun applyRead(before: String) {
+    private fun applyRead(read: String) {
+        val before = if (phantomSpace) "$read " else read // the space a mid-line pick left out counts as typed
         word.clear()
         prevWord = null
         atSentenceStart = false
@@ -973,6 +996,15 @@ class InputController(
         editor.commit(text)
         if (cursor >= 0) own((if (selActive) selStart else cursor) + text.length)
         edited()
+    }
+
+    /**
+     * A word and the space after it go in as two commits. Chrome's address bar drops the trailing space of a single
+     * "word ", which left the next word glued on and Delete one letter short; as separate commits the space stays.
+     */
+    private fun commitWord(word: String, space: String) {
+        commit(word)
+        if (space.isNotEmpty()) commit(space)
     }
 
     private fun deleteBefore(n: Int) {
@@ -1155,6 +1187,7 @@ class InputController(
         undo = null
         glideFix = null
         lastKeyWasSpace = false
+        flushPhantom()
         spaceAfterPick = false
         commit(text)
         if (!clipImage && clip == text) { clip = null; clipCode = false } // the pill no longer offers what was just typed
@@ -1297,9 +1330,10 @@ class InputController(
         }
         undo = null
         lastKeyWasSpace = false
+        flushPhantom()
         editor.batch {
             if (replaced.isNotEmpty()) deleteBefore(replaced.length)
-            commit("$e ")
+            commitWord(e, " ")
         }
         word.clear()
         colonHint = false
@@ -1398,6 +1432,7 @@ class InputController(
 
     private fun commitGlide(results: List<String>) {
         if (results.isEmpty()) { updateSuggestions(); return }
+        flushPhantom()
         if (word.isNotEmpty()) boundary(" ")
         // After a comma, a full stop or an emoji there is no space yet, and a glided word must not stick to them.
         val spaces = field.glideSpaces
@@ -1406,7 +1441,7 @@ class InputController(
         val text = withShift(results[0])
         val alts = results.drop(1).take(2).map { withShift(it) }
         lastKeyWasSpace = false
-        commit("$lead${display(text)}$tail")
+        commitWord("$lead${display(text)}", tail)
         consumeShift()
         notePair(text)
         word.clear()
@@ -1431,7 +1466,7 @@ class InputController(
         if (!fieldEndsWith("${g.lead}${g.text}${g.tail}")) { undo = null; reread(); return }
         editor.batch {
             deleteBefore(g.lead.length + g.text.length + g.tail.length)
-            commit("${g.lead}${display(alt)}${g.tail}")
+            commitWord("${g.lead}${display(alt)}", g.tail)
         }
         word.clear()
         prevWord = lower(alt)
@@ -1472,6 +1507,7 @@ class InputController(
         undo = null
         glideFix = null
         lastKeyWasSpace = false
+        flushPhantom()
         spaceAfterPick = false
         boundary(text)
     }

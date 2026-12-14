@@ -161,7 +161,7 @@ class FieldRulesTest {
 
     @Test fun fieldsThatAskForNoSuggestionsStillGetTheBarButNothingIsChangedOrLearned() {
         for (type in listOf(
-            addressBar, urlBox, noSuggestionsInput, instagramMessage,
+            addressBar, urlBox, noSuggestionsInput,
             TYPE_CLASS_TEXT or TYPE_TEXT_FLAG_NO_SUGGESTIONS, TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_FILTER,
         )) {
             val c = config(type)
@@ -169,6 +169,31 @@ class FieldRulesTest {
             assertFalse("no correction in 0x${type.toString(16)}", c.autocorrect || c.textReplace || c.smartPunct)
             assertFalse("nothing learned in 0x${type.toString(16)}", c.learn || c.emojiSuggest)
             assertTrue(c.glide)
+        }
+    }
+
+    @Test fun aFieldThatAsksForAutoCorrectOutrightGetsItAndLearnsEvenWithNoSuggestions() {
+        val c = config(instagramMessage)
+        assertTrue(c.suggest && c.autocorrect && c.learn)
+        assertFalse("never expanded or restyled", c.textReplace || c.smartPunct || c.emojiSuggest)
+        assertTrue(c.glide)
+        assertFalse("the setting still wins", config(instagramMessage, p = TypingPrefs(autocorrect = false)).autocorrect)
+        assertFalse("no personalised learning still wins", config(instagramMessage, IME_FLAG_NO_PERSONALIZED_LEARNING).learn)
+    }
+
+    @Test fun theAutoCorrectFlagDoesNotReachPasswordsAddressesNamesOrSelfCompletingBoxes() {
+        val flag = android.text.InputType.TYPE_TEXT_FLAG_AUTO_CORRECT
+        for (type in listOf(
+            TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_PASSWORD or flag, TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or flag,
+            TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_URI or flag, TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_EMAIL_ADDRESS or flag,
+            TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_PERSON_NAME or flag, TYPE_CLASS_TEXT or TYPE_TEXT_FLAG_AUTO_COMPLETE or flag,
+            TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_FILTER or flag,
+        )) {
+            val c = config(type)
+            assertFalse("no correction in 0x${type.toString(16)}", c.autocorrect)
+        }
+        for (type in listOf(TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_PASSWORD or flag, TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_URI or flag)) {
+            assertFalse("nothing learned in 0x${type.toString(16)}", config(type).learn)
         }
     }
 
