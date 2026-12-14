@@ -33,6 +33,11 @@ object FieldRules {
         val noSuggestions = (inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
         val smart = isText && !password && !plainEntry && !noSuggestions
         val noLearning = (imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+        // "No suggestions" is often a habit (Instagram, every autocomplete=off box), but auto-correct asked for outright
+        // is a choice: Instagram's message box sets both, and a browser box sets neither. Such a field is corrected and
+        // learned like any text field (a reverted correction has to be teachable), but never expanded or restyled.
+        val asksToCorrect = isText && !password && !plainEntry && (inputType and InputType.TYPE_TEXT_FLAG_AUTO_CORRECT) != 0
+        val corrects = smart || asksToCorrect
         // The bar only offers words, it never changes the text. Apps ask for "no suggestions" out of habit (Instagram, the
         // browser address bar, every autocomplete=off box), so that request does not hide it; it still keeps correction,
         // shortcuts and learning out of the field.
@@ -54,9 +59,9 @@ object FieldRules {
         val completesItself = isText && (inputType and InputType.TYPE_TEXT_FLAG_AUTO_COMPLETE) != 0
         return FieldConfig(
             suggest = prefs.suggestions && offersWords,
-            learn = smart && !noLearning,
+            learn = corrects && !noLearning,
             autoCap = autoCap,
-            autocorrect = prefs.autocorrect && smart && !name && !completesItself,
+            autocorrect = prefs.autocorrect && corrects && !name && !completesItself,
             doubleSpace = prefs.doubleSpace && isText && !password && !plainEntry,
             action = action,
             capSentences = autoCap && (inputType and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) != 0,

@@ -62,6 +62,18 @@ class InputControllerTest {
 
     private fun del() { now += 120; controller.onDelete(false); controller.onUpdateSelection(editor.cursor, editor.cursor) }
 
+    /** Instagram's message box asks for auto-correct and for no suggestions: it is corrected, a revert sticks, nothing is expanded. */
+    @Test fun aBoxThatAsksForAutoCorrectOutrightIsCorrectedButNeverExpanded() {
+        open(realField(0x2ac001))
+        type("so teh omw ")
+        assertEquals("So the omw ", editor.text.toString())
+        type("teh ")
+        del() // takes the correction back
+        assertEquals("So the omw teh", editor.text.toString())
+        type(" ")
+        assertEquals("a reverted correction is not made again", "So the omw teh ", editor.text.toString())
+    }
+
     @Test fun autocorrectsOnSpace() {
         type("teh ")
         assertEquals("The ", editor.text.toString()) // first letter capitalised by auto-capital
@@ -686,7 +698,7 @@ class InputControllerTest {
     }
 
     @Test fun theBarNeverChangesOrLearnsWhatIsTypedWhereTheFieldAskedForNoSuggestions() {
-        for (type in listOf(0x2ac001, 0x840a1, 0x80011)) {
+        for (type in listOf(0x840a1, 0x80011)) {
             open(realField(type))
             type("so teh omw xqzvkw ")
             assertEquals("0x${type.toString(16)}", "so teh omw xqzvkw ", editor.text.toString().lowercase())
