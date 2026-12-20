@@ -193,6 +193,47 @@ class MidWordTest {
         assertEquals("so thxe world", editor.text.toString())
     }
 
+    private fun pickBeforeASpace() {
+        open("so teh world", 6)
+        controller.onSuggestion(1)
+        editor.deliver(controller::onUpdateSelection)
+    }
+
+    @Test fun aPasteAfterAMidLinePickTypesTheSpaceItLeftOut() {
+        pickBeforeASpace()
+        controller.pasteClip("xyz")
+        assertEquals("so the xyz world", editor.text.toString())
+    }
+
+    @Test fun anEmojiAfterAMidLinePickTypesTheSpaceItLeftOut() {
+        pickBeforeASpace()
+        controller.onEmoji("😀")
+        assertEquals("so the 😀 world", editor.text.toString())
+    }
+
+    /** A glide types the space the pick left out, so none is still pending when the next letter comes. */
+    @Test fun aGlideAfterAMidLinePickLeavesNoSpacePendingForTheNextLetter() {
+        pickBeforeASpace()
+        val p = Qwerty.clean("hello")
+        controller.onGlideEnd(p.xs, p.ys, p.n, Qwerty.geometry)
+        editor.deliver(controller::onUpdateSelection)
+        assertEquals("two spaces before world: the known limit", "so the hello  world", editor.text.toString())
+        type("x")
+        assertEquals("so the hello x world", editor.text.toString())
+    }
+
+    /** The app gave no cursor when the field opened, so the pick's own cursor report is not known as ours. */
+    @Test fun aMidLinePickWhereTheAppGaveNoCursorStillSpacesTheNextWord() {
+        editor.text.setLength(0); editor.text.append("so teh world"); editor.cursor = 6
+        editor.dropUpdates()
+        controller.startInput(field, -1, -1)
+        assertEquals("the", ui.bar[1])
+        controller.onSuggestion(1)
+        editor.deliver(controller::onUpdateSelection)
+        type("x")
+        assertEquals("so the x world", editor.text.toString())
+    }
+
     @Test fun twoPicksInARowBeforeASpaceShareThatSpace() {
         open("so teh world", 6)
         controller.onSuggestion(1)

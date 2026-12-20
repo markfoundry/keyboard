@@ -580,8 +580,9 @@ class InputController(
         flushPhantom()
         val lead = if (typed.isEmpty() && needsSpaceBeforeWord()) " " else ""
         // Picked in the middle of a line, where a space already follows: that is the space after the word, so none is
-        // typed (a second one would show). Nothing here depends on where the cursor is, only on what the field says.
-        val spaceFollows = !selActive && editor.textAfter(1) == " "
+        // typed (a second one would show). Only where the cursor is known: otherwise the pick's own cursor report is
+        // not known as ours and would drop the pending space, so the pick types its space as at the end of a line.
+        val spaceFollows = cursor >= 0 && !selActive && editor.textAfter(1) == " "
         editor.batch {
             if (typed.isNotEmpty()) deleteBefore(typed.length)
             commitWord("$lead$shown", if (spaceFollows) "" else " ")

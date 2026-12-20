@@ -1,5 +1,7 @@
 package com.markfoundry.keyboard
 
+import com.markfoundry.keyboard.engine.Emoji
+import com.markfoundry.keyboard.engine.EmojiIndex
 import com.markfoundry.keyboard.engine.GlideMatcher
 import com.markfoundry.keyboard.engine.Suggester
 import com.markfoundry.keyboard.engine.UserWords
@@ -437,6 +439,19 @@ class ControllerRaceTest {
         assertNotEquals("the word under the cursor is he", "hello", picked)
         controller.onSuggestion(1)
         assertEquals("the pick uses the space that was there", "$picked hello", text())
+    }
+
+    /** A guess picked mid-line, then the bar's emoji tapped before the bar has caught up: the emoji does not stick to the word. */
+    @Test fun aBarEmojiTappedRightAfterAMidLinePickTypesTheSpaceThePickLeftOut() {
+        val hearts = EmojiIndex(listOf(listOf(Emoji("❤️", "red heart", "love|valentine", emptyList()))))
+        controller = InputController(editor, ui, { active }, { matcher }, { hearts }, user, sched, { now }, replacements)
+        open(plain.copy(emojiSuggest = true), "so love world", 7)
+        assertEquals("love", ui.bar[1])
+        assertEquals("❤️", ui.bar[2])
+        controller.onSuggestion(1)
+        editor.deliver(controller::onUpdateSelection) // the app answers, the worker has not
+        controller.onSuggestion(2)
+        assertEquals("so love ❤️  world", text())
     }
 
     /** The same late move, into the middle of a word: the bar is about nothing, and the word is left as it stands. */
