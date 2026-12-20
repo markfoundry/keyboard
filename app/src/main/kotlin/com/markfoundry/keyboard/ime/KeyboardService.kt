@@ -233,9 +233,12 @@ class KeyboardService : InputMethodService() {
         mainHandler.postDelayed(resetSpaceLabel, SPACE_LABEL_MS)
     }
 
-    /** Once per process: how long the dictionary took, since typing before it is ready has no bar. Only while the log is on. */
+    /**
+     * Once per process: how long the dictionary took, since typing before it is ready has no bar. Only while the log is
+     * on; switched on later, the line comes with the next engine change (a language switch), still timed from the start.
+     */
     private fun traceEngineReady() {
-        if (engineTraced) return
+        if (engineTraced || !Trace.on) return
         engineTraced = true
         Trace.event { "engine ready ${SystemClock.elapsedRealtime() - createdAt} ms after the service started" }
     }
@@ -717,7 +720,8 @@ class KeyboardService : InputMethodService() {
         const val CLIP_FRESH_MS = 2 * 60_000L
         const val CLIP_SKEW_MS = 60_000L
         /** The extra apps put on a copy that must not be shown (a password); the constant is API 33, the key is older. */
-        const val FIRST_FRAME_MAX_MS = 3000L
         const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
+        /** A draw later than this after a field opens is not its first frame (a key press, say), so it is not logged. */
+        const val FIRST_FRAME_MAX_MS = 3000L
     }
 }
