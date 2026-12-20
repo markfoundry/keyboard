@@ -1,4 +1,8 @@
-# Keyboard (working name)
+<p align="center">
+  <img src="docs/brand/icon.png" width="120" alt="Keyboard (working name) icon">
+</p>
+
+<h1 align="center">Keyboard (working name)</h1>
 
 An Android keyboard for people who want typing to stay out of the way: 16 languages, autocorrect with undo, glide typing,
 next-word suggestions and a clipboard history. Small, fast, and it never uses the network (no `INTERNET` permission).
