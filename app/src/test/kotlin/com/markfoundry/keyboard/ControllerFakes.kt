@@ -42,7 +42,11 @@ class FakeEditor : Editor {
         updates.addLast(selStart to cursor)
     }
 
+    /** Every commit call in order, as sent (a word and its space may arrive as two). */
+    val commits = mutableListOf<String>()
+
     override fun commit(text: String) {
+        commits += text
         val room = maxLength - (this.text.length - (cursor - selStart))
         val accepted = text.filterNot(reject).take(maxOf(0, room))
         if (accepted.isEmpty() && selStart == cursor) return // nothing changed, so the app reports nothing
