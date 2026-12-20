@@ -711,7 +711,7 @@ class InputControllerTest {
     }
 
     @Test fun theBarNeverChangesOrLearnsWhatIsTypedWhereTheFieldAskedForNoSuggestions() {
-        for (type in listOf(0x840a1, 0x80011)) {
+        for (type in listOf(0x840a1, 0x880a1, 0x8c0a1, 0x80011)) { // web boxes with autocomplete off carry auto-correct too
             open(realField(type))
             type("so teh omw xqzvkw ")
             assertEquals("0x${type.toString(16)}", "so teh omw xqzvkw ", editor.text.toString().lowercase())

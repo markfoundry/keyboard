@@ -121,6 +121,9 @@ class FieldRulesTest {
     private val urlBox = 0x11
     private val webEmailBox = 0xd1
     private val noSuggestionsInput = 0x840a1
+    /** The same box with spellcheck left on (a username, a coupon): Chrome and WebViews put auto-correct on every web box. */
+    private val noSuggestionsWebBox = 0x880a1
+    private val noSuggestionsWebBoxCaps = 0x8c0a1
 
     @Test fun slideToTypeWorksWhereverThereAreLettersExceptPasswords() {
         for (type in listOf(
@@ -161,7 +164,7 @@ class FieldRulesTest {
 
     @Test fun fieldsThatAskForNoSuggestionsStillGetTheBarButNothingIsChangedOrLearned() {
         for (type in listOf(
-            addressBar, urlBox, noSuggestionsInput,
+            addressBar, urlBox, noSuggestionsInput, noSuggestionsWebBox, noSuggestionsWebBoxCaps,
             TYPE_CLASS_TEXT or TYPE_TEXT_FLAG_NO_SUGGESTIONS, TYPE_CLASS_TEXT or TYPE_TEXT_VARIATION_FILTER,
         )) {
             val c = config(type)
@@ -179,6 +182,17 @@ class FieldRulesTest {
         assertTrue(c.glide)
         assertFalse("the setting still wins", config(instagramMessage, p = TypingPrefs(autocorrect = false)).autocorrect)
         assertFalse("no personalised learning still wins", config(instagramMessage, IME_FLAG_NO_PERSONALIZED_LEARNING).learn)
+    }
+
+    /** On a web box the auto-correct flag is Chrome's default, not a request: only autocomplete=off says something there. */
+    @Test fun onAWebBoxTheAutoCorrectFlagDoesNotOverrideNoSuggestions() {
+        for (type in listOf(noSuggestionsWebBox, noSuggestionsWebBoxCaps)) {
+            val c = config(type)
+            assertFalse("no correction in 0x${type.toString(16)}", c.autocorrect)
+            assertFalse("nothing learned in 0x${type.toString(16)}", c.learn)
+        }
+        val plainWebBox = config(0x80a1) // the same box without autocomplete=off
+        assertTrue(plainWebBox.autocorrect && plainWebBox.learn)
     }
 
     @Test fun theAutoCorrectFlagDoesNotReachPasswordsAddressesNamesOrSelfCompletingBoxes() {
